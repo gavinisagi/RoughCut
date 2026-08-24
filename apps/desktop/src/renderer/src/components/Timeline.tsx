@@ -93,6 +93,8 @@ function Waveform() {
   const dragRef = useRef<{ x: number; start: number; moved: boolean } | null>(null);
 
   const duration = session?.media.durationSec || session?.analysisDurationSec || 0;
+  const hasVideo = Boolean(session?.media.video);
+  const filmH = hasVideo ? FILM_H : 0;
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -126,7 +128,7 @@ function Waveform() {
   const drawFilm = useCallback(() => {
     const canvas = filmRef.current;
     const el = wrapRef.current;
-    if (!canvas || !el) return;
+    if (!canvas || !el || !hasVideo) return;
     // Measure directly and fall back to the fit scale: the ResizeObserver's
     // first callback can arrive after mount effects, which used to leave the
     // timeline blank until something else forced a redraw.
@@ -171,7 +173,7 @@ function Waveform() {
       ctx.lineTo(px, FILM_H);
       ctx.stroke();
     }
-  }, [thumbs, playhead, size, view, duration]);
+  }, [thumbs, playhead, size, view, duration, hasVideo]);
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -184,7 +186,7 @@ function Waveform() {
     const start = view.pps ? view.start : 0;
     if (!w || !wrapH || !pps) return;
     const dpr = window.devicePixelRatio || 1;
-    const waveCanvasH = Math.max(40, wrapH - FILM_H - 1);
+    const waveCanvasH = Math.max(40, wrapH - filmH - (hasVideo ? 1 : 0));
     if (canvas.width !== w * dpr || canvas.height !== waveCanvasH * dpr) {
       canvas.width = w * dpr;
       canvas.height = waveCanvasH * dpr;
@@ -284,7 +286,7 @@ function Waveform() {
       ctx.lineTo(px, h);
       ctx.stroke();
     }
-  }, [session, plan, playhead, selectedCutId, size, view, duration]);
+  }, [session, plan, playhead, selectedCutId, size, view, duration, filmH, hasVideo]);
 
   useEffect(() => {
     draw();
@@ -348,7 +350,7 @@ function Waveform() {
       onMouseLeave={() => (dragRef.current = null)}
       title="点击定位 · 滚轮缩放 · 拖拽平移"
     >
-      <canvas ref={filmRef} className="film-canvas" />
+      {hasVideo && <canvas ref={filmRef} className="film-canvas" />}
       <canvas ref={canvasRef} className="wave-canvas" />
     </div>
   );

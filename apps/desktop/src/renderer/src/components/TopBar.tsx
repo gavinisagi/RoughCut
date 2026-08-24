@@ -45,7 +45,7 @@ export function TopBar() {
           disabled={!plan || plan.stats.cutCount === 0}
           onClick={() => setExportState({ open: true, done: null, error: null, ratio: 0 })}
         >
-          导出成片
+          {media && !media.video ? "导出音频" : "导出成片"}
         </button>
       </div>
     </header>

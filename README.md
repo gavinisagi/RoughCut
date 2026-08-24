@@ -29,6 +29,7 @@ RoughCut does exactly one thing, precisely: it makes every pause in your monolog
 - 👂 Audition before export — per-cut transition preview (±1.2s) and gapless compact preview of the whole video via Web Audio, *no export needed*
 - ✅ Vetoable cuts — un-check any single cut, everything downstream recomputes
 - 📤 Clean exports — H.264 MP4 (CRF configurable) + optional WAV + JSON cut report
+- 🎧 Audio-only sources supported end to end — a podcast/voice track exports as a real audio file (WAV/FLAC/M4A), never a video container
 - 🖥️ GUI + CLI on one engine, sharing the same plan JSON contract (offline, no cloud)
 
 **Preview engine (v0.1.x)**

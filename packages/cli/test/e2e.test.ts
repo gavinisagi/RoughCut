@@ -229,6 +229,18 @@ describe("roughcut CLI e2e", () => {
     expect(probed.durationSec).toBeLessThan(4.75);
   });
 
+  it("audio-only input exports an audio file, not a video container", () => {
+    const src = join(dir, "speech.wav");
+    const out = join(dir, "from-audio.wav");
+    const r = runCli(["cut", src, "-o", out, "--json"]);
+    expect(r.status, r.stderr).toBe(0);
+    const probed = JSON.parse(runCli(["probe", out, "--json"]).stdout);
+    expect(probed.video).toBeNull();
+    expect(probed.audio.codec).toBe("pcm_s16le");
+    expect(probed.durationSec).toBeGreaterThan(6.4);
+    expect(probed.durationSec).toBeLessThan(6.85);
+  });
+
   it("audio-only export works", () => {
     const outWav = join(dir, "out.wav");
     const r = runCli(["cut", inputPath, "--audio", outWav]);

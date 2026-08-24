@@ -402,13 +402,18 @@ export const useStore = create<RoughcutState>((set, get) => ({
     get().setExportState({ running: true, ratio: 0, done: null, error: null });
     const off = window.roughcut.onExportProgress((ratio) => get().setExportState({ ratio }));
     try {
-      const audioOutput = opts.alsoAudio ? opts.output.replace(/\.mp4$/i, "") + ".wav" : undefined;
-      const result = await window.roughcut.exportCut(plan, {
-        output: opts.output,
-        audioOutput,
-        crf: opts.crf,
-        preset: opts.preset,
-      });
+      // Audio-only sources export a real audio file, never a video container.
+      const audioOnly = !get().session?.media.video;
+      const stripExt = (f: string) =>
+        f.includes(".") ? f.slice(0, f.lastIndexOf(".")) : f;
+      const result = audioOnly
+        ? await window.roughcut.exportCut(plan, { audioOutput: opts.output })
+        : await window.roughcut.exportCut(plan, {
+            output: opts.output,
+            audioOutput: opts.alsoAudio ? stripExt(opts.output) + ".wav" : undefined,
+            crf: opts.crf,
+            preset: opts.preset,
+          });
       get().setExportState({
         running: false,
         ratio: 1,

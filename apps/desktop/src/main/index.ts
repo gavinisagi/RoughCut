@@ -14,6 +14,7 @@ import {
   assertPlan,
   buildReport,
   exportCut,
+  isAudioOnlyPath,
   llmReview,
   normalizePlan,
   transcribeAudio,
@@ -182,9 +183,11 @@ void app.whenReady().then(() => {
 
   ipcMain.handle("dialog:selectSave", async (_e, defaultPath: string) => {
     const res = await dialog.showSaveDialog(win, {
-      title: "导出成片",
+      title: isAudioOnlyPath(defaultPath) ? "导出音频" : "导出成片",
       defaultPath,
-      filters: [{ name: "MP4 视频", extensions: ["mp4"] }],
+      filters: isAudioOnlyPath(defaultPath)
+        ? [{ name: "音频文件", extensions: ["wav", "flac", "m4a", "mp3"] }]
+        : [{ name: "MP4 视频", extensions: ["mp4"] }],
     });
     return res.canceled ? null : res.filePath;
   });

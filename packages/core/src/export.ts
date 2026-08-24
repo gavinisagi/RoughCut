@@ -43,6 +43,20 @@ function fmt(sec: number): string {
   return sec.toFixed(3);
 }
 
+/** Encoder flags for an audio output, chosen by file extension. */
+function audioCodecArgs(path: string, bitrate?: string): string[] {
+  const lower = path.toLowerCase();
+  if (lower.endsWith(".wav")) return ["-c:a", "pcm_s16le"];
+  if (lower.endsWith(".flac")) return ["-c:a", "flac"];
+  if (lower.endsWith(".mp3")) return ["-c:a", "libmp3lame", "-b:a", bitrate ?? "192k"];
+  return ["-c:a", "aac", "-b:a", bitrate ?? "192k"];
+}
+
+/** True when the path names a container that cannot carry video. */
+export function isAudioOnlyPath(path: string): boolean {
+  return /[.](wav|flac|mp3|m4a|aac|ogg|opus)$/i.test(path);
+}
+
 /** Execute the export described by plan + options. */
 export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<ExportResult> {
   const started = Date.now();
@@ -77,10 +91,10 @@ export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<Exp
           "-pix_fmt", "yuv420p",
         );
       }
+      // Audio-only inputs write a real audio file: pick the codec by extension.
       args.push(
         "-map", "[aout]",
-        "-c:a", "aac",
-        "-b:a", opts.audioBitrate ?? "192k",
+        ...audioCodecArgs(hasVideo ? ".m4a" : opts.output, opts.audioBitrate),
       );
       if (hasVideo) args.push("-movflags", "+faststart");
       args.push(opts.output);
@@ -97,12 +111,7 @@ export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<Exp
       const script = buildFilterScript(keepSegments, { video: false, audio: true });
       const scriptPath = join(tmp, "graph-audio.txt");
       writeFileSync(scriptPath, script, "utf8");
-      const lower = opts.audioOutput.toLowerCase();
-      const codecArgs = lower.endsWith(".wav")
-        ? ["-c:a", "pcm_s16le"]
-        : lower.endsWith(".flac")
-          ? ["-c:a", "flac"]
-          : ["-c:a", "aac", "-b:a", opts.audioBitrate ?? "192k"];
+      const codecArgs = audioCodecArgs(opts.audioOutput, opts.audioBitrate);
       await runFfmpeg(
         [
           "-v", "error", "-stats",

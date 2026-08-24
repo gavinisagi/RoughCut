@@ -30,12 +30,15 @@
 
 - [x] 审查面板按 Stitch 设计稿重构（D014，用户反馈驱动）：紧凑 34px 单行列表、过滤器、琥珀/青色状态标、空段折叠、列表跟随播放、chips 无滚动条；`--smoke-review` 回归模式；真实素材（40 段）与 demo 素材均验证 `v0.2.0`
 
+- [x] 纯音频素材端到端支持：音频输入按扩展名导出真实音频文件（wav/flac/m4a/mp3），GUI 切换为「导出音频」+ 音频格式选择、隐藏视频编码选项与画面轨，CLI 同源；e2e 覆盖 `cut in.wav -o out.wav` `v0.2.0`
+
+- [x] whisper 环境落地（用户授权代办）：whisper.cpp v1.9.2 BLAS 版 + ggml-large-v3-turbo 装至 `~/tools/whisper`，用户级环境变量 ROUGHCUT_WHISPER / ROUGHCUT_WHISPER_MODEL 已设 `v0.2.0`
+- [x] 全链路真语音验证：scripts/make-demo.mjs（演播室风格画面 + Windows TTS 含重说语音）→ transcribe --review 中文识别准确、重说段被规则审查标 DROP（相似度 70%）→ cut --apply-review 输出 18.8s→9.1s 与预期一致；README 截图换新画面 `v0.2.0`
+
 ## In Progress
 
 （无）
 
-- [x] whisper 环境落地（用户授权代办）：whisper.cpp v1.9.2 BLAS 版 + ggml-large-v3-turbo 装至 `~/tools/whisper`，用户级环境变量 ROUGHCUT_WHISPER / ROUGHCUT_WHISPER_MODEL 已设 `v0.2.0`
-- [x] 全链路真语音验证：scripts/make-demo.mjs（演播室风格画面 + Windows TTS 含重说语音）→ transcribe --review 中文识别准确、重说段被规则审查标 DROP（相似度 70%）→ cut --apply-review 输出 18.8s→9.1s 与预期一致；README 截图换新画面 `v0.2.0`
 
 ## Backlog
 

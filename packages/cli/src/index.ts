@@ -32,7 +32,7 @@ Usage:
   roughcut transcribe <input> [detection options] [--whisper-model PATH]
                [--language zh] [--review] [--json] [-o plan.json]
   roughcut review --plan plan.json [-o out.json] [--json]
-  roughcut cut <input> -o <output.mp4> [detection options | --plan plan.json]
+  roughcut cut <input> -o <output> [detection options | --plan plan.json]
                [--apply-review] [--audio out.wav] [--report report.json]
                [--crf 18] [--preset veryfast] [--dry-run] [--json]
 
@@ -53,7 +53,8 @@ Transcribe / review options:
                        (without LLM config, a similarity rule detects retakes)
 
 Cut options:
-  -o, --output PATH    output video (.mp4). Omit with --audio for audio-only.
+  -o, --output PATH    output file. Video sources default to .mp4; audio-only
+                       sources (or an audio extension) write audio directly.
   --audio PATH         also export standalone audio (.wav / .m4a / .flac)
   --plan PATH          execute a saved plan instead of detecting
   --apply-review       treat verdict:"drop" segments as dropped before cutting
