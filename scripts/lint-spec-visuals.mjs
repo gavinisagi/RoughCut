@@ -22,8 +22,9 @@ for (const name of changes) {
     return alt.trim() && !path.split('/').includes('..') &&
       existsSync(file) && statSync(file).isFile() && statSync(file).size > 0;
   });
-  if (!/^生成 Skill[：:][ \t]*[\w][\w:/.-]*[ \t]*$/m.test(design) || !valid) {
-    console.error(name + ' — design.md 需要生成 Skill 记录和带说明的本地 assets 图片');
+  const screenshot = /^截图来源[：:][ \t]*\S.+$/m.test(design);
+  if ((!screenshot && !/^生成 Skill[：:][ \t]*[\w][\w:/.-]*[ \t]*$/m.test(design)) || !valid) {
+    console.error(name + ' — design.md 需要配图来源（生成 Skill 或真实截图）和带说明的本地 assets 图片');
     process.exitCode = 1;
   }
 }

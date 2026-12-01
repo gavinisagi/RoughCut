@@ -1202,3 +1202,32 @@ select:focus {
 .caption-editor input { width:100%; min-width:0; padding:6px; background:#101010; color:inherit; border:1px solid #444; border-radius:4px; }
 .caption-count { display:flex; align-items:center; gap:8px; margin:10px 0; color:#aaa; }
 .caption-row { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:8px; margin:5px 0; }
+
+.stage-bar {display:flex;align-items:center;gap:8px;padding:5px 10px;flex-wrap:wrap;border-bottom:1px solid var(--border)}
+.stage-bar input,.stage-bar select {background:#202020;color:inherit;border:1px solid var(--border);border-radius:4px;padding:4px;max-width:22em}
+.stage-bar input {width:9em}
+
+.params-pane:has(.review-panel) { overflow:hidden; min-height:0 }
+.review-panel [hidden] { display:none !important }
+.review-stages { display:flex; flex:none; gap:4px }
+.review-stages button { flex:1; padding:6px 2px; color:var(--text); background:var(--panel); border:1px solid var(--border); border-radius:4px; cursor:pointer }
+.review-stages button[aria-pressed=true] { border-color:var(--accent); font-weight:650 }
+.review-stages button:disabled { opacity:.5 }
+.review-panel :focus-visible { outline:2px solid #86b5ff; outline-offset:-2px }
+.proof-pane { display:flex; flex-direction:column; min-height:0; gap:8px }
+.proof-heading,.proof-actions,.proof-diff { display:flex; align-items:baseline; flex-wrap:wrap; gap:6px 10px }
+.proof-heading span,.proof-actions span,.proof-row summary { color:var(--text-dim); font-size:12px }
+.proof-list { overflow:auto; min-height:0 }
+.proof-row { padding:10px 6px; border-bottom:1px solid var(--border); overflow-wrap:anywhere }
+.proof-row details,.proof-actions { margin-top:6px }
+.proof-diff span {color:var(--text-dim)}
+.rerun-review { align-self:flex-start }
+.review-panel .review-toolbar {max-height:48%; overflow:auto}
+.review-panel .seg-row {flex-shrink:0}
+.presenter-editor { width:min(820px,92vw); }
+.placement-stage { display:grid; place-items:center; background:#101010; }
+.placement-stage [hidden] { display:none; }
+.placement-stage canvas { display:block; max-width:100%; max-height:48vh; width:auto; height:auto; touch-action:none; cursor:crosshair; }
+.placement-stage canvas[aria-label="拖动圆窗"] { cursor:grab; }
+.placement-list { display:flex; flex-wrap:wrap; align-items:center; }
+.placement-list button[aria-pressed=true] { border-color:#ffbf42; }

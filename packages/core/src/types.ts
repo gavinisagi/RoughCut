@@ -95,7 +95,16 @@ export interface Cut {
 /** Review verdict for one speech segment. */
 export type SegmentVerdict = "keep" | "drop" | "review";
 
+export interface CaptionFix {
+  start: number;
+  original: string;
+  replacement: string;
+  reason: string;
+  uncertain: boolean;
+  accepted: boolean;
+}
 export interface SpeechSegment {
+  captionFixes?: CaptionFix[];
   /** Explicit restoration survives subsequent automatic reviews. */
   restoredByUser?: boolean;
   captionParts?: string[];
@@ -120,6 +129,7 @@ export interface SpeechSegment {
 }
 
 export interface Transcript {
+  proofread?: boolean;
   timingSource?: "whisper";
   /** e.g. "whisper-cli/ggml-large-v3-turbo.bin" */
   engine: string;
@@ -153,7 +163,10 @@ export interface CutPlan {
   transcript?: Transcript;
 }
 
+export interface CaptionImage { start:number; end:number; png:string }
+
 export interface ExportOptions {
+  captionImages?: CaptionImage[];
   presenter?: import("./presenter.js").PresenterLayout;
   /** Output video path (.mp4). Omit for audio-only export. */
   output?: string;

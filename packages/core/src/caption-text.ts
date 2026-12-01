@@ -2,11 +2,20 @@ import type { SpeechSegment } from "./types.js";
 
 // Each display part belongs to its original ASR token, or to the whole cue
 // when word timings are unavailable. Edits never rewrite recognition data.
-function originalParts(row: SpeechSegment): string[] {
+function sourceParts(row: SpeechSegment): string[] {
   const parts = row.words?.map(w => w.text);
   if (!parts?.length || parts.join("").trim() !== row.text?.trim()) return [row.text ?? ""];
   parts[0] = parts[0].trimStart();
   parts[parts.length-1] = parts[parts.length-1].trimEnd();
+  return parts;
+}
+
+function originalParts(row: SpeechSegment): string[] {
+  let parts = sourceParts(row);
+  for (const fix of [...(row.captionFixes ?? [])].reverse()) {
+    if (fix.accepted && parts.join("").slice(fix.start,fix.start+fix.original.length) === fix.original)
+      parts = spliceParts(parts,fix.start,fix.start+fix.original.length,fix.replacement);
+  }
   return parts;
 }
 

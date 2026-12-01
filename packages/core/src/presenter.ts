@@ -1,4 +1,18 @@
+export interface PresenterCircle {
+  x: number; y: number; size: number;
+  focusX: number; focusY: number; cropSize?: number;
+}
+
+export function circleGeometry(circle: PresenterCircle, width: number, height: number) {
+  const scale = Math.min(width,height);
+  const even = (n: number) => Math.max(2,2*Math.floor(n/2));
+  const crop = even(scale*(circle.cropSize ?? 1)), size = even(scale*circle.size);
+  return {crop,size,sx:(width-crop)*circle.focusX,sy:(height-crop)*circle.focusY,
+    x:(width-size)*circle.x,y:(height-size)*circle.y};
+}
+
 export interface VisualClip {
+  circle?: PresenterCircle;
   path: string;
   kind: "image" | "video";
   start: number;
@@ -12,7 +26,7 @@ export interface VisualClip {
 
 export interface PresenterLayout {
   mode: "full" | "circle";
-  circle: { x: number; y: number; size: number; focusX: number; focusY: number };
+  circle: PresenterCircle;
   clips: VisualClip[];
 }
 
@@ -27,9 +41,11 @@ export function clipEnd(c: VisualClip): number {
 
 export function validateLayout(layout: PresenterLayout, duration: number): void {
   if (!["full", "circle"].includes(layout.mode)) throw Error("无效的构图模式");
-  const { x, y, size, focusX, focusY } = layout.circle;
-  if (![x, y, size, focusX, focusY].every(v => Number.isFinite(v) && v >= 0 && v <= 1) || size < .1)
+  for (const circle of [layout.circle,...layout.clips.map(c => c.circle ?? layout.circle)]) {
+  const { x, y, size, focusX, focusY, cropSize = 1 } = circle;
+  if (![x, y, size, focusX, focusY,cropSize].every(v => Number.isFinite(v) && v >= 0 && v <= 1) || size < .1 || cropSize < .03)
     throw Error("圆窗参数超出范围");
+  }
   let previousEnd = 0;
   for (const c of [...layout.clips].sort((a,b) => a.start-b.start)) {
     if (!c.path || !["image","video"].includes(c.kind) || ![c.start,c.from,c.to].every(Number.isFinite) ||

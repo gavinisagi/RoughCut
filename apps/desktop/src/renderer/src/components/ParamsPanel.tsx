@@ -116,6 +116,12 @@ function ParamsTab() {
       {plan && (
         <div className="panel card">
           <h3 className="card-title">剪辑统计</h3>
+          <details><summary>管理静音切点</summary>
+            {plan.cuts.filter(c=>c.kind==="pause").map(c=><div key={c.id}>
+              <label><input type="checkbox" checked={c.enabled} onChange={()=>useStore.getState().toggleCut(c.id)}/> {fmtTime(c.remove[0])} – {fmtTime(c.remove[1])}</label>
+              <button className="btn small" onClick={()=>useStore.getState().playCut(c.id)}>试听</button>
+            </div>)}
+          </details>
           <dl className="stats">
             <div>
               <dt>原始时长</dt>

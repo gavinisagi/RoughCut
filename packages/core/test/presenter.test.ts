@@ -26,3 +26,16 @@ describe("presenter timeline", () => {
     expect(() => validateLayout({ ...defaultLayout(), clips: [{ ...demo, to: 5 }] }, 8)).toThrow("素材结尾");
   });
 });
+
+it("maps portrait crop and placement independently for each clip, including legacy layouts",async()=>{
+  const {circleGeometry}=await import("../src/presenter.js");
+  const {presenterGraph}=await import("../src/presenter-graph.js");
+  const layout=defaultLayout();
+  const circle={...layout.circle,cropSize:.5,focusX:0,focusY:1,x:0,y:0,size:.25};
+  expect(circleGeometry(circle,160,96)).toEqual({crop:48,size:24,sx:0,sy:48,x:0,y:0});
+  expect(circleGeometry(layout.circle,96,160).crop).toBe(96);
+  layout.clips=[{...demo,circle},still];
+  const graph=presenterGraph(layout,{width:160,height:96,fps:10,codec:"h264"},8);
+  expect(graph.script).toContain("[head0]crop=48:48:0:48");
+  expect(graph.script).toContain("[head1]crop=96:96:32:0");
+});

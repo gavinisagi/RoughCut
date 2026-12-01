@@ -1,6 +1,8 @@
+import {captureCaptions} from "./components/caption-render";
 import { loadLayout } from "./presenter-storage";
 import { create } from "zustand";
 import {
+  captionText,
   DEFAULT_PARAMS, addManualCut, manualCuts, normalizePlan,
   buildPlan,
   withCutEnabled,
@@ -117,6 +119,7 @@ interface RoughcutState {
   error: string | null;
   params: AnalysisParams;
   plan: CutPlan | null;
+  presenterOpen: boolean;
   manualMode: boolean;
   selection: {start: number; end: number; confirm: boolean} | null;
   auditionSelection(): void;
@@ -131,11 +134,13 @@ interface RoughcutState {
   activeTab: SideTab;
   settings: AppSettings;
   settingsOpen: boolean;
-  asrBusy: "transcribe" | "review" | null;
+  asrBusy: "transcribe" | "proofread" | "review" | null;
   asrProgress: number;
   reviewProgress?: {stage: string; done: number; total: number; since: number};
   asrError: string | null;
 
+  history?: Awaited<ReturnType<Window["roughcut"]["stages"]>>;
+  changeStage(target?: number,name?: string): Promise<void>;
   importVideo(): Promise<void>;
   openPath(path: string): Promise<void>;
   setParam<K extends keyof AnalysisParams>(key: K, value: AnalysisParams[K]): void;
@@ -164,9 +169,11 @@ interface RoughcutState {
   setSettingsOpen(open: boolean): void;
   saveSettings(patch: Partial<AppSettings>): void;
   runTranscribe(): Promise<void>;
+  runProofread(): Promise<void>;
+  toggleFix(id:number,start:number): void;
   runReview(): Promise<void>;
   toggleSegmentDropped(id: number): void;
-  applyAllRecommended(): void;
+  setCandidatesDropped(ids: number[], dropped: boolean): void;
   playSegment(id: number, splice?: boolean): void;
 }
 
@@ -193,7 +200,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
   loading: null,
   error: null,
   params: { ...DEFAULT_PARAMS },
-  manualMode: false, selection: null,
+  presenterOpen: false, manualMode: false, selection: null,
   plan: null,
   selectedCutId: null,
   selectedSegmentId: null,
@@ -206,6 +213,20 @@ export const useStore = create<RoughcutState>((set, get) => ({
   asrBusy: null,
   asrProgress: 0,
   asrError: null,
+
+  async changeStage(target,name) {
+    if (recomputeTimer) { clearTimeout(recomputeTimer); recomputeTimer = null; get().recompute(); }
+    const {plan,session,history,asrBusy,loading} = get();
+    if (!plan || !session || !history || asrBusy || loading) return;
+    get().stopPlayback();
+    set({loading:"正在保存阶段…"});
+    try {
+      const next = await window.roughcut.stages(session.media.path,history.revision,plan,target,name);
+      if (get().session !== session) return;
+      set({history:next,loading:null});
+      if (target !== undefined && next.plan) set({plan:next.plan,params:next.plan.params,selectedCutId:null,selectedSegmentId:null});
+    } catch (e) { if (get().session === session) set({loading:null,error:String(e)}); }
+  },
 
   async importVideo() {
     const path = await window.roughcut.selectVideo();
@@ -227,8 +248,8 @@ export const useStore = create<RoughcutState>((set, get) => ({
       }
       set({
         session,
-        manualMode: false, selection: null,
-  plan: null,
+        presenterOpen: false, manualMode: false, selection: null,
+        plan: null, history: undefined,
         asrBusy: null, asrError: null, asrProgress: 0,
         videoUrl,
         proxyUrl: null,
@@ -241,6 +262,9 @@ export const useStore = create<RoughcutState>((set, get) => ({
       });
       // Analyze immediately with current params: instant feedback on import.
       get().recompute();
+      const history = await window.roughcut.stages(session.media.path);
+      if (get().session !== session) return;
+      set({history,...(history.plan ? {plan:history.plan,params:history.plan.params} : {})});
       set({ loading: `正在准备试听音频 …` });
       await engine.load(session.previewWav);
       set({ loading: null });
@@ -249,7 +273,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
         loading: null,
         error: err instanceof Error ? err.message : String(err),
         session: null,
-        manualMode: false, selection: null,
+        presenterOpen: false, manualMode: false, selection: null,
   plan: null,
       });
     }
@@ -258,7 +282,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
   setParam(key, value) {
     set((s) => ({ params: { ...s.params, [key]: value } }));
     if (recomputeTimer) clearTimeout(recomputeTimer);
-    recomputeTimer = setTimeout(() => get().recompute(), 250);
+    recomputeTimer = setTimeout(() => { recomputeTimer = null; get().recompute(); }, 250);
   },
 
   recompute() {
@@ -477,6 +501,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
         ? await window.roughcut.exportCut(plan, { audioOutput: opts.output })
         : await window.roughcut.exportCut(plan, {
             presenter: loadLayout(plan),
+            captionImages: captureCaptions(plan),
             output: opts.output,
             audioOutput: opts.alsoAudio ? stripExt(opts.output) + ".wav" : undefined,
             crf: opts.crf,
@@ -559,12 +584,34 @@ export const useStore = create<RoughcutState>((set, get) => ({
     }
   },
 
+  async runProofread() {
+    const {plan,session,asrBusy} = get();
+    const transcript = plan?.transcript;
+    if (!session || !transcript || asrBusy) return;
+    set({asrBusy:"proofread",asrError:null});
+    try {
+      const fixes = await window.roughcut.proofread(session.media.path,transcript.segments);
+      const current = get().plan;
+      if (current?.transcript !== transcript || get().session !== session) return;
+      const segments = transcript.segments.map(row=>({...row,captionFixes:fixes[row.id] ?? []}));
+      set({plan:{...current,transcript:{...transcript,proofread:true,segments}}});
+    } catch(e) { if (get().session===session) set({asrError:String(e)}); }
+    finally { if (get().session===session) set({asrBusy:null}); }
+  },
+  toggleFix(id,start) {
+    const {plan,asrBusy}=get();
+    if (!plan?.transcript || asrBusy) return;
+    const segments=plan.transcript.segments.map(row=>row.id!==id ? row : {...row,
+      captionFixes:row.captionFixes?.map(f=>f.start!==start ? f : {...f,accepted:!f.accepted})});
+    set({plan:{...plan,transcript:{...plan.transcript,segments}}});
+  },
   async runReview() {
     const { plan, settings, session } = get();
     if (get().asrBusy) return;
     const transcript = plan?.transcript;
     if (!plan || !transcript) return;
-    const withText = transcript.segments.filter((s) => s.text);
+    if (!transcript.proofread) return;
+    const withText = transcript.segments.filter(s=>s.text).map(s=>({...s,text:captionText(s)}));
     if (withText.length === 0) {
       set({ asrError: "没有可审查的转录文本" });
       return;
@@ -611,17 +658,13 @@ export const useStore = create<RoughcutState>((set, get) => ({
     }) });
   },
 
-  applyAllRecommended() {
-    const { plan } = get();
-    const transcript = plan?.transcript;
-    if (!plan || !transcript) return;
-    const next: Transcript = {
-      ...transcript,
-      segments: transcript.segments.map((s) =>
-        s.verdict === "drop" && !s.alignment && !s.timingUnavailable ? { ...s, dropped: true } : s,
-      ),
-    };
-    set({ plan: withTranscript(plan, next) });
+  setCandidatesDropped(ids, dropped) {
+    const {plan, asrBusy} = get();
+    if (!plan?.transcript?.reviewedBy || asrBusy) return;
+    const selected = new Set(ids);
+    const segments = plan.transcript.segments.map(row => selected.has(row.id) && row.dropped !== dropped
+      ? {...row, dropped, restoredByUser: !dropped} : row);
+    set({plan: withTranscript(plan, {...plan.transcript, segments})});
   },
 
   playSegment(id, splice = false) {

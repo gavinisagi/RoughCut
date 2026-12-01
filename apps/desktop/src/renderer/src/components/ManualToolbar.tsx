@@ -23,6 +23,7 @@ export function ManualToolbar() {
         selection:{...selection,confirm:false}})}>段级定位 · 确认边界</button>}
       <button className="btn small" disabled={!stats || !!stats.reason} onClick={auditionSelection}>试听接点</button>
       <button className="btn small primary" disabled={!stats || !!stats.reason || selection?.confirm} onClick={commitSelection}>剪掉选区</button></>}
+    {manualMode && selection && stats?.seconds && plan.input.video ? <button className="btn small" onClick={()=>{useStore.getState().stopPlayback();useStore.setState({presenterOpen:true});}}>编排选区画面</button> : null}
     <button className="btn small" disabled={!manualCuts(plan).some(c=>c.enabled)} onClick={undoManual}>撤销手动剪辑</button>
   </div>;
 }

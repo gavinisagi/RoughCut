@@ -1,6 +1,6 @@
 {
   "name": "roughcut-desktop",
-  "version": "0.1.13",
+  "version": "0.0.19",
   "description": "RoughCut desktop GUI (Electron).",
   "private": true,
   "type": "module",
