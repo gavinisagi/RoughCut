@@ -4,6 +4,7 @@ import type { ReviewTestResult } from "@roughcut/core";
 import type { SessionPayload } from "../../main/session";
 
 export interface ExportOpts {
+    captionImages?: import("@roughcut/core").CaptionImage[];
   presenter?: import("@roughcut/core/pure").PresenterLayout;
   output?: string;
   audioOutput?: string;
@@ -23,6 +24,7 @@ export interface ExportOutcome {
 declare global {
   interface Window {
     roughcut: {
+      stages(media: string, revision?: number, plan?: import("@roughcut/core").CutPlan, target?: number, name?: string): Promise<ReturnType<typeof import("../../main/stages").editStages>>;
       subtitleFont(id: string): Promise<ArrayBuffer>;
       getPathForFile(file: File): string;
       layoutFrames(path: string): Promise<number[]>;
@@ -41,6 +43,7 @@ declare global {
         whisperModel?: string;
         language?: string;
       }): Promise<{ engine: string; segments: SpeechSegment[] }>;
+      proofread(path:string, rows:import("@roughcut/core").SpeechSegment[]): Promise<Record<number,import("@roughcut/core").CaptionFix[]>>;
       testLlm(config: LlmConfig | "codex"): Promise<ReviewTestResult>;
       llmReviewRun(segments: SpeechSegment[], config: LlmConfig | "codex", plan: import("@roughcut/core/pure").CutPlan, opts: {binary?: string; model?: string; language?: string}, requestId: string): Promise<VerdictItem[]>;
       onReviewProgress(cb: (id: string, stage: string, done: number, total: number) => void): () => void;

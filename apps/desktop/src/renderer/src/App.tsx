@@ -42,7 +42,7 @@ export function App() {
         }
         if (review) {
           await st().runTranscribe();
-          if (st().plan?.transcript) await st().runReview();
+          if (st().plan?.transcript) { await st().runProofread(); await st().runReview(); }
         }
         await window.roughcut.smokeDone();
       })();

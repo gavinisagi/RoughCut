@@ -26,7 +26,8 @@ export function VideoPane() {
   const subtitleSettings = useSubtitleStyle();
   const [subtitles, setSubtitles] = useState(true);
   const setActiveTab = useStore(s => s.setActiveTab);
-  const [editing,setEditing] = useState(false);
+  const editing = useStore(s => s.presenterOpen);
+  const selection = useStore(s => s.selection);
   const playing = playMode !== "idle";
 
   // True only while the <video> is showing the frame we asked for. During
@@ -131,10 +132,10 @@ export function VideoPane() {
         {subtitles && <SubtitleOverlay settings={subtitleSettings} />}
       </div>
       {editing && plan && <PresenterEditor key={plan.input.path} plan={plan}
-        start={plan.keepSegments.reduce((sum,[a,b]) => sum + Math.max(0,Math.min(playhead,b)-a),0)}
-        close={() => setEditing(false)}/>}
+        selection={selection} source={videoUrl ?? session!.originalVideoUrl!}
+        close={() => useStore.setState({presenterOpen:false})}/>}
       <div className="transport">
-        {hasVideoTrack && plan && <button className="btn small" onClick={() => { stopPlayback(); setEditing(true); }}>画面编排</button>}
+        {hasVideoTrack && plan && <button className="btn small" onClick={() => { stopPlayback(); useStore.setState({presenterOpen:true}); }}>画面编排</button>}
         <div className="timecode">
           {fmtTime(playhead)}
           <span className="timecode-dim"> / {fmtTime(session?.media.durationSec ?? 0)}</span>

@@ -1,11 +1,25 @@
 import { selectTranscriptRange } from "./transcript-selection";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { llmConfigOf, useStore } from "../store";
 import { fmtTime } from "../util";
 
 import policy from "../../../../../../docs/policies/semantic-edit-v1.md?raw";
 
+import {captionText} from "@roughcut/core/pure";
+
 type Filter = "all" | "candidates";
+
+type Stage = "transcript" | "proof" | "cuts";
+
+function StageNav({stage,choose,transcribed,proofread}: {
+  stage:Stage; choose:(next:Stage)=>void; transcribed:boolean; proofread:boolean;
+}) {
+  return <nav className="review-stages" aria-label="语义修剪阶段">
+    {([["transcript","1 转录"],["proof","2 字幕校对"],["cuts","3 语义精剪"]] as const).map(([key,label])=>
+      <button key={key} aria-pressed={stage===key} disabled={key==="proof" && !transcribed || key==="cuts" && !proofread}
+        onClick={()=>choose(key)}>{label}</button>)}
+  </nav>;
+}
 
 export function ReviewPanel() {
   const plan = useStore((s) => s.plan);
@@ -26,10 +40,11 @@ export function ReviewPanel() {
   if (!transcript) {
     return (
       <div className="review-panel">
+        <StageNav stage="transcript" choose={()=>{}} transcribed={false} proofread={false}/>
         <div className="panel card">
           <h3 className="card-title">1 · 本地转录</h3>
           <p className="param-note">
-            先用 Whisper 生成带时间戳的转录，再用所选大模型分析可精简的短语。
+            先用 Whisper 转录，再用 Codex 校对字幕，最后进行语义精剪。
           </p>
           {whisperOk === false && (
             <p className="review-warn">
@@ -60,7 +75,7 @@ export function ReviewPanel() {
     );
   }
 
-  return <SegmentReview />;
+  return <SegmentReview key={plan?.input.path} />;
 }
 
 function fmtClock(sec: number): string {
@@ -97,8 +112,20 @@ function SegmentReview() {
   const llm = llmConfigOf(settings);
   const segments = transcript.segments;
   const candidates = segments.filter(s => s.dropped || s.verdict === "drop" || s.verdict === "review");
+  const eligible = candidates.filter(s => !s.timingUnavailable && s.end > s.start &&
+    (!s.alignment || s.alignment === "两路一致" || s.dropped));
+  const checked = eligible.filter(s => s.dropped).length;
   const applied = candidates.filter(s => s.dropped);
-  const visible = filter === "all" || !transcript.reviewedBy ? segments : candidates;
+  const [stage,setStage] = useState<Stage>(transcript.reviewedBy ? "cuts" : "proof");
+  const active = stage==="cuts" && !transcript.proofread ? "proof" : stage;
+  const listKey = active==="cuts" ? "cuts-"+filter : active;
+  const positions = useRef(new Map<string,number>());
+  useLayoutEffect(()=>{
+    const list=listRef.current;
+    if (list) list.scrollTop=positions.current.get(listKey) ?? 0;
+  },[listKey]);
+  const visible = active==="transcript" || filter==="all" ? segments : candidates;
+  const count = segments.reduce((n,s)=>n+(s.captionFixes?.length ?? 0),0);
 
   const playingId =
     playMode !== "idle"
@@ -107,7 +134,7 @@ function SegmentReview() {
 
   // Keep the playing row in view while auditioning.
   useEffect(() => {
-    if (playingId === null) return;
+    if (playingId === null || active==="proof") return;
     listRef.current
       ?.querySelector(`[data-seg="${playingId}"]`)
       ?.scrollIntoView({ block: "nearest" });
@@ -115,24 +142,43 @@ function SegmentReview() {
 
   return (
     <div className="review-panel">
-      <div className="panel review-toolbar">
-        <div className="review-meta-row">1 · 已转录 {segments.length} 段</div>
-        <div className="semantic-heading"><h3>2 · 语义分析</h3><span>{llm === "codex" ? "Codex" : llm?.model || "尚未配置模型"}</span></div>
+      <StageNav stage={active} choose={setStage} transcribed proofread={!!transcript.proofread}/>
+      <div hidden={active!=="proof"} className="proof-pane">
+        <header className="proof-heading"><strong>Codex 字幕校对</strong><span>{transcript.proofread ? count+" 处建议" : segments.length+" 段转录"}</span></header>
+        {!transcript.proofread ? <button className="btn primary wide" disabled={!!asrBusy} onClick={()=>void useStore.getState().runProofread()}>{asrBusy==="proofread" ? "正在核对全文…" : "检查语音歧义"}</button> :
+          <div className="proof-list">{!count && <p className="param-note">校对完成，没有修改建议。</p>}
+          {segments.flatMap(s=>(s.captionFixes ?? []).map(f=><article key={s.id+"-"+f.start} className="proof-row">
+            <div className="proof-diff"><span>{f.original}</span><span aria-label="改为">→</span><strong>{f.replacement}</strong></div>
+            <div className="proof-actions"><button className="btn small" disabled={s.timingUnavailable} onClick={()=>playSegment(s.id)}>试听 {fmtTime(s.start)}</button>
+            <span>{f.accepted ? "已采用" : "未采用"}{f.uncertain && " · 待确认"}</span>
+            <button className="btn small" disabled={!!asrBusy} onClick={()=>useStore.getState().toggleFix(s.id,f.start)}>{f.accepted ? "撤销修改" : "采用修改"}</button></div>
+            <details><summary>判断依据</summary><p>{f.reason}</p></details>
+          </article>))}</div>}
+      </div>
+      {active==="cuts" && <div className="panel review-toolbar">
+        <div className="semantic-heading"><h3>3 · 语义精剪</h3><span>{llm === "codex" ? "Codex" : llm?.model || "尚未配置模型"}</span></div>
         <details><summary>{policy.split("\n")[0].replace(/^# /,"")}</summary><div style={{whiteSpace:"pre-wrap",maxHeight:180,overflowY:"auto"}}>{policy.split("\n").slice(1).join("\n").trim().replace(/^## /gm,"")}</div></details>
         {asrBusy === "review" && progress && <p role="status">{progress.stage} · 已完成 {progress.done}/{progress.total} {progress.stage === "模型分析" ? "批" : "处"} · 本步已用 {Math.max(0,Math.floor((now-progress.since)/1000))} 秒</p>}
-        <button className="btn primary wide" disabled={!!asrBusy || !segments.length}
+        <button className={transcript.reviewedBy ? "btn small rerun-review" : "btn primary wide"} disabled={!!asrBusy || !segments.length || !transcript.proofread}
           onClick={() => llm ? void runReview() : setSettingsOpen(true)}>
-          {asrBusy ? "正在分析并复核切口…" : !llm ? "配置语义分析模型" : asrError ? "重试语义分析" : transcript.reviewedBy ? "重新分析" : "开始语义分析"}
+          {asrBusy === "review" ? "正在分析并复核切口…" : !llm ? "配置语义分析模型" : asrError ? "重试语义分析" : transcript.reviewedBy ? "重新分析" : "开始语义分析"}
         </button>
         {transcript.reviewedBy && <>
           <p className="param-note">已剪 {applied.length} 处 · 取消勾选可恢复原音 · 待试听 {candidates.filter(s => !s.dropped && s.verdict === "review").length} 处</p>
+          {filter==="candidates" && <label className="bulk-candidates"><input type="checkbox"
+            ref={el=>{if(el) el.indeterminate=checked>0 && checked<eligible.length}}
+            checked={eligible.length>0 && checked===eligible.length} disabled={!!asrBusy || !eligible.length}
+            onChange={e=>useStore.getState().setCandidatesDropped(eligible.map(s=>s.id),e.target.checked)}/>
+            全选可剪候选（含待试听） {checked}/{eligible.length}
+          </label>}
           <div className="seg-filter">
             <button className={`seg-filter-btn ${filter === "candidates" ? "active" : ""}`} onClick={() => setFilter("candidates")}>精简候选 {candidates.length}</button>
             <button className={`seg-filter-btn ${filter === "all" ? "active" : ""}`} onClick={() => setFilter("all")}>完整转录 {segments.length}</button>
           </div>
         </>}
-      </div>
-      <div className="segment-list" ref={listRef} onMouseUp={() => selectTranscriptRange(segments)}>
+      </div>}
+      {active==="transcript" && <div className="review-meta-row">Whisper · 已转录 {segments.length} 段</div>}
+      <div hidden={active==="proof" || active==="cuts" && !transcript.reviewedBy} className="segment-list" ref={listRef} onScroll={e=>{if(active!=="proof") positions.current.set(listKey,e.currentTarget.scrollTop)}} onMouseUp={() => selectTranscriptRange(segments)}>
         {visible.map((seg) => {
           const empty = !seg.text;
           const recommended = seg.verdict === "drop" && !seg.dropped;
@@ -166,7 +212,7 @@ function SegmentReview() {
                 />
                 <span className="seg-idx mono">{seg.id}</span>
                 <span tabIndex={0} data-exact={seg.timingUnavailable ? "时间不可用" : fmtClock(seg.start) + " – " + fmtClock(seg.end)} className="seg-time mono" title={fmtClock(seg.start) + "–" + fmtClock(seg.end)}>{seg.timingUnavailable ? "时间不可用" : fmtTime(seg.start) + " – " + fmtTime(seg.end)}</span>
-                <span className="seg-text">{seg.text ?? "无文本"}</span>
+                <span className="seg-text">{captionText(seg) || "无文本"}</span>
                 <button
                   className="seg-play"
                   disabled={seg.timingUnavailable}

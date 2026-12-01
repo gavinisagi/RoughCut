@@ -73,3 +73,7 @@ fresh transcription for dual alignment.
 新增功能的 OpenSpec 在设计评审前须使用适合该设计的绘图 Skill 生成示意图。将图片随变更保存在 `assets/`，在 `design.md` 中以相对路径嵌入图片，提供描述关键场景的替代文本，并单独写一行 `生成 Skill：<实际使用的 Skill 名>`。评审时核对图中行为与规格场景一致。
 
 运行 `npm run lint:spec` 检查所有含 ADDED Requirements 的活动变更。对于以 MODIFIED Requirements 描述的新功能，用 `npm run lint:spec -- <change-id>` 显式检查。该命令检查来源记录和本地图片引用，图意由评审者核对。
+
+在编写新功能 proposal 时列出需要验证的界面状态。进入 spec apply 前，先在 design.md 附上已有界面的真实截图；界面尚未实现时，用设计示意图说明预期行为。来源行使用“截图来源：产品版本、场景”或“生成 Skill：实际技能名”。截图使用合成素材与隔离配置。对已有实现补图优先实拍软件窗口。
+
+规格提交前同时运行 OpenSpec 严格校验和 `npm run lint:spec -- <change-id>`。整合旧工作树、准备 PR 时再运行全量 `npm run lint:spec`。PR 检查会自动执行全量配图校验，避免分支缺少脚本时漏检。

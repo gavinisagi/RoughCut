@@ -3,6 +3,7 @@ import { contextBridge, ipcRenderer, webUtils } from "electron";
 
 export interface RoughcutApi {
   /** Resolve the on-disk path of a dropped File (File.path was removed in Electron 32). */
+  stages(media: string, revision?: number, plan?: import("@roughcut/core").CutPlan, target?: number, name?: string): Promise<ReturnType<typeof import("../main/stages").editStages>>;
   subtitleFont(id: string): Promise<ArrayBuffer>;
   getPathForFile(file: File): string;
   layoutFrames(path: string): Promise<number[]>;
@@ -16,6 +17,7 @@ export interface RoughcutApi {
   reveal(path: string): Promise<void>;
   asrAvailable(override?: string): Promise<boolean>;
   transcribe(opts: unknown): Promise<unknown>;
+  proofread(path:string, rows:import("@roughcut/core").SpeechSegment[]): Promise<Record<number,import("@roughcut/core").CaptionFix[]>>;
   testLlm(config: LlmConfig | "codex"): Promise<ReviewTestResult>;
   llmReviewRun(segments: unknown, config: unknown, plan: unknown, opts: unknown, requestId: string): Promise<unknown>;
   onReviewProgress(cb: (id: string, stage: string, done: number, total: number) => void): () => void;
@@ -30,6 +32,7 @@ export interface RoughcutApi {
 }
 
 const api: RoughcutApi = {
+  stages: (...args) => ipcRenderer.invoke("plan:stages", ...args),
   subtitleFont: (id) => ipcRenderer.invoke("subtitle:font", id),
   getPathForFile: (file) => webUtils.getPathForFile(file),
   layoutFrames: path => ipcRenderer.invoke("layout:frames", path),
@@ -43,6 +46,7 @@ const api: RoughcutApi = {
   reveal: (path) => ipcRenderer.invoke("shell:reveal", path),
   asrAvailable: (override) => ipcRenderer.invoke("asr:available", override),
   transcribe: (opts) => ipcRenderer.invoke("asr:transcribe", opts),
+  proofread:(path,rows)=>ipcRenderer.invoke("asr:proofread",path,rows),
   testLlm: (config) => ipcRenderer.invoke("asr:test-llm", config),
   llmReviewRun: (segments, config, plan, opts, id) => ipcRenderer.invoke("asr:llm-review", segments, config, plan, opts, id),
   onReviewProgress: cb => {

@@ -87,21 +87,53 @@ export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<Exp
         }
       }
       const graph = compose ? presenterGraph(layout!, compose, expected) : null;
-      writeFileSync(scriptPath, graph ? script + ";\n" + graph.script : script, "utf8");
-
-      const captions = hasVideo && opts.output.toLowerCase().endsWith(".mp4") ? renderCaptionSrt(plan) : "";
+      const images = hasVideo ? opts.captionImages ?? [] : [];
+      let videoLabel = graph ? "[composed]" : "[vout]";
+      let filters = graph ? script + ";\n" + graph.script : script;
+      const overlayArgs: string[] = [];
+      if (images.length) {
+        // Concatenated stills have explicit durations. Reuse an invisible copy
+        // of the first frame during gaps, masking it with the overlay enable flag.
+        // Stretch manifest timestamps before concat quantizes them to the PNG timebase.
+        const timeScale = 100;
+        const entries: string[] = ["ffconcat version 1.0"];
+        const append = (file:string,duration:number) => {
+          if (duration>0) entries.push("file "+file,"duration "+(duration*timeScale).toFixed(6));
+        };
+        let cursor = 0;
+        const ranges: [number,number][] = [];
+        for (const [i,image] of images.entries()) {
+          const name="caption-"+i+".png";
+          writeFileSync(join(tmp,name),Buffer.from(image.png,"base64"));
+          append(name,image.start-cursor);
+          append(name,image.end-Math.max(cursor,image.start));
+          cursor=Math.max(cursor,image.end);
+          const prev=ranges[ranges.length-1];
+          if (prev && image.start<=prev[1]+0.000001) prev[1]=Math.max(prev[1],image.end);
+          else ranges.push([image.start,image.end]);
+        }
+        entries.push("file caption-"+(images.length-1)+".png");
+        const manifest=join(tmp,"captions.ffconcat");
+        writeFileSync(manifest,entries.join("\n")+"\n");
+        overlayArgs.push("-f","concat","-safe","0","-i",manifest);
+        const enable=ranges.map(([a,b])=>"gte(t,"+a+")*lt(t,"+b+")").join("+");
+        filters+=";\n["+(1+(graph ? layout!.clips.length : 0))+":v]settb=1/1000000,setpts=PTS/"+timeScale+"[caption-layer];\n"+videoLabel+"[caption-layer]overlay=x=0:y=H-h:eof_action=pass:enable='"+enable+"'[captioned]";
+        videoLabel="[captioned]";
+      }
+      writeFileSync(scriptPath,filters,"utf8");
+      const captions = opts.captionImages === undefined && hasVideo && opts.output.toLowerCase().endsWith(".mp4") ? renderCaptionSrt(plan) : "";
       const subtitlePath = join(tmp,"captions.srt");
       if (captions) writeFileSync(subtitlePath,captions,"utf8");
       const args = [
         "-v", "error", "-stats",
         opts.overwrite === false ? "-n" : "-y",
-        "-i", input.path, ...(graph?.args ?? []),
+        "-i", input.path, ...(graph?.args ?? []), ...overlayArgs,
         ...(captions ? ["-c:s","text","-i",subtitlePath] : []),
         "-filter_complex_script", scriptPath,
       ];
       if (hasVideo) {
         args.push(
-          "-map", graph ? "[composed]" : "[vout]",
+          "-map", videoLabel,
           "-c:v", "libx264",
           "-crf", String(opts.crf ?? 18),
           "-preset", opts.preset ?? "veryfast",

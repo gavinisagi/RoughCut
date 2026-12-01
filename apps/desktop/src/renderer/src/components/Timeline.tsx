@@ -26,17 +26,36 @@ export function Timeline() {
   return (
     <section className="timeline panel">
       <ManualToolbar />
-      <CutChips />
+      <StageBar />
       <Waveform />
     </section>
   );
+}
+
+function StageBar() {
+  const plan = useStore(s => s.plan);
+  const history = useStore(s => s.history);
+  const blocked = useStore(s => Boolean(s.loading || s.asrBusy));
+  const change = useStore(s => s.changeStage);
+  const [expanded,setExpanded] = useState(false);
+  const [name,setName] = useState("");
+  const [target,setTarget] = useState(0);
+  useEffect(() => {setTarget(history?.head ?? 0);setName("");},[history]);
+  if (!plan) return null;
+  return <><div className="stage-bar">
+    <button className="btn small" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded ? "▾" : "▸"} 剪辑点 {plan.stats.cutCount} · 减去 {fmtTime(plan.stats.removedDuration)}</button>
+    <input aria-label="阶段名称" placeholder="阶段名称" maxLength={60} value={name} onChange={e=>setName(e.target.value)}/>
+    <button className="btn small" disabled={blocked || !history} onClick={()=>void change(undefined,name)}>保存阶段</button>
+    {!!history?.stages.length && <><select aria-label="阶段历史" value={target} onChange={e=>setTarget(Number(e.target.value))}>{history.stages.map(s=><option key={s.id} value={s.id}>{s.id} · {s.name}{s.parent ? "（从 "+s.parent+"）" : ""}{history.head===s.id ? " · 当前" : ""}</option>)}</select>
+    <button className="btn small" disabled={blocked} onClick={()=>void change(target)}>回到此阶段</button></>}
+  </div>{expanded && <CutChips/>}</>;
 }
 
 function CutChips() {
   const plan = useStore((s) => s.plan);
   const selectedCutId = useStore((s) => s.selectedCutId);
   const playCut = useStore((s) => s.playCut);
-  const toggleCut = useStore((s) => s.toggleCut);
+
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -63,13 +82,7 @@ function CutChips() {
           <span className="chip-id">{cut.kind === "manual" ? "手动 " + Math.abs(cut.id) : "#" + cut.id}</span>
           <span className="mono">{fmtTime(cut.remove[0])}</span>
           <span className="chip-removed">-{cut.removedDuration.toFixed(1)}s</span>
-          <input
-            type="checkbox"
-            checked={cut.enabled}
-            onClick={(e) => e.stopPropagation()}
-            onChange={() => toggleCut(cut.id)}
-            title={cut.enabled ? "禁用此切点（误切时）" : "启用此切点"}
-          />
+
         </div>
       ))}
     </div>

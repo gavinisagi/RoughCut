@@ -1,3 +1,5 @@
+import { PresenterCanvas } from "./PresenterCanvas";
+import { useStore } from "../store";
 import { useEffect, useRef, useState } from "react";
 import { clipEnd, validateLayout, type CutPlan, type VisualClip } from "@roughcut/core/pure";
 import { loadLayout, saveLayout } from "../presenter-storage";
@@ -39,65 +41,78 @@ function FramePicker({ clip, update }: { clip: VisualClip; update: (c: VisualCli
   </div>;
 }
 
-export function PresenterEditor({plan, start, close}: {plan: CutPlan; start: number; close: () => void}) {
-  const [layout, setLayout] = useState(() => loadLayout(plan));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [preview, setPreview] = useState("");
-  const [selected, setSelected] = useState(-1);
-  const clip = layout.clips[selected];
-  const duration = plan.stats.outputDuration;
-  let conflict = "";
-  try { if (layout.mode === "circle") validateLayout(layout, duration); }
-  catch (e) { conflict = (e as Error).message; }
-  const update = (c: VisualClip) => setLayout({...layout, clips: layout.clips.map((v,i) => i === selected ? c : v)});
-  useEffect(() => { setPreview(""); }, [layout,plan]);
+type Range = {start:number;end:number};
+export function PresenterEditor({plan,selection,source,close}: {plan: CutPlan; selection:Range|null; source:string; close:()=>void}) {
+  const [layout,setLayout]=useState(()=>loadLayout(plan));
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const [preview,setPreview]=useState("");
+  const compact=(t:number)=>plan.keepSegments.reduce((sum,[a,b])=>sum+Math.max(0,Math.min(t,b)-a),0);
+  const start=selection ? compact(selection.start) : 0;
+  const length=selection ? compact(selection.end)-start : 0;
+  const [selected,setSelected]=useState(()=>selection ? layout.clips.findIndex(c=>
+    Math.abs(c.start-start)<.002 && Math.abs(clipEnd(c)-start-length)<.002) : -1);
+  const [drawing,setDrawing]=useState(selected<0);
+  const [draft,setDraft]=useState({...layout.circle,cropSize:.4});
+  const clip=layout.clips[selected];
+  const circle=clip?.circle ?? (clip ? layout.circle : draft);
+  const video=plan.input.video!;
+  let time=0,rem=clip?.start ?? start;
+  for(const [a,b] of plan.keepSegments) {
+    if(rem < b-a-1e-8) {time=a+rem;break;}
+    rem-=b-a;
+  }
+  let conflict="";
+  try { if(layout.mode==="circle") validateLayout(layout,plan.stats.outputDuration); }
+  catch(e) {conflict=(e as Error).message;}
+  const update=(c:VisualClip)=>setLayout({...layout,clips:layout.clips.map((v,i)=>i===selected?c:v)});
+  useEffect(()=>{setPreview("");},[layout,plan]);
   async function add() {
     try {
-      const media = await window.roughcut.layoutAsset();
-      if (!media) return;
-      const image = /\.(png|jpe?g|webp)$/i.test(media.path);
-      const at = start;
-      const c: VisualClip = {path: media.path, kind: image ? "image" : "video", start: at, from: 0,
-        sourceDuration: image ? undefined : media.durationSec,
-        to: Math.min(Math.max(0,duration-at), image ? 3 : media.durationSec), holds: []};
-      setSelected(layout.clips.length);
-      setLayout({...layout, clips: [...layout.clips,c]});
-    } catch (e) { setError(String(e)); }
+      const media=await window.roughcut.layoutAsset();
+      if(!media)return;
+      const image=/\.(png|jpe?g|webp)$/i.test(media.path);
+      const span=clip?clipEnd(clip)-clip.start:length;
+      const c:VisualClip={path:media.path,kind:image?"image":"video",start:clip?.start ?? start,from:0,
+        to:image?span:Math.min(span,media.durationSec),visibleDuration:span,holds:[],
+        sourceDuration:image?undefined:media.durationSec,circle:{...circle}};
+      const clips=clip?layout.clips.map((v,i)=>i===selected?c:v):[...layout.clips,c];
+      validateLayout({...layout,mode:"circle",clips},plan.stats.outputDuration);
+      setLayout({...layout,mode:"circle",clips});setSelected(clip?selected:clips.length-1);
+      setDrawing(false);setError("");
+    } catch(e) {setError(String(e));}
   }
   async function render() {
-    setBusy(true); setError("");
-    try { setPreview(await window.roughcut.layoutPreview(plan,layout)); }
-    catch (e) { setError(String(e)); }
-    finally { setBusy(false); }
+    setBusy(true);setError("");
+    try {setPreview(await window.roughcut.layoutPreview(plan,layout));}
+    catch(e){setError(String(e));} finally {setBusy(false);}
   }
   return <div className="modal-backdrop"><section className="modal presenter-editor" role="dialog" aria-label="画面编排">
-    <h3>画面编排</h3>
-    <fieldset disabled={busy}>
-      <label>构图 <select value={layout.mode} onChange={e => setLayout({...layout, mode: e.target.value as typeof layout.mode})}>
-        <option value="full">全屏口播</option><option value="circle">素材主画面＋圆窗口播</option>
-      </select></label>
-      {layout.mode === "circle" && <>
-        <div className="presenter-sliders">{([["x","水平位置"],["y","垂直位置"],["size","圆窗大小"],["focusX","水平取景"],["focusY","垂直取景"]] as const).map(([k,label]) =>
-          <label key={k}>{label}<input type="range" min={k === "size" ? .1 : 0} max="1" step=".01" value={layout.circle[k]}
-            onChange={e => setLayout({...layout, circle: {...layout.circle,[k]: +e.target.value}})}/></label>)}</div>
-        <button onClick={() => void add()}>添加图片或视频</button>
-        <ul>{layout.clips.map((c,i) => <li key={i}><button aria-pressed={selected === i} onClick={() => setSelected(i)}>
-          {basename(c.path)} · {c.start.toFixed(2)}–{clipEnd(c).toFixed(2)} 秒</button></li>)}</ul>
-        {clip && <div>
-          <Seconds label="成片起点（秒）" value={clip.start} change={start => update({...clip,start})}/>
-          {clip.kind === "video" && <Seconds label="素材入点" value={clip.from} change={from => update({...clip,from})}/>}
-          <Seconds label={clip.kind === "image" ? "展示时长" : "素材出点"} value={clip.to} change={to => update({...clip,to})}/>
-          {clip.kind === "video" && <FramePicker key={clip.path} clip={clip} update={update}/>}
-          <button onClick={() => {setLayout({...layout,clips:layout.clips.filter((_,i) => i !== selected)}); setSelected(-1);}}>移除素材</button>
-        </div>}
-      </>}
-      {(conflict || error) && <p role="alert">{conflict || error}</p>}
-      {preview && <video src={preview} controls />}
+    <h3>画面编排</h3><fieldset disabled={busy}>
+      {layout.clips.length>0 && <div className="placement-list">{layout.clips.map((c,i)=><button key={i} aria-pressed={selected===i}
+        onClick={()=>{setSelected(i);setDrawing(false);}}>{c.start.toFixed(2)}–{clipEnd(c).toFixed(2)} 秒 · {basename(c.path)}</button>)}
+        <label><input type="checkbox" checked={layout.mode==="circle"} onChange={e=>setLayout({...layout,mode:e.target.checked?"circle":"full"})}/>启用画面编排</label></div>}
+      {clip || length>0 ? <>
+        <p>{(clip?.start ?? start).toFixed(2)}–{(clip?clipEnd(clip):start+length).toFixed(2)} 秒 · {drawing?"从脸部中心向外拖，圈出人像":"在背景上拖动圆窗，拖右下角手柄调整大小"}</p>
+        <PresenterCanvas width={video.width} height={video.height} source={source} time={time}
+          background={drawing?undefined:clip} circle={circle} onChange={c=>clip?update({...clip,circle:c}):setDraft({...c,cropSize:c.cropSize??1})}/>
+        {clip && <button onClick={()=>setDrawing(!drawing)}>{drawing?"返回背景画布":"重新圈选人像"}</button>}
+        <button className="btn primary" onClick={()=>void add()}>{clip?"更换背景":"选择背景图片或视频"}</button>
+        {clip?.kind==="video" && <details><summary>背景视频与定格</summary>
+          <Seconds label="素材入点" value={clip.from} change={from=>update({...clip,from})}/>
+          <Seconds label="素材出点" value={clip.to} change={to=>update({...clip,to})}/>
+          <FramePicker key={clip.path} clip={clip} update={update}/></details>}
+        {clip && <button onClick={()=>{setLayout({...layout,clips:layout.clips.filter((_,i)=>i!==selected)});setSelected(-1);setDrawing(true);}}>移除这段编排</button>}
+      </> : <p>{selection?"所选时段已全部剪掉，请重选。":"先在时间线上拖选需要更换画面的时段。"}</p>}
+      <button disabled={!!conflict} onClick={()=>{
+        try { if(clip) saveLayout(plan,layout); useStore.setState({manualMode:true});close(); }
+        catch(e){setError(String(e));}
+      }}>{clip?"保存并继续选段":"返回时间线选段"}</button>
+      {(conflict||error) && <p role="alert">{conflict||error}</p>}
+      {preview && <video src={preview} controls/>}
       <div className="modal-actions"><button onClick={close}>取消</button>
-        <button disabled={!!conflict} onClick={() => void render()}>{busy ? "正在生成预览…" : "预览成片"}</button>
-        <button disabled={!!conflict} onClick={() => {try { saveLayout(plan,layout); close(); } catch(e) {setError(String(e));}}}>保存编排</button>
+        <button disabled={!!conflict} onClick={()=>void render()}>{busy?"正在生成预览…":"预览成片"}</button>
+        <button disabled={!!conflict} onClick={()=>{try{saveLayout(plan,layout);close();}catch(e){setError(String(e));}}}>保存编排</button>
       </div>
-    </fieldset>
-  </section></div>;
+    </fieldset></section></div>;
 }

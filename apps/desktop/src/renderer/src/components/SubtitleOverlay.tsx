@@ -4,31 +4,7 @@ import { useStore } from "../store";
 
 import type { useSubtitleStyle } from "./SubtitleStyle";
 
-// Page breaks affect display only. The enclosing ASR interval remains the
-// timing authority; proportional sub-pages are not word timestamps.
-function pagesFor(text: string, width: number, font: string) {
-  const ctx = document.createElement("canvas").getContext("2d")!;
-  ctx.font = font;
-  const lines: string[] = [];
-  let line = "";
-  for (const token of text.trim().split(/(\s+|[\p{Script=Han}\p{Punctuation}])/u).filter(Boolean)) {
-    if (line && ctx.measureText(line + token).width > width) {
-      lines.push(line.trim());
-      line = "";
-    }
-    for (const ch of token) {
-      if (line && ctx.measureText(line + ch).width > width) {
-        lines.push(line.trim());
-        line = "";
-      }
-      if (line || ch.trim()) line += ch;
-    }
-  }
-  if (line.trim()) lines.push(line.trim());
-  const pages = [];
-  for (let i = 0; i < lines.length; i += 2) pages.push(lines.slice(i, i + 2).join("\n"));
-  return pages;
-}
+import {pagesFor} from "./caption-render";
 
 export function SubtitleOverlay({ settings }: { settings: ReturnType<typeof useSubtitleStyle> }) {
   const { style, family, weight } = settings;
@@ -63,7 +39,7 @@ export function SubtitleOverlay({ settings }: { settings: ReturnType<typeof useS
   const fraction = cue ? (time - cue.start) / (cue.end - cue.start) : 0;
   let offset = fraction * pages.reduce((n, p) => n + p.length, 0);
   const page = pages.find(p => (offset -= p.length) < 0);
-  return <div ref={box} className="subtitle-overlay">
+  return <div ref={box} className="subtitle-overlay" data-caption-render={JSON.stringify({style,family,weight,w,h,size})}>
     {page && <span style={{ bottom: (height - h) / 2 + h * 0.07, fontSize: size, fontFamily: family, fontWeight: weight, color: style.color, WebkitTextStroke: style.outline ? undefined : "0", background: style.plate ? "rgba(12,12,12,.72)" : undefined, padding: style.plate ? "0 .22em" : undefined }}>{page}</span>}
   </div>;
 }

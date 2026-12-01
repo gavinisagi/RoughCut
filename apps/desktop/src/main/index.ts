@@ -1,3 +1,5 @@
+import { proofread } from "./proofread";
+import { editStages } from "./stages";
 import { reviewBatches } from "./review-batches";
 import { createHash } from "node:crypto";
 import type { VerdictItem } from "@roughcut/core";
@@ -124,6 +126,7 @@ async function captureSmoke(win: BrowserWindow): Promise<void> {
 
 void app.whenReady().then(() => {
   const MIME: Record<string, string> = {
+    ".png":"image/png", ".jpg":"image/jpeg", ".jpeg":"image/jpeg", ".webp":"image/webp",
     ".mp4": "video/mp4",
     ".m4v": "video/mp4",
     ".mov": "video/quicktime",
@@ -234,6 +237,10 @@ void app.whenReady().then(() => {
     return res.canceled ? null : res.filePath;
   });
 
+  ipcMain.handle("plan:stages", (_event, media: string, revision?: number, plan?: CutPlan, target?: number, name?: string) => {
+    if (media !== session.currentPath) throw new Error("素材已切换");
+    return editStages(join(app.getPath("userData"), "edit-stages"),media,revision,plan,target,name);
+  });
   let checkpoint: { key: string; batches: Map<number, VerdictItem[]> } | undefined;
   let activeReview = "";
   ipcMain.handle("session:open", async (_e, path: string) => {
@@ -254,6 +261,7 @@ void app.whenReady().then(() => {
   });
 
   ipcMain.handle("session:export", async (_e, planJson: unknown, opts: {
+    captionImages?: import("@roughcut/core").CaptionImage[];
     output?: string;
     audioOutput?: string;
     crf?: number;
@@ -263,6 +271,7 @@ void app.whenReady().then(() => {
   }) => {
     const plan = normalizePlan(assertPlan(planJson));
     const result = await exportCut(plan, {
+      captionImages: opts.captionImages,
       presenter: opts.presenter,
       output: opts.output,
       audioOutput: opts.audioOutput,
@@ -328,10 +337,16 @@ void app.whenReady().then(() => {
   );
 
   // LLM review runs in main: the renderer's CSP blocks external API calls.
-  function desktopCodex(segments: SpeechSegment[], instructions?: string, sparse = false) {
+  function codexExecutable() {
     const bundled = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex";
-    const executable = process.env.ROUGHCUT_CODEX || (process.platform === "darwin" && existsSync(bundled) ? bundled : undefined);
-    return codexReview(segments, { executable, instructions, sparse });
+    return process.env.ROUGHCUT_CODEX || (process.platform === "darwin" && existsSync(bundled) ? bundled : undefined);
+  }
+  ipcMain.handle("asr:proofread", (_event, path:string, rows:SpeechSegment[]) => {
+    if (session.currentPath !== path) throw new Error("素材已切换");
+    return proofread(rows,codexExecutable());
+  });
+  function desktopCodex(segments: SpeechSegment[], instructions?: string, sparse = false) {
+    return codexReview(segments, { executable:codexExecutable(), instructions, sparse });
   }
   ipcMain.handle(
     "asr:llm-review",
