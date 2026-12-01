@@ -268,3 +268,21 @@ export async function makeProxy(
     { expectedDurationSec: opts.expectedDurationSec, onProgress: opts.onProgress },
   );
 }
+
+/** Presentation timestamps for frame stepping, including variable-rate clips. */
+export async function videoFrameTimes(path: string): Promise<number[]> {
+  const args = ["-v","error","-select_streams","v:0","-show_frames","-show_entries",
+    "frame=best_effort_timestamp_time","-of","csv=p=0",path];
+  return new Promise((resolve, reject) => {
+    const child = spawn(ffprobePath(), args, { windowsHide: true });
+    let text = "";
+    child.stdout.on("data", chunk => { text += chunk; });
+    child.stderr.resume();
+    child.on("error", reject);
+    child.on("close", code => {
+      const times = text.split("\n").map(line => parseFloat(line)).filter(Number.isFinite);
+      if (code || !times.length) return reject(new Error("无法读取视频帧时间"));
+      resolve(times.map(t => t - times[0]));
+    });
+  });
+}

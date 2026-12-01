@@ -1,3 +1,4 @@
+import { ManualToolbar } from "./ManualToolbar";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { thumbAt, useStore } from "../store";
 import { fmtTime } from "../util";
@@ -24,6 +25,7 @@ const C = {
 export function Timeline() {
   return (
     <section className="timeline panel">
+      <ManualToolbar />
       <CutChips />
       <Waveform />
     </section>
@@ -56,9 +58,9 @@ function CutChips() {
           data-cut={cut.id}
           className={`chip ${selectedCutId === cut.id ? "selected" : ""} ${cut.enabled ? "" : "disabled"}`}
           onClick={() => playCut(cut.id)}
-          title={`停顿 ${fmtTime(cut.pause[0])} – ${fmtTime(cut.pause[1])}，点击试听剪辑后的衔接`}
+          title={`${cut.kind === "manual" ? "手动剪辑" : "剪辑点"} ${fmtTime(cut.pause[0])} – ${fmtTime(cut.pause[1])}，点击试听剪辑后的衔接`}
         >
-          <span className="chip-id">#{cut.id}</span>
+          <span className="chip-id">{cut.kind === "manual" ? "手动 " + Math.abs(cut.id) : "#" + cut.id}</span>
           <span className="mono">{fmtTime(cut.remove[0])}</span>
           <span className="chip-removed">-{cut.removedDuration.toFixed(1)}s</span>
           <input
@@ -84,6 +86,9 @@ function Waveform() {
   const seek = useStore((s) => s.seek);
   const selectCut = useStore((s) => s.selectCut);
 
+  const selection = useStore(s => s.selection);
+  const manualMode = useStore(s => s.manualMode);
+  const anchor = useRef<number | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const filmRef = useRef<HTMLCanvasElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -229,7 +234,7 @@ function Waveform() {
       const rs = x0(cut.remove[0]);
       const re = x0(cut.remove[1]);
       if (re < 0 || rs > w) continue;
-      const isSeg = cut.kind === "segment";
+      const isSeg = cut.kind !== "pause";
       ctx.fillStyle =
         cut.id === selectedCutId
           ? isSeg ? C.segRemovedSel : C.removedSel
@@ -313,7 +318,14 @@ function Waveform() {
     });
   };
 
-  const onMouseDown = (e: React.MouseEvent) => {
+  const onMouseDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    if (manualMode) {
+      const time = timeAt(e.clientX);
+      anchor.current = selection && Math.abs(time-selection.start)*view.pps < 9 ? selection.end :
+        selection && Math.abs(time-selection.end)*view.pps < 9 ? selection.start : time;
+    }
     dragRef.current = { x: e.clientX, start: view.start, moved: false };
   };
   const onMouseMove = (e: React.MouseEvent) => {
@@ -321,6 +333,12 @@ function Waveform() {
     if (!d) return;
     const dx = e.clientX - d.x;
     if (Math.abs(dx) > 3) d.moved = true;
+    if (manualMode && d.moved && anchor.current !== null) {
+      const t = Math.max(0,Math.min(duration,timeAt(e.clientX)));
+      useStore.setState({selection:{start:Math.max(0,Math.min(anchor.current,t)),
+        end:Math.min(duration,Math.max(anchor.current,t)),confirm:false}});
+      return;
+    }
     if (d.moved && duration && size.w) {
       setView((v) => {
         let start = d.start - dx / v.pps;
@@ -344,13 +362,15 @@ function Waveform() {
       ref={wrapRef}
       className="waveform-wrap"
       onWheel={onWheel}
-      onMouseDown={onMouseDown}
-      onMouseMove={onMouseMove}
-      onMouseUp={onMouseUp}
-      onMouseLeave={() => (dragRef.current = null)}
+      onPointerDown={onMouseDown}
+      onPointerMove={onMouseMove}
+      onPointerUp={onMouseUp}
+      onPointerCancel={() => (dragRef.current = null)}
       title="点击定位 · 滚轮缩放 · 拖拽平移"
     >
       {hasVideo && <canvas ref={filmRef} className="film-canvas" />}
+      {selection && manualMode && <div className="manual-range" style={{left:(selection.start-view.start)*view.pps,
+        width:(selection.end-selection.start)*view.pps,top:filmH}}/>}
       <canvas ref={canvasRef} className="wave-canvas" />
     </div>
   );

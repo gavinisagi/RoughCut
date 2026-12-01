@@ -3,7 +3,7 @@
  * All times are seconds (float). Bump SCHEMA_VERSION on breaking changes.
  */
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 6;
 
 export interface VideoStreamInfo {
   codec: string;
@@ -76,7 +76,7 @@ export interface Pause {
  * "segment" removes dropped speech segment(s) merged with their surrounding
  * pauses into one virtual pause, shrunk by the same targetGap formula.
  */
-export type CutKind = "pause" | "segment";
+export type CutKind = "pause" | "segment" | "manual";
 
 export interface Cut {
   id: number;
@@ -96,6 +96,15 @@ export interface Cut {
 export type SegmentVerdict = "keep" | "drop" | "review";
 
 export interface SpeechSegment {
+  /** Explicit restoration survives subsequent automatic reviews. */
+  restoredByUser?: boolean;
+  captionParts?: string[];
+  words?: { text: string; start: number; end: number }[];
+  timingUnavailable?: true;
+  /** Present on dual-pass rows. Bulk actions must leave these for individual confirmation. */
+  alignment?: string;
+  paraStart?: number;
+  paraEnd?: number;
   id: number;
   /** Speech interval on the source timeline (pause complement). */
   start: number;
@@ -111,6 +120,7 @@ export interface SpeechSegment {
 }
 
 export interface Transcript {
+  timingSource?: "whisper";
   /** e.g. "whisper-cli/ggml-large-v3-turbo.bin" */
   engine: string;
   language?: string;
@@ -144,6 +154,7 @@ export interface CutPlan {
 }
 
 export interface ExportOptions {
+  presenter?: import("./presenter.js").PresenterLayout;
   /** Output video path (.mp4). Omit for audio-only export. */
   output?: string;
   /** Optional standalone audio output (.wav / .m4a / .aac). */

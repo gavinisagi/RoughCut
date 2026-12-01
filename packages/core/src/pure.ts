@@ -7,3 +7,5 @@ export * from "./types.js";
 export * from "./detect.js";
 export * from "./plan.js";
 export * from "./review.js";
+export * from "./presenter.js";
+export * from "./caption-text.js";

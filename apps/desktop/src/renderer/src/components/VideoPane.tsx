@@ -1,6 +1,10 @@
+import { PresenterEditor } from "./PresenterEditor";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { thumbAt, useStore } from "../store";
 import { fmtTime } from "../util";
+
+import { SubtitleStyleMenu, useSubtitleStyle } from "./SubtitleStyle";
+import { SubtitleOverlay } from "./SubtitleOverlay";
 
 export function VideoPane() {
   const videoUrl = useStore((s) => s.videoUrl);
@@ -19,6 +23,10 @@ export function VideoPane() {
   const thumbCanvasRef = useRef<HTMLCanvasElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
 
+  const subtitleSettings = useSubtitleStyle();
+  const [subtitles, setSubtitles] = useState(true);
+  const setActiveTab = useStore(s => s.setActiveTab);
+  const [editing,setEditing] = useState(false);
   const playing = playMode !== "idle";
 
   // True only while the <video> is showing the frame we asked for. During
@@ -120,8 +128,13 @@ export function VideoPane() {
             )}
           </div>
         )}
+        {subtitles && <SubtitleOverlay settings={subtitleSettings} />}
       </div>
+      {editing && plan && <PresenterEditor key={plan.input.path} plan={plan}
+        start={plan.keepSegments.reduce((sum,[a,b]) => sum + Math.max(0,Math.min(playhead,b)-a),0)}
+        close={() => setEditing(false)}/>}
       <div className="transport">
+        {hasVideoTrack && plan && <button className="btn small" onClick={() => { stopPlayback(); setEditing(true); }}>画面编排</button>}
         <div className="timecode">
           {fmtTime(playhead)}
           <span className="timecode-dim"> / {fmtTime(session?.media.durationSec ?? 0)}</span>
@@ -149,6 +162,13 @@ export function VideoPane() {
           </button>
         </div>
         <div className="transport-right">
+          <SubtitleStyleMenu settings={subtitleSettings} />
+          <button className="btn small" aria-pressed={subtitles} disabled={!plan}
+            title={plan?.transcript ? "显示或隐藏预览字幕" : "先在语义修剪中开始转录"}
+            onClick={() => {
+              if (!plan?.transcript) { setActiveTab("review"); return; }
+              setSubtitles(!subtitles);
+            }}>{subtitles && plan?.transcript ? "隐藏字幕" : "显示字幕"}</button>
           <button
             className="btn small"
             onClick={() => (playMode === "raw" ? stopPlayback() : playRaw())}

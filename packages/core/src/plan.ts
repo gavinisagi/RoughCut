@@ -248,6 +248,20 @@ export function computeStats(
   };
 }
 
+/** Recognition gaps are not evidence of silence. Only explicit row deletions add cuts. */
+function timedCuts(existing: Cut[], transcript: Transcript, duration: number): Cut[] {
+  const cuts = existing.filter(c => c.kind === "pause");
+  const oldCuts = new Map(existing.filter(c => c.kind === "segment").map(c => [c.segmentIds?.[0], c]));
+  const firstId = cuts.reduce((max, cut) => Math.max(max, cut.id), 0);
+  for (const row of transcript.segments) {
+    if (!row.dropped || row.timingUnavailable || !(row.start >= 0 && row.end > row.start && row.end <= duration)) continue;
+    const interval: [number, number] = [row.start, row.end];
+    cuts.push({ id: firstId + row.id, kind: "segment", segmentIds: [row.id], pause: interval,
+      remove: interval, removedDuration: round3(row.end - row.start), enabled: oldCuts.get(row.id)?.enabled ?? true });
+  }
+  return cuts;
+}
+
 /** Full pipeline: analysis frames + params -> CutPlan. */
 export function buildPlan(
   input: MediaInfo,
@@ -262,7 +276,9 @@ export function buildPlan(
     thresholdDb: params.thresholdDb,
     minSilence: params.minSilence,
   });
-  const cuts = transcript
+  const cuts = transcript?.timingSource === "whisper"
+    ? timedCuts(buildCuts(pauses, params, durationSec), transcript, durationSec)
+    : transcript
     ? buildCutsFromSegments(transcript.segments, params, durationSec)
     : buildCuts(pauses, params, durationSec);
   const keepSegments = computeKeepSegments(cuts, durationSec);
@@ -288,7 +304,12 @@ export function rebuildPlanFromTranscript(plan: CutPlan): CutPlan {
   if (!plan.transcript) return normalizePlan(plan);
   const durationSec =
     plan.input.durationSec > 0 ? plan.input.durationSec : plan.stats.originalDuration;
-  const cuts = buildCutsFromSegments(plan.transcript.segments, plan.params, durationSec);
+  if (plan.transcript.timingSource === "whisper") {
+    const cuts = [...timedCuts(plan.cuts, plan.transcript, durationSec), ...manualCuts(plan)];
+    const keepSegments = computeKeepSegments(cuts, durationSec);
+    return { ...plan, cuts, keepSegments, stats: computeStats(cuts, keepSegments, durationSec) };
+  }
+  const cuts = [...buildCutsFromSegments(plan.transcript.segments, plan.params, durationSec), ...manualCuts(plan)];
   for (const cut of cuts) {
     if (cut.kind !== "pause") continue;
     const old = plan.cuts.find(
@@ -309,7 +330,7 @@ export function withSegmentDropped(plan: CutPlan, segmentId: number, dropped: bo
   const transcript: Transcript = {
     ...plan.transcript,
     segments: plan.transcript.segments.map((s) =>
-      s.id === segmentId ? { ...s, dropped } : s,
+      s.id === segmentId && !s.timingUnavailable ? { ...s, dropped } : s,
     ),
   };
   return rebuildPlanFromTranscript({ ...plan, transcript });
@@ -343,14 +364,14 @@ export function normalizePlan(plan: CutPlan): CutPlan {
 
 /**
  * Validate a plan loaded from JSON (CLI --plan / GUI open).
- * v1 plans are migrated in place: cuts gain kind:"pause"; output is always v2.
+ * v1 plans are migrated in place: cuts gain kind:"pause"; legacy transcript boundaries are preserved.
  */
 export function assertPlan(value: unknown): CutPlan {
   const plan = value as CutPlan;
   if (!plan || typeof plan !== "object") throw new Error("Plan is not an object");
-  if (plan.schemaVersion !== SCHEMA_VERSION && plan.schemaVersion !== 1) {
+  if (plan.schemaVersion !== SCHEMA_VERSION && plan.schemaVersion !== 1 && plan.schemaVersion !== 2 && plan.schemaVersion !== 3 && plan.schemaVersion !== 4 && plan.schemaVersion !== 5) {
     throw new Error(
-      `Unsupported plan schemaVersion ${String(plan.schemaVersion)} (expected 1 or ${SCHEMA_VERSION})`,
+      `Unsupported plan schemaVersion ${String(plan.schemaVersion)} (supported: 1 to ${SCHEMA_VERSION})`,
     );
   }
   if (!Array.isArray(plan.cuts) || !Array.isArray(plan.keepSegments)) {
@@ -363,9 +384,35 @@ export function assertPlan(value: unknown): CutPlan {
       cuts: plan.cuts.map((c) => ({ ...c, kind: c.kind ?? "pause" })),
     };
   }
-  return plan;
+  return plan.schemaVersion < SCHEMA_VERSION ? { ...plan, schemaVersion: SCHEMA_VERSION } : plan;
 }
 
 function round3(v: number): number {
   return Math.round(v * 1000) / 1000;
+}
+
+export function manualCuts(plan: CutPlan) {
+  return plan.cuts.filter(c => c.kind === "manual");
+}
+
+export function selectionStats(plan: CutPlan, start: number, end: number) {
+  const valid = Number.isFinite(start) && Number.isFinite(end) && start >= 0 &&
+    end <= plan.stats.originalDuration && end > start;
+  const seconds = valid ? round3(plan.keepSegments.reduce((sum,[a,b]) =>
+    sum + Math.max(0, Math.min(end,b) - Math.max(start,a)), 0)) : 0;
+  const reason = !valid ? "请选择有效区间" : !seconds ? "选区已全部剪掉" :
+    seconds >= plan.stats.outputDuration ? "至少保留一段成片" : "";
+  return { seconds, reason };
+}
+
+export function addManualCut(plan: CutPlan, start: number, end: number): CutPlan {
+  start = round3(start);
+  end = round3(end);
+  const { reason } = selectionStats(plan, start, end);
+  if (reason) throw new Error(reason);
+  const id = manualCuts(plan).reduce((min,c) => Math.min(min,c.id),0) - 1;
+  const range: [number,number] = [start,end];
+  const cut: Cut = { id, kind: "manual", enabled: true, pause: range, remove: range,
+    removedDuration: round3(end-start) };
+  return normalizePlan({ ...plan, cuts: [...plan.cuts, cut] });
 }

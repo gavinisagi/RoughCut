@@ -16,7 +16,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "tools/paraformer_review.py"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
