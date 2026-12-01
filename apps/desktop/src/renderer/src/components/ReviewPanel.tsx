@@ -1,8 +1,11 @@
+import { selectTranscriptRange } from "./transcript-selection";
 import { useEffect, useRef, useState } from "react";
 import { llmConfigOf, useStore } from "../store";
 import { fmtTime } from "../util";
 
-type Filter = "all" | "drop" | "review";
+import policy from "../../../../../../docs/policies/semantic-edit-v1.md?raw";
+
+type Filter = "all" | "candidates";
 
 export function ReviewPanel() {
   const plan = useStore((s) => s.plan);
@@ -24,9 +27,9 @@ export function ReviewPanel() {
     return (
       <div className="review-panel">
         <div className="panel card">
-          <h3 className="card-title">转录与 AI 审查</h3>
+          <h3 className="card-title">1 · 本地转录</h3>
           <p className="param-note">
-            把每个语音段转成文字，再由 AI 判断哪些段是重说的草稿、与上下文重复或表达欠佳，推荐后一键删除。
+            先用 Whisper 生成带时间戳的转录，再用所选大模型分析可精简的短语。
           </p>
           {whisperOk === false && (
             <p className="review-warn">
@@ -37,7 +40,7 @@ export function ReviewPanel() {
           {asrBusy === "transcribe" ? (
             <div className="progress">
               <div className="progress-bar" style={{ width: `${Math.round(asrProgress * 100)}%` }} />
-              <span className="progress-text mono">转录中 {Math.round(asrProgress * 100)}%</span>
+              <span className="progress-text mono">{`转录中 ${Math.round(asrProgress * 100)}%`}</span>
             </div>
           ) : (
             <button
@@ -61,9 +64,10 @@ export function ReviewPanel() {
 }
 
 function fmtClock(sec: number): string {
-  const m = Math.floor(sec / 60);
-  const s = Math.floor(sec - m * 60);
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  const ms = Math.round(sec * 1000);
+  const m = Math.floor(ms / 60000);
+  const s = Math.floor(ms / 1000) % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${String(ms % 1000).padStart(3, "0")}`;
 }
 
 function SegmentReview() {
@@ -76,29 +80,29 @@ function SegmentReview() {
   const selectedSegmentId = useStore((s) => s.selectedSegmentId);
   const runReview = useStore((s) => s.runReview);
   const toggleSegmentDropped = useStore((s) => s.toggleSegmentDropped);
-  const applyAllRecommended = useStore((s) => s.applyAllRecommended);
+
   const playSegment = useStore((s) => s.playSegment);
   const setSettingsOpen = useStore((s) => s.setSettingsOpen);
 
-  const [filter, setFilter] = useState<Filter>("all");
+  const progress = useStore(s => s.reviewProgress);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (asrBusy !== "review") return;
+    const timer = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(timer);
+  }, [asrBusy]);
+  const [filter, setFilter] = useState<Filter>("candidates");
   const listRef = useRef<HTMLDivElement>(null);
-
   const transcript = plan!.transcript!;
   const llm = llmConfigOf(settings);
   const segments = transcript.segments;
-  const pendingDrops = segments.filter((s) => s.verdict === "drop" && !s.dropped);
-  const droppedCount = segments.filter((s) => s.dropped).length;
-  const reviewCount = segments.filter((s) => s.verdict === "review").length;
-
-  const visible = segments.filter((s) => {
-    if (filter === "drop") return s.verdict === "drop" || s.dropped;
-    if (filter === "review") return s.verdict === "review";
-    return true;
-  });
+  const candidates = segments.filter(s => s.dropped || s.verdict === "drop" || s.verdict === "review");
+  const applied = candidates.filter(s => s.dropped);
+  const visible = filter === "all" || !transcript.reviewedBy ? segments : candidates;
 
   const playingId =
     playMode !== "idle"
-      ? segments.find((s) => playhead >= s.start && playhead <= s.end)?.id ?? null
+      ? segments.find((s) => !s.timingUnavailable && playhead >= s.start && playhead < s.end)?.id ?? null
       : null;
 
   // Keep the playing row in view while auditioning.
@@ -112,80 +116,23 @@ function SegmentReview() {
   return (
     <div className="review-panel">
       <div className="panel review-toolbar">
-        <div className="review-toolbar-row">
-          {asrBusy === "review" ? (
-            <div className="progress slim">
-              <div className="progress-bar indeterminate" />
-              <span className="progress-text">AI 审查中 …</span>
-            </div>
-          ) : (
-            <button
-              className="btn primary flex1"
-              disabled={asrBusy !== null}
-              onClick={() => void runReview()}
-              title={llm ? `使用 ${llm.model}` : "未配置 LLM：使用本地相似度规则（点右上⚙可配置）"}
-            >
-              🤖 AI 审查{llm ? "" : "（规则）"}
-            </button>
-          )}
-          {pendingDrops.length > 0 && (
-            <button
-              className="btn flex1 apply-btn"
-              onClick={applyAllRecommended}
-              title="把所有【建议删】段标记为删除"
-            >
-              应用推荐 ({pendingDrops.length})
-            </button>
-          )}
-        </div>
-        <div className="seg-filter">
-          {(
-            [
-              ["all", `全部 ${segments.length}`],
-              ["drop", `建议删 ${pendingDrops.length + droppedCount}`],
-              ["review", `存疑 ${reviewCount}`],
-            ] as [Filter, string][]
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              className={`seg-filter-btn ${filter === key ? "active" : ""}`}
-              onClick={() => setFilter(key)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <div className="review-meta-row mono">
-          {transcript.reviewedBy ? `审查：${transcript.reviewedBy}` : "未审查"}
-          {droppedCount > 0 ? ` · 已删 ${droppedCount} 段` : ""}
-        </div>
+        <div className="review-meta-row">1 · 已转录 {segments.length} 段</div>
+        <div className="semantic-heading"><h3>2 · 语义分析</h3><span>{llm === "codex" ? "Codex" : llm?.model || "尚未配置模型"}</span></div>
+        <details><summary>{policy.split("\n")[0].replace(/^# /,"")}</summary><div style={{whiteSpace:"pre-wrap",maxHeight:180,overflowY:"auto"}}>{policy.split("\n").slice(1).join("\n").trim().replace(/^## /gm,"")}</div></details>
+        {asrBusy === "review" && progress && <p role="status">{progress.stage} · 已完成 {progress.done}/{progress.total} {progress.stage === "模型分析" ? "批" : "处"} · 本步已用 {Math.max(0,Math.floor((now-progress.since)/1000))} 秒</p>}
+        <button className="btn primary wide" disabled={!!asrBusy || !segments.length}
+          onClick={() => llm ? void runReview() : setSettingsOpen(true)}>
+          {asrBusy ? "正在分析并复核切口…" : !llm ? "配置语义分析模型" : asrError ? "重试语义分析" : transcript.reviewedBy ? "重新分析" : "开始语义分析"}
+        </button>
+        {transcript.reviewedBy && <>
+          <p className="param-note">已剪 {applied.length} 处 · 取消勾选可恢复原音 · 待试听 {candidates.filter(s => !s.dropped && s.verdict === "review").length} 处</p>
+          <div className="seg-filter">
+            <button className={`seg-filter-btn ${filter === "candidates" ? "active" : ""}`} onClick={() => setFilter("candidates")}>精简候选 {candidates.length}</button>
+            <button className={`seg-filter-btn ${filter === "all" ? "active" : ""}`} onClick={() => setFilter("all")}>完整转录 {segments.length}</button>
+          </div>
+        </>}
       </div>
-
-      {transcript.reviewedBy && (
-        pendingDrops.length + reviewCount > 0 ? (
-          <div className="review-result warn">
-            发现 <b>{pendingDrops.length}</b> 段建议删除
-            {reviewCount > 0 ? <>、<b>{reviewCount}</b> 段存疑</> : null}
-            ，已在列表中标出，可逐段试听后应用。
-          </div>
-        ) : (
-          <div className="review-result ok">
-            <span className="ok-mark">✓</span> 未发现明显重说片段。可逐段试听、手动勾选删除
-            {!llm && (
-              <>
-                ；或
-                <button className="link-btn" onClick={() => setSettingsOpen(true)}>
-                  配置 LLM 进行语义级审查
-                </button>
-                （识别表达欠佳、啰嗦的段落）
-              </>
-            )}
-            。
-          </div>
-        )
-      )}
-
-      <div className="segment-list" ref={listRef}>
+      <div className="segment-list" ref={listRef} onMouseUp={() => selectTranscriptRange(segments)}>
         {visible.map((seg) => {
           const empty = !seg.text;
           const recommended = seg.verdict === "drop" && !seg.dropped;
@@ -206,30 +153,27 @@ function SegmentReview() {
               data-seg={seg.id}
               className={cls}
               title={expanded ? undefined : "点击试听并展开"}
-              onClick={() => playSegment(seg.id)}
+              onClick={() => { if (!window.getSelection()?.toString()) playSegment(seg.id, seg.dropped); }}
             >
               <div className="seg-line">
                 <input
                   type="checkbox"
+                  disabled={!!asrBusy || seg.timingUnavailable || (!!seg.alignment && !seg.dropped && selectedSegmentId !== seg.id)}
                   checked={seg.dropped}
                   onClick={(e) => e.stopPropagation()}
                   onChange={() => toggleSegmentDropped(seg.id)}
                   title={seg.dropped ? "恢复此段" : "删除此段"}
                 />
                 <span className="seg-idx mono">{seg.id}</span>
-                <span className="seg-time mono">{fmtClock(seg.start)}</span>
+                <span tabIndex={0} data-exact={seg.timingUnavailable ? "时间不可用" : fmtClock(seg.start) + " – " + fmtClock(seg.end)} className="seg-time mono" title={fmtClock(seg.start) + "–" + fmtClock(seg.end)}>{seg.timingUnavailable ? "时间不可用" : fmtTime(seg.start) + " – " + fmtTime(seg.end)}</span>
                 <span className="seg-text">{seg.text ?? "无文本"}</span>
-                {(seg.verdict === "drop" || seg.verdict === "review") && !empty && (
-                  <span className={`verdict ${seg.verdict}`}>
-                    {seg.verdict === "drop" ? "建议删" : "存疑"}
-                  </span>
-                )}
                 <button
                   className="seg-play"
-                  title="试听此段"
+                  disabled={seg.timingUnavailable}
+                  title={seg.dropped ? "试听剪后接缝" : "试听原音"}
                   onClick={(e) => {
                     e.stopPropagation();
-                    playSegment(seg.id);
+                    playSegment(seg.id, seg.dropped);
                   }}
                 >
                   ▶
@@ -237,11 +181,18 @@ function SegmentReview() {
               </div>
               {expanded && (
                 <div className="seg-detail" onClick={(e) => e.stopPropagation()}>
-                  <p className="seg-full-text">{seg.text}</p>
+                  <p className="seg-reason">{seg.dropped ? "已采用 · 取消勾选可恢复" : seg.verdict === "drop" ? "已核验 · 可采用" : seg.verdict === "review" ? "待试听 · 默认保留" : "保留"}</p>
+                  {(seg.verdict === "drop" || seg.verdict === "review") && <p className="seg-reason">
+                    前文：{segments[segments.indexOf(seg)-1]?.text || "片头"}<br/>
+                    后文：{segments[segments.indexOf(seg)+1]?.text || "片尾"}
+                  </p>}
+                  {seg.alignment && <p className="seg-reason">{seg.alignment}{seg.paraStart != null && seg.paraEnd != null && ` · Paraformer ${fmtClock(seg.paraStart)}–${fmtClock(seg.paraEnd)}`}</p>}
+                  {!seg.timingUnavailable && <button className="btn small" onClick={() => playSegment(seg.id, true)}>试听删后接缝</button>}
+                  {seg.dropped && <button className="btn small" onClick={() => playSegment(seg.id)}>对照原音</button>}
                   {seg.reason && <p className="seg-reason">AI：{seg.reason}</p>}
-                  <div className="seg-detail-meta mono">
-                    {fmtTime(seg.start)} – {fmtTime(seg.end)} · {(seg.end - seg.start).toFixed(1)}s
-                  </div>
+                  {!seg.timingUnavailable && <div className="seg-detail-meta mono">
+                    {fmtClock(seg.start)} – {fmtClock(seg.end)} · {(seg.end - seg.start).toFixed(1)}s
+                  </div>}
                 </div>
               )}
             </div>
@@ -253,7 +204,7 @@ function SegmentReview() {
       {asrError && <div className="banner error small">{asrError}</div>}
       {!llm && (
         <button className="btn small settings-link" onClick={() => setSettingsOpen(true)}>
-          配置 LLM 获得语义级审查…
+          语义模型设置…
         </button>
       )}
     </div>

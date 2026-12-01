@@ -98,7 +98,7 @@ describe("roughcut CLI e2e", () => {
     const { stdout, status } = runCli(["analyze", inputPath, "--json"]);
     expect(status).toBe(0);
     const plan = JSON.parse(stdout);
-    expect(plan.schemaVersion).toBe(2);
+    expect(plan.schemaVersion).toBe(6);
     expect(plan.cuts).toHaveLength(2);
     expect(plan.cuts.every((c: { kind: string }) => c.kind === "pause")).toBe(true);
 
@@ -151,7 +151,7 @@ describe("roughcut CLI e2e", () => {
     expect(probed.durationSec).toBeLessThan(6.85);
 
     const rep = JSON.parse(readFileSync(report, "utf8"));
-    expect(rep.schemaVersion).toBe(2);
+    expect(rep.schemaVersion).toBe(6);
     expect(rep.cuts).toHaveLength(2);
     expect(rep.export.output).toBe(out);
   });
@@ -249,4 +249,37 @@ describe("roughcut CLI e2e", () => {
     expect(probed.durationSec).toBeGreaterThan(6.4);
     expect(probed.durationSec).toBeLessThan(6.85);
   });
+});
+
+it.skipIf(process.platform === "win32")("reviews transcriptions and saved plans without changing user cuts", () => {
+  const whisper = join(dir, "fake-whisper");
+  const codex = join(dir, "fake-codex");
+  const planPath = join(dir, "codex-plan.json");
+  const reviewedPath = join(dir, "codex-reviewed.json");
+  writeFileSync(whisper, `#!/usr/bin/env node
+require("node:fs").writeFileSync(process.argv[process.argv.indexOf("-of")+1]+".json",
+  JSON.stringify({transcription:[{offsets:{from:0,to:1000},text:"synthetic take"}]}));`, { mode: 0o700 });
+  writeFileSync(codex, `#!/usr/bin/env node
+process.stdin.resume();
+process.stdin.on("end", () => require("node:fs").writeFileSync(process.argv[process.argv.indexOf("--output-last-message")+1],
+  '[{"id":1,"verdict":"drop","reason":"retake"}]'));`, { mode: 0o700 });
+  const env = { ...process.env, ROUGHCUT_WHISPER: whisper, ROUGHCUT_CODEX: codex };
+  const run = (args: string[]) => spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", env });
+  const transcribed = run(["transcribe", inputPath, "--whisper-model", whisper, "--review", "--review-provider", "codex", "-o", planPath, "--json"]);
+  expect(transcribed.status, transcribed.stderr).toBe(0);
+  const plan = JSON.parse(transcribed.stdout);
+  expect(plan.transcript.reviewedBy).toBe("codex");
+  expect(plan.transcript.segments[0]).toMatchObject({verdict:"drop", dropped:false});
+  plan.cuts[0].enabled = false;
+  const source = JSON.stringify(plan);
+  writeFileSync(planPath, source);
+  const args = ["review", "--plan", planPath, "--review-provider", "codex", "-o", reviewedPath, "--json"];
+  const reviewed = run(args);
+  expect(reviewed.status, reviewed.stderr).toBe(0);
+  expect(JSON.parse(reviewed.stdout).cuts).toEqual(plan.cuts);
+  const previous = readFileSync(reviewedPath, "utf8");
+  writeFileSync(codex, "#!/usr/bin/env node\nprocess.exit(1);");
+  expect(run(args).status).not.toBe(0);
+  expect(readFileSync(planPath, "utf8")).toBe(source);
+  expect(readFileSync(reviewedPath, "utf8")).toBe(previous);
 });

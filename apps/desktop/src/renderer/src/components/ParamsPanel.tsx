@@ -1,3 +1,4 @@
+import { CaptionEditor } from "./CaptionEditor";
 import { useStore } from "../store";
 import { fmtDuration, fmtTime } from "../util";
 import { ReviewPanel } from "./ReviewPanel";
@@ -16,17 +17,19 @@ export function ParamsPanel() {
           className={`side-tab ${activeTab === "params" ? "active" : ""}`}
           onClick={() => setActiveTab("params")}
         >
-          剪辑参数
+          静音修剪
         </button>
         <button
           className={`side-tab ${activeTab === "review" ? "active" : ""}`}
           onClick={() => setActiveTab("review")}
         >
-          内容审查
+          语义修剪
           {recommendCount > 0 && <span className="tab-badge">{recommendCount}</span>}
         </button>
+        <button className={`side-tab ${activeTab === "captions" ? "active" : ""}`}
+          onClick={() => setActiveTab("captions")}>字幕编辑</button>
       </div>
-      {activeTab === "params" ? <ParamsTab /> : <ReviewPanel />}
+      {activeTab === "captions" ? <CaptionEditor key={plan?.input.path}/> : activeTab === "params" ? <ParamsTab /> : <ReviewPanel />}
     </aside>
   );
 }
@@ -47,7 +50,7 @@ function ParamsTab() {
   return (
     <>
       <div className="panel card">
-        <h3 className="card-title">剪辑参数</h3>
+        <h3 className="card-title">静音修剪</h3>
         <Slider
           label="目标间隔"
           hint="剪完后每处停顿的时长"

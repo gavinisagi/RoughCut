@@ -62,6 +62,11 @@ export class MediaSession {
   /** Source path of the currently open media (for transcribe etc.). */
   currentPath: string | null = null;
 
+  previewPath(): string {
+    if (!this.tempDir) throw Error("请先打开口播素材");
+    return join(this.tempDir, crypto.randomUUID() + ".mp4");
+  }
+
   async open(
     path: string,
     onProxyReady: (url: string) => void,

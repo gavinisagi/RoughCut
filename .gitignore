@@ -21,3 +21,11 @@ Thumbs.db
 # logs
 *.log
 npm-debug.log*
+
+# Local worktrees, model weights and desktop packages
+.local-tools/
+*.app/
+*.gguf
+ggml-*.bin
+.env
+.env.local

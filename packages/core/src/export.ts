@@ -1,3 +1,6 @@
+import { renderCaptionSrt } from "./caption-srt.js";
+import { validateLayout } from "./presenter.js";
+import { presenterGraph } from "./presenter-graph.js";
 /**
  * CutPlan -> exported media via ffmpeg trim/atrim + concat.
  * The filtergraph is always written to a temp file and passed with
@@ -6,7 +9,7 @@
  */
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { probeMedia, runFfmpeg } from "./ffmpeg.js";
 import type { CutPlan, CutReport, ExportOptions, ExportResult } from "./types.js";
 
@@ -74,17 +77,31 @@ export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<Exp
     if (opts.output) {
       const script = buildFilterScript(keepSegments, { video: hasVideo, audio: true });
       const scriptPath = join(tmp, "graph.txt");
-      writeFileSync(scriptPath, script, "utf8");
+      const layout = opts.presenter;
+      const compose = layout?.mode === "circle" && layout.clips.length && input.video;
+      if (compose && layout) {
+        validateLayout(layout, expected);
+        const targets = [opts.output, opts.audioOutput].filter((p): p is string => !!p).map(p => resolve(p));
+        if (layout.clips.some(c => targets.includes(resolve(c.path)))) {
+          throw Error("请选择与主画面素材不同的导出路径");
+        }
+      }
+      const graph = compose ? presenterGraph(layout!, compose, expected) : null;
+      writeFileSync(scriptPath, graph ? script + ";\n" + graph.script : script, "utf8");
 
+      const captions = hasVideo && opts.output.toLowerCase().endsWith(".mp4") ? renderCaptionSrt(plan) : "";
+      const subtitlePath = join(tmp,"captions.srt");
+      if (captions) writeFileSync(subtitlePath,captions,"utf8");
       const args = [
         "-v", "error", "-stats",
         opts.overwrite === false ? "-n" : "-y",
-        "-i", input.path,
+        "-i", input.path, ...(graph?.args ?? []),
+        ...(captions ? ["-c:s","text","-i",subtitlePath] : []),
         "-filter_complex_script", scriptPath,
       ];
       if (hasVideo) {
         args.push(
-          "-map", "[vout]",
+          "-map", graph ? "[composed]" : "[vout]",
           "-c:v", "libx264",
           "-crf", String(opts.crf ?? 18),
           "-preset", opts.preset ?? "veryfast",
@@ -96,6 +113,7 @@ export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<Exp
         "-map", "[aout]",
         ...audioCodecArgs(hasVideo ? ".m4a" : opts.output, opts.audioBitrate),
       );
+      if (captions) args.push("-map", (1 + (graph ? layout!.clips.length : 0)) + ":s:0", "-c:s","mov_text","-disposition:s:0","default");
       if (hasVideo) args.push("-movflags", "+faststart");
       args.push(opts.output);
 

@@ -1,4 +1,10 @@
-import { createReadStream, statSync, writeFileSync } from "node:fs";
+import { reviewBatches } from "./review-batches";
+import { createHash } from "node:crypto";
+import type { VerdictItem } from "@roughcut/core";
+import semanticPolicy from "../../../../docs/policies/semantic-edit-v1.md?raw";
+import { verifySemantic } from "./verify-semantic";
+import type { CutPlan, TranscribeOptions } from "@roughcut/core";
+import { existsSync, createReadStream, statSync, writeFileSync } from "node:fs";
 import { extname, join, resolve } from "node:path";
 import { Readable } from "node:stream";
 import {
@@ -10,20 +16,30 @@ import {
   shell,
 } from "electron";
 import {
-  alignTranscript,
+  timedWhisperRows,
+  probeMedia, videoFrameTimes, type PresenterLayout,
   assertPlan,
   buildReport,
   exportCut,
   isAudioOnlyPath,
   llmReview,
+  codexReview,
+  reviewTestSamples,
+  testReviewSettings,
   normalizePlan,
   transcribeAudio,
   whisperAvailable,
   type LlmConfig,
   type SpeechSegment,
 } from "@roughcut/core";
-import { MediaSession, fromMediaUrl } from "./session.js";
+import { lastImportFolder, rememberImport } from "./import-folder.js";
+import { MediaSession, fromMediaUrl, toMediaUrl } from "./session.js";
 
+const subtitleFiles = new Map([
+  ["notosanssc", "NotoSansSC[wght].ttf"],
+  ["notoserifsc", "NotoSerifSC[wght].ttf"],
+  ["mashanzheng", "MaShanZheng-Regular.ttf"],
+]);
 const session = new MediaSession();
 
 const smokeIndex = process.argv.indexOf("--smoke");
@@ -167,10 +183,33 @@ void app.whenReady().then(() => {
     }
   });
 
+  ipcMain.handle("subtitle:font", async (_event, id: string) => {
+    const filename = subtitleFiles.get(id);
+    if (!filename) throw new Error("未知字幕字体");
+    const { readFile } = await import("node:fs/promises");
+    return Uint8Array.from(await readFile(join(app.getPath("appData"), "RoughCut", "fonts", id, filename))).buffer;
+  });
   const win = createWindow();
 
+  ipcMain.handle("layout:frames", (_e, path: string) => videoFrameTimes(path));
+  ipcMain.handle("layout:asset", async () => {
+    const result = await dialog.showOpenDialog(win, { properties: ["openFile"], filters: [
+      { name: "图片或视频", extensions: ["png","jpg","jpeg","webp","mp4","mov","webm","m4v"] }
+    ] });
+    if (result.canceled) return null;
+    return probeMedia(result.filePaths[0]);
+  });
+  ipcMain.handle("layout:preview", async (_e, planJson: unknown, presenter: PresenterLayout) => {
+    const output = session.previewPath();
+    await exportCut(normalizePlan(assertPlan(planJson)), { output, presenter, preset: "ultrafast" });
+    return toMediaUrl(output);
+  });
+
   ipcMain.handle("dialog:selectVideo", async () => {
+    const userData = app.getPath("userData");
+    const folder = await lastImportFolder(userData);
     const res = await dialog.showOpenDialog(win, {
+      ...(folder ? { defaultPath: folder } : {}),
       title: "选择口播视频",
       filters: [
         { name: "媒体文件", extensions: ["mp4", "mov", "mkv", "m4v", "webm", "wav", "mp3", "m4a", "flac"] },
@@ -178,7 +217,10 @@ void app.whenReady().then(() => {
       ],
       properties: ["openFile"],
     });
-    return res.canceled ? null : res.filePaths[0];
+    const file = res.canceled ? undefined : res.filePaths[0];
+    if (!file) return null;
+    await rememberImport(userData, file);
+    return file;
   });
 
   ipcMain.handle("dialog:selectSave", async (_e, defaultPath: string) => {
@@ -192,7 +234,11 @@ void app.whenReady().then(() => {
     return res.canceled ? null : res.filePath;
   });
 
+  let checkpoint: { key: string; batches: Map<number, VerdictItem[]> } | undefined;
+  let activeReview = "";
   ipcMain.handle("session:open", async (_e, path: string) => {
+    activeReview = "";
+    checkpoint = undefined;
     return session.open(
       path,
       (url) => {
@@ -212,10 +258,12 @@ void app.whenReady().then(() => {
     audioOutput?: string;
     crf?: number;
     preset?: string;
+    presenter?: PresenterLayout;
     writeReport?: boolean;
   }) => {
     const plan = normalizePlan(assertPlan(planJson));
     const result = await exportCut(plan, {
+      presenter: opts.presenter,
       output: opts.output,
       audioOutput: opts.audioOutput,
       crf: opts.crf,
@@ -258,7 +306,7 @@ void app.whenReady().then(() => {
     async (
       _e,
       opts: {
-        segments: SpeechSegment[];
+        duration: number;
         whisperCli?: string;
         whisperModel?: string;
         language?: string;
@@ -267,6 +315,7 @@ void app.whenReady().then(() => {
       const path = session.currentPath;
       if (!path) throw new Error("没有打开的媒体");
       const asr = await transcribeAudio(path, {
+        phraseTiming: true,
         binary: opts.whisperCli || undefined,
         model: opts.whisperModel || undefined,
         language: opts.language || "auto",
@@ -274,15 +323,77 @@ void app.whenReady().then(() => {
           if (!win.isDestroyed()) win.webContents.send("asr:progress", ratio);
         },
       });
-      return { engine: asr.engine, segments: alignTranscript(asr.segments, opts.segments) };
+      return { engine: asr.engine, segments: (asr.alignedRows ?? timedWhisperRows(asr.segments, opts.duration)).map(row => row.end > opts.duration ? { ...row, timingUnavailable: true } : row) };
     },
   );
 
   // LLM review runs in main: the renderer's CSP blocks external API calls.
+  function desktopCodex(segments: SpeechSegment[], instructions?: string, sparse = false) {
+    const bundled = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex";
+    const executable = process.env.ROUGHCUT_CODEX || (process.platform === "darwin" && existsSync(bundled) ? bundled : undefined);
+    return codexReview(segments, { executable, instructions, sparse });
+  }
   ipcMain.handle(
     "asr:llm-review",
-    async (_e, segments: SpeechSegment[], config: LlmConfig) => llmReview(segments, config),
+    async (event, segments: SpeechSegment[], config: LlmConfig | "codex", plan: CutPlan, opts: TranscribeOptions, requestId: string) => {
+      const path = session.currentPath;
+      if (!path || path !== plan.input.path) throw new Error("素材已切换");
+      const instructions = semanticPolicy + "\n按提供的时间段作为最小编辑单元。跨段短语可连续标记，不能安全分开的保留。逐条返回 JSON 数组，每项含 id、verdict、reason。keep 表示保留，drop 表示候选删除，review 仅用于有明确删减价值但需试听的候选。keep 的 reason 返回空字符串；drop 和 review 用一句短语说明理由。";
+      activeReview = requestId;
+      const current = () => session.currentPath === path && activeReview === requestId && !event.sender.isDestroyed();
+      const report = (stage: string, done: number, total: number) => {
+        if (!current()) throw new Error("素材或分析任务已切换");
+        event.sender.send("asr:review-progress", requestId, stage, done, total);
+      };
+      if (config === "codex") {
+        report("模型分析",0,1);
+        const prompt = semanticPolicy + '\n通读全文，已有时间段是最小编辑单元。只返回有明确删减价值的候选，其余默认保留。纯 JSON 对象 {"last":最后段号,"edits":[{"id":段号,"verdict":"drop或review","anchor":"逐字原文","reason":"简短原因"}]}。每个段号只输出一次。完整可删段用drop，需试听用review。';
+        const verdicts = await desktopCodex(segments,prompt,true);
+        report("模型分析",1,1);
+        return verifySemantic(path,plan,verdicts,opts,current,(done,count)=>report("切口复核",done,count));
+      }
+      const key = createHash("sha256").update(JSON.stringify([path, statSync(path).mtimeMs, segments, config, instructions])).digest("hex");
+      if (checkpoint?.key !== key) checkpoint = { key, batches: new Map() };
+      const saved = checkpoint;
+      const size = 20;
+      const total = Math.ceil(segments.length / size);
+      const batches = await reviewBatches(total, saved.batches, async n => {
+        if (!current()) throw new Error("素材已切换");
+        const start = n * size;
+        const batch = segments.slice(start, start + size);
+        const context = (rows: SpeechSegment[]) => rows.map(s => s.text).join(" ");
+        const prompt = instructions + "\n仅评判本批编号；以下相邻原话仅供理解。前文：" +
+          context(segments.slice(Math.max(0,start-2),start)) + "\n后文：" + context(segments.slice(start+size,start+size+2));
+        try {
+          const result = await llmReview(batch, config, fetch, prompt);
+          const ids = new Set(result.map(v => v.id));
+          if (result.length !== batch.length || batch.some(s => !ids.has(s.id))) throw new Error("模型返回的段落编号不完整");
+          if (!current()) throw new Error("素材已切换");
+          return result;
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : String(error);
+          const reason = /timed out|timeout/i.test(detail) ? "等待模型超时" : /authentication|401/i.test(detail) ? "模型认证失败" : "模型请求失败";
+          throw new Error(`第 ${n+1}/${total} 批：${reason}。可重试未完成批次。`);
+        }
+      }, done => report("模型分析", done, total));
+      const verified = await verifySemantic(path, plan, structuredClone(batches.flat()), opts, current,
+        (done, count) => report("切口复核", done, count));
+      if (current()) checkpoint = undefined;
+      return verified;
+    },
   );
+
+  ipcMain.handle("asr:test-llm", async (_e, config: LlmConfig | "codex") => {
+    if (config !== "codex") return testReviewSettings(config);
+    try {
+      const verdicts = await desktopCodex(reviewTestSamples);
+      return { ok: true, model: "Codex", samples: reviewTestSamples.map(sample => ({
+        ...verdicts.find(v => v.id === sample.id)!, text: sample.text,
+      })) };
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : "Codex 测试失败，请检查登录状态。" };
+    }
+  });
 
   ipcMain.handle("app:info", () => ({
     version: app.getVersion(),

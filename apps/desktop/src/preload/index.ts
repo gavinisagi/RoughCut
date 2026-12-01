@@ -1,8 +1,13 @@
+import type { LlmConfig, ReviewTestResult } from "@roughcut/core";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 
 export interface RoughcutApi {
   /** Resolve the on-disk path of a dropped File (File.path was removed in Electron 32). */
+  subtitleFont(id: string): Promise<ArrayBuffer>;
   getPathForFile(file: File): string;
+  layoutFrames(path: string): Promise<number[]>;
+  layoutAsset(): Promise<unknown>;
+  layoutPreview(plan: unknown, layout: unknown): Promise<string>;
   selectVideo(): Promise<string | null>;
   selectSavePath(defaultPath: string): Promise<string | null>;
   openVideo(path: string): Promise<unknown>;
@@ -11,7 +16,9 @@ export interface RoughcutApi {
   reveal(path: string): Promise<void>;
   asrAvailable(override?: string): Promise<boolean>;
   transcribe(opts: unknown): Promise<unknown>;
-  llmReviewRun(segments: unknown, config: unknown): Promise<unknown>;
+  testLlm(config: LlmConfig | "codex"): Promise<ReviewTestResult>;
+  llmReviewRun(segments: unknown, config: unknown, plan: unknown, opts: unknown, requestId: string): Promise<unknown>;
+  onReviewProgress(cb: (id: string, stage: string, done: number, total: number) => void): () => void;
   onAsrProgress(cb: (ratio: number) => void): () => void;
   onExportProgress(cb: (ratio: number) => void): () => void;
   onProxyReady(cb: (url: string) => void): () => void;
@@ -23,7 +30,11 @@ export interface RoughcutApi {
 }
 
 const api: RoughcutApi = {
+  subtitleFont: (id) => ipcRenderer.invoke("subtitle:font", id),
   getPathForFile: (file) => webUtils.getPathForFile(file),
+  layoutFrames: path => ipcRenderer.invoke("layout:frames", path),
+  layoutAsset: () => ipcRenderer.invoke("layout:asset"),
+  layoutPreview: (plan, layout) => ipcRenderer.invoke("layout:preview", plan, layout),
   selectVideo: () => ipcRenderer.invoke("dialog:selectVideo"),
   selectSavePath: (defaultPath) => ipcRenderer.invoke("dialog:selectSave", defaultPath),
   openVideo: (path) => ipcRenderer.invoke("session:open", path),
@@ -32,7 +43,13 @@ const api: RoughcutApi = {
   reveal: (path) => ipcRenderer.invoke("shell:reveal", path),
   asrAvailable: (override) => ipcRenderer.invoke("asr:available", override),
   transcribe: (opts) => ipcRenderer.invoke("asr:transcribe", opts),
-  llmReviewRun: (segments, config) => ipcRenderer.invoke("asr:llm-review", segments, config),
+  testLlm: (config) => ipcRenderer.invoke("asr:test-llm", config),
+  llmReviewRun: (segments, config, plan, opts, id) => ipcRenderer.invoke("asr:llm-review", segments, config, plan, opts, id),
+  onReviewProgress: cb => {
+    const listener = (_event: unknown, id: string, stage: string, done: number, total: number) => cb(id,stage,done,total);
+    ipcRenderer.on("asr:review-progress", listener);
+    return () => ipcRenderer.removeListener("asr:review-progress", listener);
+  },
   onAsrProgress: (cb) => {
     const listener = (_e: unknown, ratio: number) => cb(ratio);
     ipcRenderer.on("asr:progress", listener);

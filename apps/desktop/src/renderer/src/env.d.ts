@@ -1,8 +1,10 @@
 /// <reference types="vite/client" />
 import type { LlmConfig, SpeechSegment, VerdictItem } from "@roughcut/core/pure";
+import type { ReviewTestResult } from "@roughcut/core";
 import type { SessionPayload } from "../../main/session";
 
 export interface ExportOpts {
+  presenter?: import("@roughcut/core/pure").PresenterLayout;
   output?: string;
   audioOutput?: string;
   crf?: number;
@@ -21,7 +23,11 @@ export interface ExportOutcome {
 declare global {
   interface Window {
     roughcut: {
+      subtitleFont(id: string): Promise<ArrayBuffer>;
       getPathForFile(file: File): string;
+      layoutFrames(path: string): Promise<number[]>;
+      layoutAsset(): Promise<import("@roughcut/core/pure").MediaInfo | null>;
+      layoutPreview(plan: unknown, layout: import("@roughcut/core/pure").PresenterLayout): Promise<string>;
       selectVideo(): Promise<string | null>;
       selectSavePath(defaultPath: string): Promise<string | null>;
       openVideo(path: string): Promise<SessionPayload>;
@@ -30,13 +36,15 @@ declare global {
       reveal(path: string): Promise<void>;
       asrAvailable(override?: string): Promise<boolean>;
       transcribe(opts: {
-        segments: SpeechSegment[];
+        duration: number;
         whisperCli?: string;
         whisperModel?: string;
         language?: string;
       }): Promise<{ engine: string; segments: SpeechSegment[] }>;
-      llmReviewRun(segments: SpeechSegment[], config: LlmConfig): Promise<VerdictItem[]>;
-      onAsrProgress(cb: (ratio: number) => void): () => void;
+      testLlm(config: LlmConfig | "codex"): Promise<ReviewTestResult>;
+      llmReviewRun(segments: SpeechSegment[], config: LlmConfig | "codex", plan: import("@roughcut/core/pure").CutPlan, opts: {binary?: string; model?: string; language?: string}, requestId: string): Promise<VerdictItem[]>;
+      onReviewProgress(cb: (id: string, stage: string, done: number, total: number) => void): () => void;
+  onAsrProgress(cb: (ratio: number) => void): () => void;
       onExportProgress(cb: (ratio: number) => void): () => void;
       onProxyReady(cb: (url: string) => void): () => void;
       onProxyProgress(cb: (ratio: number) => void): () => void;

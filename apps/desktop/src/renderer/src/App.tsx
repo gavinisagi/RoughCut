@@ -1,8 +1,8 @@
 import { useEffect } from "react";
 import { useStore } from "./store";
 import { TopBar } from "./components/TopBar";
-import { VideoPane } from "./components/VideoPane";
-import { ParamsPanel } from "./components/ParamsPanel";
+
+import { TrimWorkspace } from "./components/TrimWorkspace";
 import { Timeline } from "./components/Timeline";
 import { ExportDialog } from "./components/ExportDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
@@ -60,6 +60,7 @@ export function App() {
   // Keyboard: space = compact preview / stop, arrows = cut navigation.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector(".presenter-editor")) return;
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       const st = useStore.getState();
@@ -89,10 +90,7 @@ export function App() {
       {loading && <div className="banner loading">{loading}</div>}
       {session ? (
         <>
-          <div className="main-row">
-            <VideoPane />
-            <ParamsPanel />
-          </div>
+          <TrimWorkspace />
           <Timeline />
         </>
       ) : (
