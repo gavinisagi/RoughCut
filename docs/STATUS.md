@@ -6,6 +6,11 @@
 
 ## Done
 
+- [x] [保留 Whisper 分段时间戳](../openspec/changes/preserve-whisper-timecodes/proposal.md)（桌面三段时间范围已验证）
+
+- [x] [设置页测试 LLM 审查回包](../openspec/changes/test-llm-review-settings/proposal.md)（桌面合成回包验证通过）
+- [x] [Codex CLI 调试 LLM 转写审查](../openspec/changes/add-codex-review-debug/proposal.md)（CLI 已实现并验证）
+
 - [x] 四文档初始化（CLAUDE / PRD / DESIGN / STATUS）`v0.1.0`
 - [x] Stitch UI 设计稿（docs/design/main-screen.png，Obsidian Edit 设计系统）`v0.1.0`
 - [x] core 引擎：ffprobe 探测 / PCM RMS 分析 / 停顿检测 / CutPlan / filter_complex_script 导出 `v0.1.0`
@@ -41,6 +46,7 @@
 
 
 ## Backlog
+
 
 - [ ] v0.2 真实素材验证：用户拿真口播跑转录审查流，回填识别质量与 LLM（DeepSeek 等）审查效果 `v0.2.0`
 - [ ] 真实素材听感回归：紧凑预览逐切点过一遍，确认默认参数（-38dB / 0.45s）在真实底噪下无误切漏切 `v0.1.0`

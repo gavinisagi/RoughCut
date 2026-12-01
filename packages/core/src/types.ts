@@ -3,7 +3,7 @@
  * All times are seconds (float). Bump SCHEMA_VERSION on breaking changes.
  */
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 4;
 
 export interface VideoStreamInfo {
   codec: string;
@@ -96,6 +96,11 @@ export interface Cut {
 export type SegmentVerdict = "keep" | "drop" | "review";
 
 export interface SpeechSegment {
+  timingUnavailable?: true;
+  /** Present on dual-pass rows. Bulk actions must leave these for individual confirmation. */
+  alignment?: string;
+  paraStart?: number;
+  paraEnd?: number;
   id: number;
   /** Speech interval on the source timeline (pause complement). */
   start: number;
@@ -111,6 +116,7 @@ export interface SpeechSegment {
 }
 
 export interface Transcript {
+  timingSource?: "whisper";
   /** e.g. "whisper-cli/ggml-large-v3-turbo.bin" */
   engine: string;
   language?: string;

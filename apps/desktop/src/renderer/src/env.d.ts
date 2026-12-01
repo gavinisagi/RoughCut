@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import type { LlmConfig, SpeechSegment, VerdictItem } from "@roughcut/core/pure";
+import type { ReviewTestResult } from "@roughcut/core";
 import type { SessionPayload } from "../../main/session";
 
 export interface ExportOpts {
@@ -21,7 +22,8 @@ export interface ExportOutcome {
 declare global {
   interface Window {
     roughcut: {
-      getPathForFile(file: File): string;
+      subtitleFont(id: string): Promise<ArrayBuffer>;
+  getPathForFile(file: File): string;
       selectVideo(): Promise<string | null>;
       selectSavePath(defaultPath: string): Promise<string | null>;
       openVideo(path: string): Promise<SessionPayload>;
@@ -30,12 +32,13 @@ declare global {
       reveal(path: string): Promise<void>;
       asrAvailable(override?: string): Promise<boolean>;
       transcribe(opts: {
-        segments: SpeechSegment[];
+        duration: number;
         whisperCli?: string;
         whisperModel?: string;
         language?: string;
       }): Promise<{ engine: string; segments: SpeechSegment[] }>;
-      llmReviewRun(segments: SpeechSegment[], config: LlmConfig): Promise<VerdictItem[]>;
+      testLlm(config: LlmConfig | "codex"): Promise<ReviewTestResult>;
+      llmReviewRun(segments: SpeechSegment[], config: LlmConfig | "codex"): Promise<VerdictItem[]>;
       onAsrProgress(cb: (ratio: number) => void): () => void;
       onExportProgress(cb: (ratio: number) => void): () => void;
       onProxyReady(cb: (url: string) => void): () => void;

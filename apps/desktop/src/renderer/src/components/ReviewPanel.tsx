@@ -37,7 +37,7 @@ export function ReviewPanel() {
           {asrBusy === "transcribe" ? (
             <div className="progress">
               <div className="progress-bar" style={{ width: `${Math.round(asrProgress * 100)}%` }} />
-              <span className="progress-text mono">转录中 {Math.round(asrProgress * 100)}%</span>
+              <span className="progress-text mono">{asrProgress >= 1 ? "Paraformer 正在核对时间…" : `转录中 ${Math.round(asrProgress * 100)}%`}</span>
             </div>
           ) : (
             <button
@@ -61,9 +61,10 @@ export function ReviewPanel() {
 }
 
 function fmtClock(sec: number): string {
-  const m = Math.floor(sec / 60);
-  const s = Math.floor(sec - m * 60);
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  const ms = Math.round(sec * 1000);
+  const m = Math.floor(ms / 60000);
+  const s = Math.floor(ms / 1000) % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${String(ms % 1000).padStart(3, "0")}`;
 }
 
 function SegmentReview() {
@@ -86,19 +87,20 @@ function SegmentReview() {
   const transcript = plan!.transcript!;
   const llm = llmConfigOf(settings);
   const segments = transcript.segments;
-  const pendingDrops = segments.filter((s) => s.verdict === "drop" && !s.dropped);
+  const pendingDrops = segments.filter((s) => !s.alignment && s.verdict === "drop" && !s.dropped && !s.timingUnavailable);
   const droppedCount = segments.filter((s) => s.dropped).length;
-  const reviewCount = segments.filter((s) => s.verdict === "review").length;
+  const needsListen = (s: typeof segments[number]) => s.verdict === "review" || (!!s.alignment && s.alignment !== "两路一致");
+  const reviewCount = segments.filter(needsListen).length;
 
   const visible = segments.filter((s) => {
     if (filter === "drop") return s.verdict === "drop" || s.dropped;
-    if (filter === "review") return s.verdict === "review";
+    if (filter === "review") return needsListen(s);
     return true;
   });
 
   const playingId =
     playMode !== "idle"
-      ? segments.find((s) => playhead >= s.start && playhead <= s.end)?.id ?? null
+      ? segments.find((s) => !s.timingUnavailable && playhead >= s.start && playhead < s.end)?.id ?? null
       : null;
 
   // Keep the playing row in view while auditioning.
@@ -123,9 +125,9 @@ function SegmentReview() {
               className="btn primary flex1"
               disabled={asrBusy !== null}
               onClick={() => void runReview()}
-              title={llm ? `使用 ${llm.model}` : "未配置 LLM：使用本地相似度规则（点右上⚙可配置）"}
+              title={llm === "codex" ? "使用 Codex 审查" : llm ? `使用 ${llm.model}` : "未配置 LLM：使用本地相似度规则（点右上⚙可配置）"}
             >
-              🤖 AI 审查{llm ? "" : "（规则）"}
+              🤖 AI 审查{llm === "codex" ? "（Codex）" : llm ? "" : "（规则）"}
             </button>
           )}
           {pendingDrops.length > 0 && (
@@ -143,7 +145,7 @@ function SegmentReview() {
             [
               ["all", `全部 ${segments.length}`],
               ["drop", `建议删 ${pendingDrops.length + droppedCount}`],
-              ["review", `存疑 ${reviewCount}`],
+              ["review", `待试听 ${reviewCount}`],
             ] as [Filter, string][]
           ).map(([key, label]) => (
             <button
@@ -155,6 +157,7 @@ function SegmentReview() {
             </button>
           ))}
         </div>
+        {segments.some(s => s.alignment) && <p className="param-note">双路校验 · 点击段落试听。请逐条确认删除。</p>}
         <div className="review-meta-row mono">
           {transcript.reviewedBy ? `审查：${transcript.reviewedBy}` : "未审查"}
           {droppedCount > 0 ? ` · 已删 ${droppedCount} 段` : ""}
@@ -211,13 +214,14 @@ function SegmentReview() {
               <div className="seg-line">
                 <input
                   type="checkbox"
+                  disabled={seg.timingUnavailable || (!!seg.alignment && !seg.dropped && selectedSegmentId !== seg.id)}
                   checked={seg.dropped}
                   onClick={(e) => e.stopPropagation()}
                   onChange={() => toggleSegmentDropped(seg.id)}
                   title={seg.dropped ? "恢复此段" : "删除此段"}
                 />
                 <span className="seg-idx mono">{seg.id}</span>
-                <span className="seg-time mono">{fmtClock(seg.start)}</span>
+                <span className="seg-time mono">{seg.timingUnavailable ? "时间不可用" : fmtClock(seg.start) + "–" + fmtClock(seg.end)}</span>
                 <span className="seg-text">{seg.text ?? "无文本"}</span>
                 {(seg.verdict === "drop" || seg.verdict === "review") && !empty && (
                   <span className={`verdict ${seg.verdict}`}>
@@ -226,6 +230,7 @@ function SegmentReview() {
                 )}
                 <button
                   className="seg-play"
+                  disabled={seg.timingUnavailable}
                   title="试听此段"
                   onClick={(e) => {
                     e.stopPropagation();
@@ -238,10 +243,12 @@ function SegmentReview() {
               {expanded && (
                 <div className="seg-detail" onClick={(e) => e.stopPropagation()}>
                   <p className="seg-full-text">{seg.text}</p>
+                  {seg.alignment && <p className="seg-reason">{seg.alignment}{seg.paraStart != null && seg.paraEnd != null && ` · Paraformer ${fmtClock(seg.paraStart)}–${fmtClock(seg.paraEnd)}`}</p>}
+                  {seg.alignment && !seg.timingUnavailable && <button className="btn small" onClick={() => playSegment(seg.id, true)}>试听删后接缝</button>}
                   {seg.reason && <p className="seg-reason">AI：{seg.reason}</p>}
-                  <div className="seg-detail-meta mono">
+                  {!seg.timingUnavailable && <div className="seg-detail-meta mono">
                     {fmtTime(seg.start)} – {fmtTime(seg.end)} · {(seg.end - seg.start).toFixed(1)}s
-                  </div>
+                  </div>}
                 </div>
               )}
             </div>

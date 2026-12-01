@@ -1,7 +1,9 @@
+import type { LlmConfig, ReviewTestResult } from "@roughcut/core";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 
 export interface RoughcutApi {
   /** Resolve the on-disk path of a dropped File (File.path was removed in Electron 32). */
+  subtitleFont(id: string): Promise<ArrayBuffer>;
   getPathForFile(file: File): string;
   selectVideo(): Promise<string | null>;
   selectSavePath(defaultPath: string): Promise<string | null>;
@@ -11,6 +13,7 @@ export interface RoughcutApi {
   reveal(path: string): Promise<void>;
   asrAvailable(override?: string): Promise<boolean>;
   transcribe(opts: unknown): Promise<unknown>;
+  testLlm(config: LlmConfig | "codex"): Promise<ReviewTestResult>;
   llmReviewRun(segments: unknown, config: unknown): Promise<unknown>;
   onAsrProgress(cb: (ratio: number) => void): () => void;
   onExportProgress(cb: (ratio: number) => void): () => void;
@@ -23,6 +26,7 @@ export interface RoughcutApi {
 }
 
 const api: RoughcutApi = {
+  subtitleFont: (id) => ipcRenderer.invoke("subtitle:font", id),
   getPathForFile: (file) => webUtils.getPathForFile(file),
   selectVideo: () => ipcRenderer.invoke("dialog:selectVideo"),
   selectSavePath: (defaultPath) => ipcRenderer.invoke("dialog:selectSave", defaultPath),
@@ -32,6 +36,7 @@ const api: RoughcutApi = {
   reveal: (path) => ipcRenderer.invoke("shell:reveal", path),
   asrAvailable: (override) => ipcRenderer.invoke("asr:available", override),
   transcribe: (opts) => ipcRenderer.invoke("asr:transcribe", opts),
+  testLlm: (config) => ipcRenderer.invoke("asr:test-llm", config),
   llmReviewRun: (segments, config) => ipcRenderer.invoke("asr:llm-review", segments, config),
   onAsrProgress: (cb) => {
     const listener = (_e: unknown, ratio: number) => cb(ratio);

@@ -228,6 +228,20 @@ body {
   overflow: hidden;
 }
 
+.subtitle-overlay { position: absolute; inset: 0; pointer-events: none; }
+.subtitle-overlay span {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: pre;
+  text-align: center;
+  font: 600 1em/1.35 sans-serif;
+  color: white;
+  text-shadow: 0 1px 3px black;
+  -webkit-text-stroke: 0.10em #181818;
+  paint-order: stroke fill;
+}
+
 .thumb-canvas {
   position: absolute;
   inset: 0;
@@ -1124,3 +1138,29 @@ select:focus {
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
+.settings-dialog {
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+}
+.llm-test-feedback {
+  margin: 8px 0 12px;
+  color: var(--text-dim);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.llm-test-feedback strong { color: var(--text); }
+.llm-test-feedback ol { margin: 4px 0 0; padding-left: 22px; }
+
+.llm-test-feedback.is-error { color: var(--red); }
+.subtitle-menu { position: relative; }
+.subtitle-menu summary { list-style: none; cursor: pointer; white-space: nowrap; }
+.subtitle-fields {
+  position: absolute; z-index: 4; bottom: calc(100% + 8px); right: 0;
+  display: grid; gap: 8px; width: 205px; padding: 12px;
+  background: #232323; border: 1px solid var(--border-bright); border-radius: 6px;
+}
+.subtitle-fields label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.subtitle-fields select { width: 128px; }

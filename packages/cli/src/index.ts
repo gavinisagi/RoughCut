@@ -5,14 +5,13 @@ import {
   type CutPlan,
   type LlmConfig,
   type Transcript,
-  alignTranscript,
+  timedWhisperRows,
   analyzeFile,
   applyVerdicts,
+  codexReview,
   assertPlan,
   buildReport,
-  detectPauses,
   exportCut,
-  extractSpeechSegments,
   llmReview,
   normalizePlan,
   probeMedia,
@@ -46,6 +45,7 @@ Detection options (defaults shown):
 Transcribe / review options:
   --whisper-model PATH ggml model file (or set ROUGHCUT_WHISPER_MODEL)
   --language zh        language code for whisper ("auto" to detect)
+  --review-provider codex  use the authenticated Codex CLI for review
   --review             review segments right after transcribing
   --llm-base-url URL   OpenAI-compatible endpoint (or ROUGHCUT_LLM_BASE_URL)
   --llm-key KEY        API key (or ROUGHCUT_LLM_KEY)
@@ -91,6 +91,20 @@ async function reviewTranscript(
   options: Map<string, string>,
   log: (msg: string) => void,
 ): Promise<Transcript> {
+  if (options.get("review-provider") === "codex") {
+    const abort = new AbortController();
+    const cancel = () => abort.abort();
+    process.once("SIGINT", cancel);
+    process.once("SIGTERM", cancel);
+    try {
+      log("reviewing transcript with Codex ...");
+      const verdicts = await codexReview(transcript.segments, { signal: abort.signal });
+      return { ...transcript, reviewedBy: "codex", segments: applyVerdicts(transcript.segments, verdicts) };
+    } finally {
+      process.off("SIGINT", cancel);
+      process.off("SIGTERM", cancel);
+    }
+  }
   const llm = llmConfigFrom(options);
   if (llm) {
     log(`reviewing ${transcript.segments.length} segments with ${llm.model} ...`);
@@ -126,7 +140,7 @@ function transcriptSummary(plan: CutPlan): string {
       s.verdict === "drop" ? "DROP " : s.verdict === "review" ? "CHECK" : s.dropped ? "DEL  " : "     ";
     const text = s.text ? (s.text.length > 46 ? `${s.text.slice(0, 45)}…` : s.text) : "(no text)";
     lines.push(
-      `  ${mark} #${String(s.id).padStart(3)} ${fmtTime(s.start)}-${fmtTime(s.end)}  ${text}${s.reason ? `  [${s.reason}]` : ""}`,
+      `  ${mark} #${String(s.id).padStart(3)} ${s.timingUnavailable ? "时间不可用" : s.start.toFixed(3) + "–" + s.end.toFixed(3) + "s"}  ${text}${s.reason ? `  [${s.reason}]` : ""}`,
     );
   }
   return lines.join("\n");
@@ -174,6 +188,12 @@ export async function main(argv: string[]): Promise<void> {
   if (flags.has("help") || !command) {
     console.log(HELP);
     return;
+  }
+  if (options.has("review-provider")) {
+    if (options.get("review-provider") !== "codex") throw new Error("Unknown review provider; expected codex");
+    if (command !== "review" && !(command === "transcribe" && flags.has("review"))) {
+      throw new Error("--review-provider requires review or transcribe --review");
+    }
   }
   const input = positionals[1];
 
@@ -223,14 +243,8 @@ export async function main(argv: string[]): Promise<void> {
         if (!flags.has("json") && !flags.has("quiet")) console.error(msg);
       };
       log("analyzing audio ...");
-      const { analysis, plan: basePlan } = await analyzeFile(input, params);
-      const pauses = detectPauses(analysis, {
-        thresholdDb: params.thresholdDb,
-        minSilence: params.minSilence,
-      });
-      const duration = basePlan.stats.originalDuration;
-      const segments = extractSpeechSegments(pauses, duration);
-      log(`transcribing ${segments.length} segments with whisper ...`);
+      const { plan: basePlan } = await analyzeFile(input, params);
+      log("transcribing with whisper ...");
       let lastPct = -1;
       const asr = await transcribeAudio(input, {
         model: options.get("whisper-model"),
@@ -248,7 +262,8 @@ export async function main(argv: string[]): Promise<void> {
         engine: asr.engine,
         language: options.get("language") ?? undefined,
         reviewedBy: null,
-        segments: alignTranscript(asr.segments, segments),
+        timingSource: "whisper",
+        segments: timedWhisperRows(asr.segments, basePlan.stats.originalDuration),
       };
       if (flags.has("review")) {
         transcript = await reviewTranscript(transcript, options, log);
@@ -274,7 +289,7 @@ export async function main(argv: string[]): Promise<void> {
         if (!flags.has("json") && !flags.has("quiet")) console.error(msg);
       };
       const transcript = await reviewTranscript(plan.transcript, options, log);
-      plan = withTranscript(plan, transcript);
+      plan = { ...plan, transcript };
       const out = options.get("output") ?? planPath;
       writeFileSync(out, JSON.stringify(plan, null, 2), "utf8");
       log(`plan written to ${out}`);
@@ -320,7 +335,7 @@ export async function main(argv: string[]): Promise<void> {
         const transcript: Transcript = {
           ...plan.transcript,
           segments: plan.transcript.segments.map((s) =>
-            s.verdict === "drop" ? { ...s, dropped: true } : s,
+            s.verdict === "drop" && !s.alignment && !s.timingUnavailable ? { ...s, dropped: true } : s,
           ),
         };
         plan = withTranscript(plan, transcript);
