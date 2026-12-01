@@ -1,5 +1,7 @@
+import { ComposedPlayer } from "./ComposedPlayer";
+import { loadLayout } from "../presenter-storage";
 import { PresenterEditor } from "./PresenterEditor";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { thumbAt, useStore } from "../store";
 import { fmtTime } from "../util";
 
@@ -28,6 +30,13 @@ export function VideoPane() {
   const setActiveTab = useStore(s => s.setActiveTab);
   const editing = useStore(s => s.presenterOpen);
   const selection = useStore(s => s.selection);
+  const composition = useMemo(() => {
+    if (!plan?.input.video) return null;
+    const layout = loadLayout(plan);
+    if (layout.mode !== "circle" || !layout.clips.length) return null;
+    return {layout,key:JSON.stringify([plan.input.path,plan.keepSegments,layout])};
+  },[plan,editing,session]);
+  const showComposition = !!composition && (playMode === "compact" || playMode === "idle");
   const playing = playMode !== "idle";
 
   // True only while the <video> is showing the frame we asked for. During
@@ -46,7 +55,7 @@ export function VideoPane() {
       if (!v.paused) v.pause();
       if (Math.abs(v.currentTime - playhead) > 0.05) v.currentTime = playhead;
     }
-  }, [playhead, playing, videoUrl]);
+  }, [playhead, playing, videoUrl,showComposition]);
 
   // Draw the nearest thumbnail (letterboxed) whenever the playhead moves.
   const drawThumb = useCallback(() => {
@@ -91,8 +100,8 @@ export function VideoPane() {
   return (
     <section className="video-pane panel">
       <div className="video-frame" ref={frameRef}>
-        <canvas ref={thumbCanvasRef} className="thumb-canvas" />
-        {videoUrl && (
+        <canvas hidden={showComposition} ref={thumbCanvasRef} className="thumb-canvas" />
+        {!showComposition && videoUrl && (
           <video
             ref={videoRef}
             src={videoUrl}
@@ -113,7 +122,8 @@ export function VideoPane() {
             }}
           />
         )}
-        {showPlaceholder && (
+        {composition && plan && <ComposedPlayer key={composition.key} plan={plan} layout={composition.layout} visible={showComposition}/>}
+        {!showComposition && showPlaceholder && (
           <div className="video-placeholder">
             {hasVideoTrack ? (
               <>

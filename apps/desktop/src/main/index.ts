@@ -194,6 +194,7 @@ void app.whenReady().then(() => {
   });
   const win = createWindow();
 
+  ipcMain.handle("layout:release", (_e, url: string) => session.releasePreview(fromMediaUrl(url)));
   ipcMain.handle("layout:frames", (_e, path: string) => videoFrameTimes(path));
   ipcMain.handle("layout:asset", async () => {
     const result = await dialog.showOpenDialog(win, { properties: ["openFile"], filters: [
@@ -204,8 +205,13 @@ void app.whenReady().then(() => {
   });
   ipcMain.handle("layout:preview", async (_e, planJson: unknown, presenter: PresenterLayout) => {
     const output = session.previewPath();
-    await exportCut(normalizePlan(assertPlan(planJson)), { output, presenter, preset: "ultrafast" });
-    return toMediaUrl(output);
+    try {
+      await exportCut(normalizePlan(assertPlan(planJson)), { output, presenter, preset: "ultrafast" });
+      return toMediaUrl(output);
+    } catch (error) {
+      session.releasePreview(output);
+      throw error;
+    }
   });
 
   ipcMain.handle("dialog:selectVideo", async () => {

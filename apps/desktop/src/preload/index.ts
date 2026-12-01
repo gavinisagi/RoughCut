@@ -8,6 +8,7 @@ export interface RoughcutApi {
   getPathForFile(file: File): string;
   layoutFrames(path: string): Promise<number[]>;
   layoutAsset(): Promise<unknown>;
+  releaseLayoutPreview(url: string): Promise<void>;
   layoutPreview(plan: unknown, layout: unknown): Promise<string>;
   selectVideo(): Promise<string | null>;
   selectSavePath(defaultPath: string): Promise<string | null>;
@@ -37,6 +38,7 @@ const api: RoughcutApi = {
   getPathForFile: (file) => webUtils.getPathForFile(file),
   layoutFrames: path => ipcRenderer.invoke("layout:frames", path),
   layoutAsset: () => ipcRenderer.invoke("layout:asset"),
+  releaseLayoutPreview: url => ipcRenderer.invoke("layout:release",url),
   layoutPreview: (plan, layout) => ipcRenderer.invoke("layout:preview", plan, layout),
   selectVideo: () => ipcRenderer.invoke("dialog:selectVideo"),
   selectSavePath: (defaultPath) => ipcRenderer.invoke("dialog:selectSave", defaultPath),
