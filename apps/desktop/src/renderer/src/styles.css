@@ -1231,3 +1231,10 @@ select:focus {
 .placement-stage canvas[aria-label="拖动圆窗"] { cursor:grab; }
 .placement-list { display:flex; flex-wrap:wrap; align-items:center; }
 .placement-list button[aria-pressed=true] { border-color:#ffbf42; }
+
+.cut-layers { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:flex-start; padding:4px 10px; }
+.cut-layer { min-width:0; max-width:100%; }
+.cut-layer-actions,.layer-choices { display:flex; gap:6px; align-items:center; }
+.layer-choices { padding:5px 0; max-width:48vw; overflow-x:auto; }
+.layer-choices label { white-space:nowrap; font-size:12px; }
+.placement-band { position:absolute; bottom:0; z-index:1; pointer-events:none; background:#ffbe302c; border-inline:1px solid #ffc045; }

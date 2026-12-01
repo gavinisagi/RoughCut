@@ -1,7 +1,10 @@
-import { ManualToolbar } from "./ManualToolbar";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { thumbAt, useStore } from "../store";
 import { fmtTime } from "../util";
+import { ManualToolbar } from "./ManualToolbar";
+import { useCallback, useEffect, useRef, useMemo, useState } from "react";
+import { thumbAt, useStore } from "../store";
+import { StageBar, type Layers } from "./StageBar";
+import { loadLayout } from "../presenter-storage";
+import { clipEnd } from "@roughcut/core/pure";
 
 const FILM_H = 48;
 
@@ -23,73 +26,37 @@ const C = {
 };
 
 export function Timeline() {
-  return (
-    <section className="timeline panel">
-      <ManualToolbar />
-      <StageBar />
-      <Waveform />
-    </section>
-  );
+  const session=useStore(s=>s.session);
+  return <StageTimeline key={session?.media.path}/>;
 }
 
-function StageBar() {
-  const plan = useStore(s => s.plan);
-  const history = useStore(s => s.history);
-  const blocked = useStore(s => Boolean(s.loading || s.asrBusy));
-  const change = useStore(s => s.changeStage);
-  const [expanded,setExpanded] = useState(false);
-  const [name,setName] = useState("");
-  const [target,setTarget] = useState(0);
-  useEffect(() => {setTarget(history?.head ?? 0);setName("");},[history]);
-  if (!plan) return null;
-  return <><div className="stage-bar">
-    <button className="btn small" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded ? "▾" : "▸"} 剪辑点 {plan.stats.cutCount} · 减去 {fmtTime(plan.stats.removedDuration)}</button>
-    <input aria-label="阶段名称" placeholder="阶段名称" maxLength={60} value={name} onChange={e=>setName(e.target.value)}/>
-    <button className="btn small" disabled={blocked || !history} onClick={()=>void change(undefined,name)}>保存阶段</button>
-    {!!history?.stages.length && <><select aria-label="阶段历史" value={target} onChange={e=>setTarget(Number(e.target.value))}>{history.stages.map(s=><option key={s.id} value={s.id}>{s.id} · {s.name}{s.parent ? "（从 "+s.parent+"）" : ""}{history.head===s.id ? " · 当前" : ""}</option>)}</select>
-    <button className="btn small" disabled={blocked} onClick={()=>void change(target)}>回到此阶段</button></>}
-  </div>{expanded && <CutChips/>}</>;
+function StageTimeline() {
+  const history=useStore(s=>s.history);
+  const [expanded,setExpanded]=useState<Layers>({});
+  const saved=useMemo(()=>{
+    const result:Layers={};
+    const chain=[];
+    for(let id=history?.head ?? 0;id>0;) {
+      const stage=history?.stages.find(s=>s.id===id);
+      if(!stage || stage.parent>=id) break;
+      chain.unshift(stage);id=stage.parent;
+    }
+    chain.forEach((s,i)=>{result[s.cutGroup ?? (i===0?"pause":"segment")]=true;});
+    return result;
+  },[history]);
+  const visible=useMemo(()=>({
+    pause:expanded.pause ?? !saved.pause,
+    segment:expanded.segment ?? !saved.segment,
+    manual:expanded.manual ?? !(saved.pause && saved.segment)
+  }),[expanded,saved]);
+  return <section className="timeline panel">
+    <ManualToolbar/>
+    <StageBar expanded={expanded} saved={saved} setLayer={(kind,open)=>setExpanded(prev=>({...prev,[kind]:open}))}/>
+    <Waveform visible={visible}/>
+  </section>;
 }
 
-function CutChips() {
-  const plan = useStore((s) => s.plan);
-  const selectedCutId = useStore((s) => s.selectedCutId);
-  const playCut = useStore((s) => s.playCut);
-
-  const listRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (selectedCutId === null) return;
-    const el = listRef.current?.querySelector(`[data-cut="${selectedCutId}"]`);
-    el?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
-  }, [selectedCutId]);
-
-  if (!plan) return null;
-  return (
-    <div className="cut-chips" ref={listRef}>
-      <span className="chips-label">
-        剪辑点<span className="chips-count">{plan.stats.cutCount}</span>
-      </span>
-      {plan.cuts.length === 0 && <span className="chips-empty">未检测到可剪停顿 — 试试调低最小停顿或调高阈值</span>}
-      {plan.cuts.map((cut) => (
-        <div
-          key={cut.id}
-          data-cut={cut.id}
-          className={`chip ${selectedCutId === cut.id ? "selected" : ""} ${cut.enabled ? "" : "disabled"}`}
-          onClick={() => playCut(cut.id)}
-          title={`${cut.kind === "manual" ? "手动剪辑" : "剪辑点"} ${fmtTime(cut.pause[0])} – ${fmtTime(cut.pause[1])}，点击试听剪辑后的衔接`}
-        >
-          <span className="chip-id">{cut.kind === "manual" ? "手动 " + Math.abs(cut.id) : "#" + cut.id}</span>
-          <span className="mono">{fmtTime(cut.remove[0])}</span>
-          <span className="chip-removed">-{cut.removedDuration.toFixed(1)}s</span>
-
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function Waveform() {
+function Waveform({visible}:{visible:Layers}) {
   const session = useStore((s) => s.session);
   const plan = useStore((s) => s.plan);
   const thumbs = useStore((s) => s.thumbs);
@@ -99,6 +66,22 @@ function Waveform() {
   const seek = useStore((s) => s.seek);
   const selectCut = useStore((s) => s.selectCut);
 
+  const editorOpen=useStore(s=>s.presenterOpen);
+  const placements=useMemo(()=>{
+    if(!plan) return [];
+    const layout=loadLayout(plan);
+    if(layout.mode!=="circle") return [];
+    const spans:{start:number;end:number}[]=[];
+    for(const clip of layout.clips) {
+      let output=0;
+      for(const [a,b] of plan.keepSegments) {
+        const lo=Math.max(clip.start,output),hi=Math.min(clipEnd(clip),output+b-a);
+        if(hi>lo) spans.push({start:a+lo-output,end:a+hi-output});
+        output+=b-a;
+      }
+    }
+    return spans;
+  },[plan,editorOpen]);
   const selection = useStore(s => s.selection);
   const manualMode = useStore(s => s.manualMode);
   const anchor = useRef<number | null>(null);
@@ -217,7 +200,7 @@ function Waveform() {
     const midY = rulerH + waveH / 2;
     const { peaks, hopSec } = session;
     const frameCount = peaks.length / 2;
-    const cuts = plan?.cuts ?? [];
+    const cuts = plan?.cuts.filter(c=>visible[c.kind]) ?? [];
 
     ctx.fillStyle = C.bg;
     ctx.fillRect(0, 0, w, h);
@@ -304,7 +287,7 @@ function Waveform() {
       ctx.lineTo(px, h);
       ctx.stroke();
     }
-  }, [session, plan, playhead, selectedCutId, size, view, duration, filmH, hasVideo]);
+  }, [session, plan, visible, playhead, selectedCutId, size, view, duration, filmH, hasVideo]);
 
   useEffect(() => {
     draw();
@@ -365,7 +348,7 @@ function Waveform() {
     dragRef.current = null;
     if (!d || d.moved || !session) return;
     const t = Math.max(0, Math.min(duration, timeAt(e.clientX)));
-    const hit = plan?.cuts.find((c) => c.enabled && t >= c.remove[0] && t <= c.remove[1]);
+    const hit = plan?.cuts.find((c) => visible[c.kind] && c.enabled && t >= c.remove[0] && t <= c.remove[1]);
     if (hit) selectCut(hit.id);
     seek(t);
   };
@@ -382,6 +365,8 @@ function Waveform() {
       title="点击定位 · 滚轮缩放 · 拖拽平移"
     >
       {hasVideo && <canvas ref={filmRef} className="film-canvas" />}
+      {placements.map((span,i)=><div key={i} className="placement-band" aria-label="画面编排"
+        style={{left:(span.start-view.start)*view.pps,width:(span.end-span.start)*view.pps,top:filmH}}/>)}
       {selection && manualMode && <div className="manual-range" style={{left:(selection.start-view.start)*view.pps,
         width:(selection.end-selection.start)*view.pps,top:filmH}}/>}
       <canvas ref={canvasRef} className="wave-canvas" />

@@ -140,7 +140,8 @@ interface RoughcutState {
   asrError: string | null;
 
   history?: Awaited<ReturnType<Window["roughcut"]["stages"]>>;
-  changeStage(target?: number,name?: string): Promise<void>;
+  saveCutStage(group: "pause" | "segment"): Promise<boolean>;
+  setStageChoices(kind: "pause" | "segment" | "manual", ids: number[], enabled: boolean): void;
   importVideo(): Promise<void>;
   openPath(path: string): Promise<void>;
   setParam<K extends keyof AnalysisParams>(key: K, value: AnalysisParams[K]): void;
@@ -216,18 +217,40 @@ export const useStore = create<RoughcutState>((set, get) => ({
   asrProgress: 0,
   asrError: null,
 
-  async changeStage(target,name) {
+  async saveCutStage(group) {
     if (recomputeTimer) { clearTimeout(recomputeTimer); recomputeTimer = null; get().recompute(); }
     const {plan,session,history,asrBusy,loading} = get();
-    if (!plan || !session || !history || asrBusy || loading) return;
+    if (!plan || !session || !history || asrBusy || loading) return false;
     get().stopPlayback();
     set({loading:"正在保存阶段…"});
     try {
-      const next = await window.roughcut.stages(session.media.path,history.revision,plan,target,name);
-      if (get().session !== session) return;
-      set({history:next,loading:null});
-      if (target !== undefined && next.plan) set({plan:next.plan,params:next.plan.params,selectedCutId:null,selectedSegmentId:null});
-    } catch (e) { if (get().session === session) set({loading:null,error:String(e)}); }
+      const name = group === "pause" ? "静音修剪" : "语义修剪";
+      const next = await window.roughcut.stages(session.media.path,history.revision,plan,undefined,name,group);
+      if (get().session !== session) return false;
+      set({history:next,loading:null,selectedCutId:null,selection:null});
+      return true;
+    } catch (e) {
+      if (get().session === session) set({loading:null,error:String(e)});
+      return false;
+    }
+  },
+
+  setStageChoices(kind,ids,enabled) {
+    const {plan,asrBusy,loading} = get();
+    if (!plan || loading || asrBusy) return;
+    const selected = new Set(ids);
+    let next;
+    if (kind === "segment" && plan.transcript) {
+      const segments = plan.transcript.segments.map(row => selected.has(row.id) && !row.timingUnavailable
+        ? {...row,dropped:enabled,restoredByUser:!enabled} : row);
+      next = withTranscript(plan,{...plan.transcript,segments});
+    } else {
+      next = normalizePlan({...plan,cuts:plan.cuts.map(c => c.kind === kind && selected.has(c.id)
+        ? {...c,enabled} : c)});
+    }
+    if (!next.keepSegments.length) {set({error:"至少保留一段成片"});return;}
+    get().stopPlayback();
+    set({plan:next,selectedCutId:null});
   },
 
   async importVideo() {

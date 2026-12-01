@@ -243,9 +243,9 @@ void app.whenReady().then(() => {
     return res.canceled ? null : res.filePath;
   });
 
-  ipcMain.handle("plan:stages", (_event, media: string, revision?: number, plan?: CutPlan, target?: number, name?: string) => {
+  ipcMain.handle("plan:stages", (_event, media: string, revision?: number, plan?: CutPlan, target?: number, name?: string, cutGroup?: "pause" | "segment") => {
     if (media !== session.currentPath) throw new Error("素材已切换");
-    return editStages(join(app.getPath("userData"), "edit-stages"),media,revision,plan,target,name);
+    return editStages(join(app.getPath("userData"), "edit-stages"),media,revision,plan,target,name,cutGroup);
   });
   let checkpoint: { key: string; batches: Map<number, VerdictItem[]> } | undefined;
   let activeReview = "";
