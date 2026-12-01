@@ -62,9 +62,18 @@ export class MediaSession {
   /** Source path of the currently open media (for transcribe etc.). */
   currentPath: string | null = null;
 
+  private previewFiles = new Set<string>();
+
   previewPath(): string {
     if (!this.tempDir) throw Error("请先打开口播素材");
-    return join(this.tempDir, crypto.randomUUID() + ".mp4");
+    const file = join(this.tempDir, crypto.randomUUID() + ".mp4");
+    this.previewFiles.add(file);
+    return file;
+  }
+
+  releasePreview(file: string) {
+    if (!this.previewFiles.delete(file)) return;
+    try { rmSync(file, {force:true}); } catch { /* Session disposal retries locked files. */ }
   }
 
   async open(
@@ -159,6 +168,7 @@ export class MediaSession {
   }
 
   dispose(): void {
+    this.previewFiles.clear();
     this.proxyToken++;
     this.currentPath = null;
     if (this.tempDir) {

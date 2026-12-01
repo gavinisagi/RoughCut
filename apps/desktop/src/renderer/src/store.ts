@@ -148,6 +148,7 @@ interface RoughcutState {
   toggleCut(id: number): void;
   selectCut(id: number | null): void;
   seek(t: number): void;
+  compactRequest: number;
   playCompact(from?: number): void;
   playCut(id: number): void;
   playRaw(from?: number): void;
@@ -191,6 +192,7 @@ function analysisOf(session: SessionPayload): AudioAnalysis {
 let recomputeTimer: ReturnType<typeof setTimeout> | null = null;
 
 export const useStore = create<RoughcutState>((set, get) => ({
+  compactRequest: 0,
   session: null,
   videoUrl: null,
   proxyUrl: null,
@@ -383,6 +385,12 @@ export const useStore = create<RoughcutState>((set, get) => ({
     const { plan, session } = get();
     if (!plan || !session) return;
     const start = from ?? get().playhead;
+    const layout = loadLayout(plan);
+    if (session.media.video && layout.mode === "circle" && layout.clips.length) {
+      engine.stop();
+      set(s => ({playhead:start,playMode:"compact",compactRequest:s.compactRequest+1}));
+      return;
+    }
     engine.play(rangesFrom(plan.keepSegments, start), {
       onTime: (t) => set({ playhead: t }),
       onEnd: () => get().settlePlayback(),

@@ -29,7 +29,8 @@ declare global {
       getPathForFile(file: File): string;
       layoutFrames(path: string): Promise<number[]>;
       layoutAsset(): Promise<import("@roughcut/core/pure").MediaInfo | null>;
-      layoutPreview(plan: unknown, layout: import("@roughcut/core/pure").PresenterLayout): Promise<string>;
+      releaseLayoutPreview(url: string): Promise<void>;
+  layoutPreview(plan: unknown, layout: import("@roughcut/core/pure").PresenterLayout): Promise<string>;
       selectVideo(): Promise<string | null>;
       selectSavePath(defaultPath: string): Promise<string | null>;
       openVideo(path: string): Promise<SessionPayload>;
