@@ -1,4 +1,4 @@
-import { createReadStream, statSync, writeFileSync } from "node:fs";
+import { existsSync, createReadStream, statSync, writeFileSync } from "node:fs";
 import { extname, join, resolve } from "node:path";
 import { Readable } from "node:stream";
 import {
@@ -10,20 +10,29 @@ import {
   shell,
 } from "electron";
 import {
-  alignTranscript,
+  timedWhisperRows,
   assertPlan,
   buildReport,
   exportCut,
   isAudioOnlyPath,
   llmReview,
+  codexReview,
+  reviewTestSamples,
+  testReviewSettings,
   normalizePlan,
   transcribeAudio,
   whisperAvailable,
   type LlmConfig,
   type SpeechSegment,
 } from "@roughcut/core";
+import { lastImportFolder, rememberImport } from "./import-folder.js";
 import { MediaSession, fromMediaUrl } from "./session.js";
 
+const subtitleFiles = new Map([
+  ["notosanssc", "NotoSansSC[wght].ttf"],
+  ["notoserifsc", "NotoSerifSC[wght].ttf"],
+  ["mashanzheng", "MaShanZheng-Regular.ttf"],
+]);
 const session = new MediaSession();
 
 const smokeIndex = process.argv.indexOf("--smoke");
@@ -167,10 +176,19 @@ void app.whenReady().then(() => {
     }
   });
 
+  ipcMain.handle("subtitle:font", async (_event, id: string) => {
+    const filename = subtitleFiles.get(id);
+    if (!filename) throw new Error("未知字幕字体");
+    const { readFile } = await import("node:fs/promises");
+    return Uint8Array.from(await readFile(join(app.getPath("appData"), "RoughCut", "fonts", id, filename))).buffer;
+  });
   const win = createWindow();
 
   ipcMain.handle("dialog:selectVideo", async () => {
+    const userData = app.getPath("userData");
+    const folder = await lastImportFolder(userData);
     const res = await dialog.showOpenDialog(win, {
+      ...(folder ? { defaultPath: folder } : {}),
       title: "选择口播视频",
       filters: [
         { name: "媒体文件", extensions: ["mp4", "mov", "mkv", "m4v", "webm", "wav", "mp3", "m4a", "flac"] },
@@ -178,7 +196,10 @@ void app.whenReady().then(() => {
       ],
       properties: ["openFile"],
     });
-    return res.canceled ? null : res.filePaths[0];
+    const file = res.canceled ? undefined : res.filePaths[0];
+    if (!file) return null;
+    await rememberImport(userData, file);
+    return file;
   });
 
   ipcMain.handle("dialog:selectSave", async (_e, defaultPath: string) => {
@@ -258,7 +279,7 @@ void app.whenReady().then(() => {
     async (
       _e,
       opts: {
-        segments: SpeechSegment[];
+        duration: number;
         whisperCli?: string;
         whisperModel?: string;
         language?: string;
@@ -267,6 +288,7 @@ void app.whenReady().then(() => {
       const path = session.currentPath;
       if (!path) throw new Error("没有打开的媒体");
       const asr = await transcribeAudio(path, {
+        dualAlignment: true,
         binary: opts.whisperCli || undefined,
         model: opts.whisperModel || undefined,
         language: opts.language || "auto",
@@ -274,15 +296,32 @@ void app.whenReady().then(() => {
           if (!win.isDestroyed()) win.webContents.send("asr:progress", ratio);
         },
       });
-      return { engine: asr.engine, segments: alignTranscript(asr.segments, opts.segments) };
+      return { engine: asr.engine, segments: (asr.alignedRows ?? timedWhisperRows(asr.segments, opts.duration)).map(row => row.end > opts.duration ? { ...row, timingUnavailable: true } : row) };
     },
   );
 
   // LLM review runs in main: the renderer's CSP blocks external API calls.
+  function desktopCodex(segments: SpeechSegment[]) {
+    const bundled = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex";
+    const executable = process.env.ROUGHCUT_CODEX || (process.platform === "darwin" && existsSync(bundled) ? bundled : undefined);
+    return codexReview(segments, { executable });
+  }
   ipcMain.handle(
     "asr:llm-review",
-    async (_e, segments: SpeechSegment[], config: LlmConfig) => llmReview(segments, config),
+    async (_e, segments: SpeechSegment[], config: LlmConfig | "codex") => config === "codex" ? desktopCodex(segments) : llmReview(segments, config),
   );
+
+  ipcMain.handle("asr:test-llm", async (_e, config: LlmConfig | "codex") => {
+    if (config !== "codex") return testReviewSettings(config);
+    try {
+      const verdicts = await desktopCodex(reviewTestSamples);
+      return { ok: true, model: "Codex", samples: reviewTestSamples.map(sample => ({
+        ...verdicts.find(v => v.id === sample.id)!, text: sample.text,
+      })) };
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : "Codex 测试失败，请检查登录状态。" };
+    }
+  });
 
   ipcMain.handle("app:info", () => ({
     version: app.getVersion(),

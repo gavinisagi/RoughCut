@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { thumbAt, useStore } from "../store";
 import { fmtTime } from "../util";
 
+import { SubtitleStyleMenu, useSubtitleStyle } from "./SubtitleStyle";
+import { SubtitleOverlay } from "./SubtitleOverlay";
+
 export function VideoPane() {
   const videoUrl = useStore((s) => s.videoUrl);
   const session = useStore((s) => s.session);
@@ -19,6 +22,9 @@ export function VideoPane() {
   const thumbCanvasRef = useRef<HTMLCanvasElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
 
+  const subtitleSettings = useSubtitleStyle();
+  const [subtitles, setSubtitles] = useState(false);
+  const setActiveTab = useStore(s => s.setActiveTab);
   const playing = playMode !== "idle";
 
   // True only while the <video> is showing the frame we asked for. During
@@ -120,6 +126,7 @@ export function VideoPane() {
             )}
           </div>
         )}
+        {subtitles && <SubtitleOverlay settings={subtitleSettings} />}
       </div>
       <div className="transport">
         <div className="timecode">
@@ -149,6 +156,13 @@ export function VideoPane() {
           </button>
         </div>
         <div className="transport-right">
+          <SubtitleStyleMenu settings={subtitleSettings} />
+          <button className="btn small" aria-pressed={subtitles} disabled={!plan}
+            title={plan?.transcript ? "显示或隐藏预览字幕" : "先在内容审查中开始转录"}
+            onClick={() => {
+              if (!subtitles && !plan?.transcript) setActiveTab("review");
+              setSubtitles(!subtitles);
+            }}>{subtitles ? "隐藏字幕" : "显示字幕"}</button>
           <button
             className="btn small"
             onClick={() => (playMode === "raw" ? stopPlayback() : playRaw())}

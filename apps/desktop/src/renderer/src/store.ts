@@ -3,8 +3,6 @@ import {
   DEFAULT_PARAMS,
   applyVerdicts,
   buildPlan,
-  detectPauses,
-  extractSpeechSegments,
   ruleReview,
   withCutEnabled,
   withSegmentDropped,
@@ -25,6 +23,7 @@ export interface AppSettings {
   whisperCli: string;
   whisperModel: string;
   language: string;
+  reviewProvider: "http" | "codex";
   llmBaseUrl: string;
   llmKey: string;
   llmModel: string;
@@ -32,14 +31,24 @@ export interface AppSettings {
 
 const SETTINGS_KEY = "roughcut-settings";
 
+export function httpReviewConfig(s: AppSettings): LlmConfig {
+  return { baseUrl: s.llmBaseUrl.trim() || "https://api.deepseek.com/v1",
+    model: s.llmModel.trim() || "deepseek-chat", apiKey: s.llmKey.trim() };
+}
+
+function withReviewDefaults(s: AppSettings): AppSettings {
+  const { baseUrl, model } = httpReviewConfig(s);
+  return { ...s, llmBaseUrl: baseUrl, llmModel: model };
+}
+
 function loadSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (raw) return { ...defaultSettings(), ...(JSON.parse(raw) as Partial<AppSettings>) };
+    if (raw) return withReviewDefaults({ ...defaultSettings(), ...(JSON.parse(raw) as Partial<AppSettings>) });
   } catch {
     // corrupted settings: fall through to defaults
   }
-  return defaultSettings();
+  return withReviewDefaults(defaultSettings());
 }
 
 function defaultSettings(): AppSettings {
@@ -47,16 +56,16 @@ function defaultSettings(): AppSettings {
     whisperCli: "",
     whisperModel: "",
     language: "auto",
+    reviewProvider: "http",
     llmBaseUrl: "",
     llmKey: "",
     llmModel: "",
   };
 }
 
-export function llmConfigOf(s: AppSettings): LlmConfig | null {
-  return s.llmBaseUrl && s.llmKey && s.llmModel
-    ? { baseUrl: s.llmBaseUrl, apiKey: s.llmKey, model: s.llmModel }
-    : null;
+export function llmConfigOf(s: AppSettings): LlmConfig | "codex" | null {
+  if (s.reviewProvider === "codex") return "codex";
+  return s.llmKey.trim() ? httpReviewConfig(s) : null;
 }
 
 export interface ExportState {
@@ -153,7 +162,7 @@ interface RoughcutState {
   runReview(): Promise<void>;
   toggleSegmentDropped(id: number): void;
   applyAllRecommended(): void;
-  playSegment(id: number): void;
+  playSegment(id: number, splice?: boolean): void;
 }
 
 function analysisOf(session: SessionPayload): AudioAnalysis {
@@ -212,6 +221,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
       }
       set({
         session,
+        plan: null,
         videoUrl,
         proxyUrl: null,
         pendingVideoUrl: null,
@@ -245,8 +255,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
   recompute() {
     const { session, params } = get();
     if (!session) return;
-    // Once transcribed, segment structure comes from the transcript: gap
-    // parameters stay live, threshold/minSilence need a re-transcribe.
+    // ASR rows keep their source times while waveform parameters change.
     const transcript = get().plan?.transcript;
     const plan = buildPlan(
       session.media,
@@ -454,7 +463,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
 
   saveSettings(patch) {
     set((s) => {
-      const settings = { ...s.settings, ...patch };
+      const settings = withReviewDefaults({ ...s.settings, ...patch });
       try {
         localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
       } catch {
@@ -465,29 +474,27 @@ export const useStore = create<RoughcutState>((set, get) => ({
   },
 
   async runTranscribe() {
-    const { session, params, plan } = get();
+    const { session, plan } = get();
     if (!session || !plan) return;
     set({ asrBusy: "transcribe", asrProgress: 0, asrError: null });
     try {
-      const pauses = detectPauses(analysisOf(session), {
-        thresholdDb: params.thresholdDb,
-        minSilence: params.minSilence,
-      });
-      const segments = extractSpeechSegments(pauses, plan.stats.originalDuration);
       const { settings } = get();
       const result = await window.roughcut.transcribe({
-        segments,
+        duration: plan.stats.originalDuration,
         whisperCli: settings.whisperCli || undefined,
         whisperModel: settings.whisperModel || undefined,
         language: settings.language || "auto",
       });
       const transcript: Transcript = {
         engine: result.engine,
+        timingSource: "whisper",
         language: settings.language !== "auto" ? settings.language : undefined,
         reviewedBy: null,
         segments: result.segments,
       };
-      set({ plan: withTranscript(get().plan!, transcript), asrBusy: null, activeTab: "review" });
+      const current = get();
+      if (current.session === session && current.plan) set({ plan: withTranscript(current.plan, transcript), activeTab: "review" });
+      set({ asrBusy: null });
     } catch (err) {
       set({ asrBusy: null, asrError: err instanceof Error ? err.message : String(err) });
     }
@@ -510,10 +517,12 @@ export const useStore = create<RoughcutState>((set, get) => ({
         : ruleReview(withText);
       const reviewed: Transcript = {
         ...transcript,
-        reviewedBy: llm ? llm.model : "similarity-rule",
+        reviewedBy: llm === "codex" ? "codex" : llm?.model ?? "similarity-rule",
         segments: applyVerdicts(transcript.segments, verdicts),
       };
-      set({ plan: withTranscript(get().plan!, reviewed), asrBusy: null });
+      const current = get().plan;
+      if (current?.transcript === transcript) set({ plan: { ...current, transcript: reviewed } });
+      set({ asrBusy: null });
     } catch (err) {
       set({ asrBusy: null, asrError: err instanceof Error ? err.message : String(err) });
     }
@@ -534,18 +543,23 @@ export const useStore = create<RoughcutState>((set, get) => ({
     const next: Transcript = {
       ...transcript,
       segments: transcript.segments.map((s) =>
-        s.verdict === "drop" ? { ...s, dropped: true } : s,
+        s.verdict === "drop" && !s.alignment && !s.timingUnavailable ? { ...s, dropped: true } : s,
       ),
     };
     set({ plan: withTranscript(plan, next) });
   },
 
-  playSegment(id) {
+  playSegment(id, splice = false) {
     const { plan } = get();
     const seg = plan?.transcript?.segments.find((s) => s.id === id);
     if (!seg) return;
+    if (seg.timingUnavailable) { set({ selectedSegmentId: id }); return; }
     set({ selectedSegmentId: id, playhead: Math.max(0, seg.start - 0.15) });
-    engine.play([[Math.max(0, seg.start - 0.15), seg.end + 0.15]], {
+    const duration = plan!.stats.originalDuration;
+    const ranges: [number, number][] = splice
+      ? clipRanges(withSegmentDropped(plan!, id, true).keepSegments, seg.start - 1.2, seg.end + 1.2)
+      : [[Math.max(0, seg.start - 0.15), Math.min(duration, seg.end + 0.15)]];
+    engine.play(ranges.filter(([a,b]) => b > a), {
       onTime: (t) => set({ playhead: t }),
       onEnd: () => get().settlePlayback(),
     });
