@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { assertPlan, type CutPlan } from "@roughcut/core";
 
 type Delta = { path: string[]; value?: unknown };
-interface Stage { id: number; parent: number; name: string; changes: Delta[] }
+type CutGroup = "pause" | "segment";
+interface Stage { cutGroup?: CutGroup; id: number; parent: number; name: string; changes: Delta[] }
 interface History { version: 1; revision: number; head: number; stages: Stage[] }
 const json = JSON.stringify;
 function record(x: unknown): x is Record<string, unknown> {
@@ -40,7 +41,7 @@ function replay(h: History, id: number): CutPlan {
   return assertPlan(root);
 }
 
-export function editStages(dir: string, media: string, revision?: number, plan?: CutPlan, target?: number, name?: string) {
+export function editStages(dir: string, media: string, revision?: number, plan?: CutPlan, target?: number, name?: string, cutGroup?: CutGroup) {
   const stat = statSync(media);
   const key = createHash("sha256").update(json([media,stat.size,stat.mtimeMs])).digest("hex");
   const file = join(dir,key+".json");
@@ -56,7 +57,7 @@ export function editStages(dir: string, media: string, revision?: number, plan?:
     diff(base,clean,[],changes);
     if (changes.length || target === undefined) {
       const id = h.stages.length + 1;
-      h.stages.push({id,parent:h.head,name:name?.trim().slice(0,60) || (target ? "回滚前的编辑" : "阶段 "+id),changes});
+      h.stages.push({id,cutGroup,parent:h.head,name:name?.trim().slice(0,60) || (target ? "回滚前的编辑" : "阶段 "+id),changes});
       h.head = id;
     }
     if (target !== undefined) h.head = target;
@@ -65,5 +66,5 @@ export function editStages(dir: string, media: string, revision?: number, plan?:
     const temp = file+"."+randomUUID()+".tmp";
     writeFileSync(temp,json(h),{mode:0o600}); renameSync(temp,file);
   }
-  return { revision:h.revision,head:h.head,stages:h.stages.map(({id,parent,name})=>({id,parent,name})),plan:h.head ? replay(h,h.head) : null };
+  return { revision:h.revision,head:h.head,stages:h.stages.map(({id,parent,name,cutGroup})=>({id,parent,name,cutGroup})),plan:h.head ? replay(h,h.head) : null };
 }

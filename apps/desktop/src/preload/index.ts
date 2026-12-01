@@ -3,7 +3,7 @@ import { contextBridge, ipcRenderer, webUtils } from "electron";
 
 export interface RoughcutApi {
   /** Resolve the on-disk path of a dropped File (File.path was removed in Electron 32). */
-  stages(media: string, revision?: number, plan?: import("@roughcut/core").CutPlan, target?: number, name?: string): Promise<ReturnType<typeof import("../main/stages").editStages>>;
+  stages(media: string, revision?: number, plan?: import("@roughcut/core").CutPlan, target?: number, name?: string, cutGroup?: "pause" | "segment"): Promise<ReturnType<typeof import("../main/stages").editStages>>;
   subtitleFont(id: string): Promise<ArrayBuffer>;
   getPathForFile(file: File): string;
   layoutFrames(path: string): Promise<number[]>;

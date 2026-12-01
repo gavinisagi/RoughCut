@@ -24,7 +24,7 @@ export interface ExportOutcome {
 declare global {
   interface Window {
     roughcut: {
-      stages(media: string, revision?: number, plan?: import("@roughcut/core").CutPlan, target?: number, name?: string): Promise<ReturnType<typeof import("../../main/stages").editStages>>;
+      stages(media: string, revision?: number, plan?: import("@roughcut/core").CutPlan, target?: number, name?: string, cutGroup?: "pause" | "segment"): Promise<ReturnType<typeof import("../../main/stages").editStages>>;
       subtitleFont(id: string): Promise<ArrayBuffer>;
       getPathForFile(file: File): string;
       layoutFrames(path: string): Promise<number[]>;
