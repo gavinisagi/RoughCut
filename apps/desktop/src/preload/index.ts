@@ -3,8 +3,8 @@ import { contextBridge, ipcRenderer, webUtils } from "electron";
 
 export interface RoughcutApi {
   /** Resolve the on-disk path of a dropped File (File.path was removed in Electron 32). */
-  confirmStage(plan:import("@roughcut/core").CutPlan, revision:number): Promise<ReturnType<typeof import("../main/stages").editStages>>;
-  stages(media: string, revision?: number, plan?: import("@roughcut/core").CutPlan, target?: number, name?: string, cutGroup?: "pause" | "segment"): Promise<ReturnType<typeof import("../main/stages").editStages>>;
+  confirmStage(plan:import("@roughcut/core").CutPlan, revision:number, clipId?:string): Promise<ReturnType<typeof import("../main/stages").editStages>>;
+  stages(media: string, revision?: number, plan?: import("@roughcut/core").CutPlan, target?: number, name?: string, cutGroup?: "pause" | "segment", clipId?:string, inheritLegacy?:boolean): Promise<ReturnType<typeof import("../main/stages").editStages>>;
   subtitleFont(id: string): Promise<ArrayBuffer>;
   getPathForFile(file: File): string;
   layoutFrames(path: string): Promise<number[]>;
@@ -13,6 +13,7 @@ export interface RoughcutApi {
   layoutPreview(plan: unknown, layout: unknown): Promise<string>;
   selectVideo(): Promise<string | null>;
       selectAssets(): Promise<string[] | null>;
+      recomputeClip(plan:import("@roughcut/core").CutPlan, params:import("@roughcut/core").AnalysisParams): Promise<import("@roughcut/core").CutPlan>;
       prepareClip(path:string,size:number,params:import("@roughcut/core").AnalysisParams):Promise<import("@roughcut/core").CutPlan>;
       trackOverview(path:string):Promise<import("../main/track-overview").TrackOverview>;
       probeAsset(path:string):Promise<import("@roughcut/core").MediaInfo>;
@@ -26,7 +27,7 @@ export interface RoughcutApi {
   transcribe(opts: unknown): Promise<unknown>;
   proofread(path:string, rows:import("@roughcut/core").SpeechSegment[]): Promise<Record<number,import("@roughcut/core").CaptionFix[]>>;
   testLlm(config: LlmConfig | "codex"): Promise<ReviewTestResult>;
-  llmReviewRun(segments: unknown, config: unknown, plan: unknown, opts: unknown, requestId: string): Promise<unknown>;
+  llmReviewRun(segments: unknown, config: unknown, plan: unknown, opts: unknown, requestId: string, batch?:boolean): Promise<unknown>;
   onReviewProgress(cb: (id: string, stage: string, done: number, total: number) => void): () => void;
   onAsrProgress(cb: (ratio: number) => void): () => void;
   onExportProgress(cb: (ratio: number) => void): () => void;
@@ -39,7 +40,7 @@ export interface RoughcutApi {
 }
 
 const api: RoughcutApi = {
-  confirmStage:(plan,rev)=>ipcRenderer.invoke("plan:confirm",plan,rev),
+  confirmStage:(...args)=>ipcRenderer.invoke("plan:confirm",...args),
   stages: (...args) => ipcRenderer.invoke("plan:stages", ...args),
   subtitleFont: (id) => ipcRenderer.invoke("subtitle:font", id),
   getPathForFile: (file) => webUtils.getPathForFile(file),
@@ -48,6 +49,7 @@ const api: RoughcutApi = {
   releaseLayoutPreview: url => ipcRenderer.invoke("layout:release",url),
   layoutPreview: (plan, layout) => ipcRenderer.invoke("layout:preview", plan, layout),
   selectAssets: () => ipcRenderer.invoke("dialog:selectVideo",true),
+  recomputeClip:(...args)=>ipcRenderer.invoke("project:recompute",...args),
   prepareClip: (path,size,params) => ipcRenderer.invoke("project:prepareClip",path,size,params),
   trackOverview:path=>ipcRenderer.invoke("project:overview",path),
   probeAsset: path => ipcRenderer.invoke("project:probe",path),
@@ -62,7 +64,7 @@ const api: RoughcutApi = {
   transcribe: (opts) => ipcRenderer.invoke("asr:transcribe", opts),
   proofread:(path,rows)=>ipcRenderer.invoke("asr:proofread",path,rows),
   testLlm: (config) => ipcRenderer.invoke("asr:test-llm", config),
-  llmReviewRun: (segments, config, plan, opts, id) => ipcRenderer.invoke("asr:llm-review", segments, config, plan, opts, id),
+  llmReviewRun: (...args) => ipcRenderer.invoke("asr:llm-review", ...args),
   onReviewProgress: cb => {
     const listener = (_event: unknown, id: string, stage: string, done: number, total: number) => cb(id,stage,done,total);
     ipcRenderer.on("asr:review-progress", listener);

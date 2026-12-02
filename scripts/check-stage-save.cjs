@@ -48,7 +48,7 @@ async function check(win) {
   await wait(button+"?.disabled===false && document.querySelectorAll('.track-item canvas[data-ready]').length===2");
   const jobs = mediaJobs;
   await js(button+".click()");
-  const history = () => js("window.roughcut.stages("+JSON.stringify(source)+")");
+  const history = () => js(`window.roughcut.stages(${JSON.stringify(source)},undefined,undefined,undefined,undefined,undefined,"first")`);
   await wait("document.querySelector('.params-pane select')?.value==='2'");
   const saved = await history();
   assert.deepEqual(saved.plan.confirmedStage.sourceKeep,[[0,3],[5,6],[7,10]]);
@@ -58,9 +58,14 @@ async function check(win) {
   assert.equal((await history()).head,1);
   assert.equal(mediaJobs,jobs,"confirm and rollback started media processing");
   assert.deepEqual(fs.readdirSync(path.join(profile,"edit-stages")).map(f=>path.extname(f)),[".json"]);
-  const semantic = await js(`window.roughcut.stages(${JSON.stringify(source)},${(await history()).revision},${JSON.stringify(saved.plan)},undefined,"语义修剪","segment")`);
+  const semantic = await js(`window.roughcut.stages(${JSON.stringify(source)},${(await history()).revision},${JSON.stringify(saved.plan)},undefined,"语义修剪","segment","first")`);
   assert.equal(semantic.plan.input.durationSec,7);
   assert.equal(mediaJobs,jobs);
+  const sibling=await js(`window.roughcut.stages(${JSON.stringify(source)},undefined,undefined,undefined,undefined,undefined,"second")`);
+  assert.equal(sibling.revision,0);
+  const recomputed=await js(`window.roughcut.recomputeClip(${JSON.stringify(legacy)},${JSON.stringify(DEFAULT_PARAMS)})`);
+  assert.deepEqual(recomputed.confirmedStage.sourceKeep,legacy.confirmedStage.sourceKeep);
+  assert.equal(recomputed.stats.originalDuration,8);
   const output=path.join(dir,"result.mp4");
   const background = path.join(dir,"blue.png");
   await runFfmpeg(["-f","lavfi","-i","color=blue:s=96x64","-frames:v","1",background]);

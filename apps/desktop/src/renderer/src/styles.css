@@ -1292,3 +1292,10 @@ select:focus {
 .track-strip,.ghost-strip{position:absolute;top:0;pointer-events:none}
 .track-sheet .track-item,.track-ghost{vertical-align:top;justify-content:flex-start}
 .track-item strong,.track-item small,.track-ghost strong,.track-ghost small{width:max-content;max-width:100%;background:#0009;font-size:10px;overflow:hidden}
+.batch-panel{flex:1;align-self:stretch;overflow:auto;min-width:0;padding:16px}
+.batch-panel .slider-field,.batch-panel .pad-row{max-width:560px}
+.batch-actions{display:flex;gap:8px;margin-top:12px}
+.batch-results{max-height:120px;overflow:auto;padding-top:4px}
+.batch-results>div{display:flex;align-items:center;gap:8px;margin:3px 0}
+
+.project-dock[data-multiselect=true] .track-item[aria-pressed=true]::after{content:"✓";position:absolute;top:2px;right:2px;line-height:16px;width:16px;border-radius:3px;background:#205db8;color:white;text-align:center;font-weight:700}
