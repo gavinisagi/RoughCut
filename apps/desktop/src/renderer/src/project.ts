@@ -5,7 +5,7 @@ export type History = Awaited<ReturnType<Window["roughcut"]["stages"]>>;
 export interface Asset {id:string; media:MediaInfo; missing?:boolean; hidden?:boolean}
 export interface Clip {
   id:string; asset:string; plan?:CutPlan; history?:History;
-  layout?:{layout:PresenterLayout;keep:[number,number][]};
+  layout?:{sourceCoordinates?:boolean;layout:PresenterLayout;keep:[number,number][]};
 }
 export interface Project {assets:Asset[]; clips:Clip[]; selected:string|null}
 export const project=create<Project>(()=>({assets:[],clips:[],selected:null}));
@@ -21,7 +21,7 @@ export function readProject(value:unknown):Project {
   if(data?.format!=="roughcut-project-v1") {
     const plan=normalizePlan(assertPlan(value));
     const asset=crypto.randomUUID(),id=crypto.randomUUID();
-    return {assets:[{id:asset,media:plan.input}],clips:[{id,asset,plan}],selected:id};
+    return {assets:[{id:asset,media:plan.confirmedStage?.originalMedia ?? plan.input}],clips:[{id,asset,plan}],selected:id};
   }
   if(!Array.isArray(data.assets)||!Array.isArray(data.clips)) throw Error("项目格式无效");
   const assets=new Map(data.assets.map(a=>[a.id,a]));

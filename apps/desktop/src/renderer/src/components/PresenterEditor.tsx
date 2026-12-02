@@ -1,3 +1,4 @@
+import { sourceTime } from "../stage-time";
 import { PresenterCanvas } from "./PresenterCanvas";
 import { useStore } from "../store";
 import { useEffect, useRef, useState } from "react";
@@ -94,7 +95,7 @@ export function PresenterEditor({plan,selection,source,close}: {plan: CutPlan; s
         <label><input type="checkbox" checked={layout.mode==="circle"} onChange={e=>setLayout({...layout,mode:e.target.checked?"circle":"full"})}/>启用画面编排</label></div>}
       {clip || length>0 ? <>
         <p>{(clip?.start ?? start).toFixed(2)}–{(clip?clipEnd(clip):start+length).toFixed(2)} 秒 · {drawing?"从脸部中心向外拖，圈出人像":"在背景上拖动圆窗，拖右下角手柄调整大小"}</p>
-        <PresenterCanvas width={video.width} height={video.height} source={source} time={time}
+        <PresenterCanvas width={video.width} height={video.height} source={source} time={plan.confirmedStage ? sourceTime(plan.confirmedStage.sourceKeep,time) : time}
           background={drawing?undefined:clip} circle={circle} onChange={c=>clip?update({...clip,circle:c}):setDraft({...c,cropSize:c.cropSize??1})}/>
         {clip && <button onClick={()=>setDrawing(!drawing)}>{drawing?"返回背景画布":"重新圈选人像"}</button>}
         <button className="btn primary" onClick={()=>void add()}>{clip?"更换背景":"选择背景图片或视频"}</button>

@@ -46,6 +46,7 @@ declare global {
       asrAvailable(override?: string): Promise<boolean>;
       transcribe(opts: {
         duration: number;
+        sourceKeep?: [number,number][];
         whisperCli?: string;
         whisperModel?: string;
         language?: string;

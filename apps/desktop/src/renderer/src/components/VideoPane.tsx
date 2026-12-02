@@ -1,3 +1,6 @@
+import { clipEnd, type VisualClip } from "@roughcut/core/pure";
+import { PresenterCanvas } from "./PresenterCanvas";
+import { outputTime, sourceTime } from "../stage-time";
 import { ComposedPlayer } from "./ComposedPlayer";
 import { loadLayout } from "../presenter-storage";
 import { PresenterEditor } from "./PresenterEditor";
@@ -8,6 +11,16 @@ import { fmtTime } from "../util";
 import { SubtitleStyleMenu, useSubtitleStyle } from "./SubtitleStyle";
 import { SubtitleOverlay } from "./SubtitleOverlay";
 
+function backgroundTime(clip:VisualClip, output:number) {
+  let time = clip.from + output - clip.start + (clip.offset ?? 0);
+  for (const hold of [...clip.holds].sort((a,b)=>a.at-b.at)) {
+    if (time <= hold.at) break;
+    if (time < hold.at + hold.extra) return hold.at;
+    time -= hold.extra;
+  }
+  return Math.min(time,clip.to);
+}
+
 export function VideoPane() {
   const videoUrl = useStore((s) => s.videoUrl);
   const session = useStore((s) => s.session);
@@ -16,6 +29,7 @@ export function VideoPane() {
   const playhead = useStore((s) => s.playhead);
   const playMode = useStore((s) => s.playMode);
   const plan = useStore((s) => s.plan);
+  const mediaTime = plan?.confirmedStage ? sourceTime(plan.confirmedStage.sourceKeep,playhead) : playhead;
   const playCompact = useStore((s) => s.playCompact);
   const playRaw = useStore((s) => s.playRaw);
   const stopPlayback = useStore((s) => s.stopPlayback);
@@ -34,9 +48,11 @@ export function VideoPane() {
     if (!plan?.input.video) return null;
     const layout = loadLayout(plan);
     if (layout.mode !== "circle" || !layout.clips.length) return null;
-    return {layout,key:JSON.stringify([plan.input.path,plan.keepSegments,layout])};
+    return {layout,key:JSON.stringify([plan.input.path,plan.confirmedStage?.sourceKeep,plan.keepSegments,layout])};
   },[plan,editing,session]);
-  const showComposition = !!composition && (playMode === "compact" || playMode === "idle");
+  const showComposition = !!composition && playMode === "compact";
+  const output = plan && composition ? outputTime(plan.keepSegments,playhead) : 0;
+  const pausedClip = playMode === "idle" && composition?.layout.clips.find(c=>output>=c.start && output<clipEnd(c));
   const playing = playMode !== "idle";
 
   // True only while the <video> is showing the frame we asked for. During
@@ -44,25 +60,29 @@ export function VideoPane() {
   // (low-res) feedback — the NLE trick: motion first, fidelity a beat later.
   const [videoLive, setVideoLive] = useState(false);
 
+  const lastOffset = useRef<number | null>(null);
+  const sourceOffset = Math.round((mediaTime - playhead) * 1000);
   // The <video> is a muted follower of the audio engine's playhead.
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
+    const crossedSeam = lastOffset.current !== sourceOffset;
+    lastOffset.current = sourceOffset;
     if (playing) {
-      if (Math.abs(v.currentTime - playhead) > 0.35) v.currentTime = playhead;
+      if (crossedSeam || Math.abs(v.currentTime - mediaTime) > 0.35) v.currentTime = mediaTime;
       if (v.paused) void v.play().catch(() => undefined);
     } else {
       if (!v.paused) v.pause();
-      if (Math.abs(v.currentTime - playhead) > 0.05) v.currentTime = playhead;
+      if (crossedSeam || Math.abs(v.currentTime - mediaTime) > 0.05) v.currentTime = mediaTime;
     }
-  }, [playhead, playing, videoUrl,showComposition]);
+  }, [mediaTime,sourceOffset,playing,videoUrl,showComposition]);
 
   // Draw the nearest thumbnail (letterboxed) whenever the playhead moves.
   const drawThumb = useCallback(() => {
     const canvas = thumbCanvasRef.current;
     const frame = frameRef.current;
     if (!canvas || !frame) return;
-    const bmp = thumbAt(thumbs, playhead);
+    const bmp = thumbAt(thumbs, mediaTime);
     const dpr = window.devicePixelRatio || 1;
     const w = frame.clientWidth;
     const h = frame.clientHeight;
@@ -80,7 +100,7 @@ export function VideoPane() {
     const dh = bmp.height * scale;
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(bmp, (w - dw) / 2, (h - dh) / 2, dw, dh);
-  }, [thumbs, playhead]);
+  }, [thumbs, mediaTime]);
 
   useEffect(() => {
     drawThumb();
@@ -122,7 +142,12 @@ export function VideoPane() {
             }}
           />
         )}
-        {composition && plan && <ComposedPlayer key={composition.key} plan={plan} layout={composition.layout} visible={showComposition}/>}
+        {pausedClip && videoUrl && plan?.input.video && composition && <div style={{position:"absolute",inset:0}}>
+          <PresenterCanvas width={plan.input.video.width} height={plan.input.video.height} source={videoUrl}
+            time={mediaTime} background={pausedClip} backgroundTime={backgroundTime(pausedClip,output)}
+            circle={pausedClip.circle ?? composition.layout.circle}/>
+        </div>}
+        {showComposition && composition && plan && <ComposedPlayer key={composition.key} plan={plan} layout={composition.layout} visible={showComposition}/>}
         {!showComposition && showPlaceholder && (
           <div className="video-placeholder">
             {hasVideoTrack ? (

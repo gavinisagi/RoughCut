@@ -8,7 +8,7 @@ export interface RenderClip {plan:CutPlan; presenter?:ExportOptions["presenter"]
 export async function renderProject(input:RenderClip[],output:string,progress:(ratio:number)=>void) {
   const clips=input.map(c=>({...c,plan:normalizePlan(assertPlan(c.plan))})).filter(c=>c.plan.keepSegments.length);
   if(!clips.length) throw Error("主轨道没有可输出的内容");
-  if(clips.some(c=>[c.plan.input.path,...(c.presenter?.clips??[]).map(b=>b.path)].some(p=>resolve(p)===resolve(output)))) throw Error("请选择与素材不同的输出文件");
+  if(clips.some(c=>[c.plan.confirmedStage?.original ?? c.plan.input.path,...(c.presenter?.clips??[]).map(b=>b.path)].some(p=>resolve(p)===resolve(output)))) throw Error("请选择与素材不同的输出文件");
   const dir=await mkdtemp(join(tmpdir(),"roughcut-track-"));
   const pending=join(dirname(output),randomUUID()+".mp4");
   try {
@@ -20,8 +20,10 @@ export async function renderProject(input:RenderClip[],output:string,progress:(r
       const duration=plan.stats.outputDuration;
       if(!plan.input.audio) {
         const path=join(dir,i+"-source.mkv");
-        await runFfmpeg(["-i",plan.input.path,"-f","lavfi","-i","anullsrc=r=48000:cl=stereo","-map","0:v:0","-map","1:a:0","-c:v","copy","-c:a","aac","-t",String(plan.input.durationSec),path]);
-        plan={...plan,input:await probeMedia(path)};
+        const original = plan.confirmedStage?.originalMedia ?? plan.input;
+        await runFfmpeg(["-i",original.path,"-f","lavfi","-i","anullsrc=r=48000:cl=stereo","-map","0:v:0","-map","1:a:0","-c:v","copy","-c:a","aac","-t",String(original.durationSec),path]);
+        const media = await probeMedia(path);
+        plan = plan.confirmedStage ? {...plan, confirmedStage:{...plan.confirmedStage,original:path,originalMedia:media}} : {...plan,input:media};
       }
       const raw=join(dir,i+(plan.input.video?"-cut.mp4":"-cut.wav"));
       await exportCut(plan,{...(plan.input.video?{output:raw}:{audioOutput:raw}),presenter:clip.presenter,captionImages:clip.captionImages,preset:"veryfast"});

@@ -72,3 +72,5 @@
 已实现素材库、多片段主轨、独立剪辑、整轨预览与导出、旧计划迁移及缺失素材重定位。已用含无音轨素材和重复片段的合成工程验证。
 
 - Confirmed rough-cut stages persist their source mapping and expose compact playback, editing and stage recovery in the silence panel.
+
+已实现（confirm-roughcut-stage）：确认与回滚仅保存 JSON，复用原片会话；隔离桌面测试覆盖旧缓存缺失、两阶段合成、原片完整性及媒体进程调用次数。
