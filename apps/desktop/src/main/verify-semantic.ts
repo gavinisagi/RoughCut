@@ -30,7 +30,9 @@ export async function verifySemantic(path: string, plan: CutPlan, verdicts: Verd
   const candidates = verdicts.filter(v => v.verdict === "drop");
   progress(0, candidates.length);
   if (!candidates.length) return verdicts;
-  const pcm = await extractPcm(path, rate);
+  const original = await extractPcm(path, rate);
+  const pcm = plan.confirmedStage ? Buffer.concat(plan.confirmedStage.sourceKeep.map(([a,b]) =>
+    original.subarray(Math.round(a*rate)*2,Math.round(b*rate)*2))) : original;
   const dir = await mkdtemp(join(tmpdir(), "roughcut-splice-"));
   const file = join(dir, "context.wav");
   const segments = plan.transcript!.segments;

@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import type {CutPlan,MediaInfo} from "@roughcut/core/pure";
-import {instanceSourceTime} from "@roughcut/core/pure";
+import {sourceTime} from "../stage-time";
+import {mapStageRanges} from "@roughcut/core/pure";
 
 async function load(media:MediaInfo) {
   const {frames,...data}=await window.roughcut.trackOverview(media.path);
@@ -33,12 +34,13 @@ export function TrackStrip({media,plan,left,scroll,width,scale}:{
     canvas.width=Math.ceil(size*ratio);canvas.height=Math.ceil(h*ratio);
     ctx.scale(ratio,ratio);
     const filmHeight=media.audio?38:h;
+    const ranges = plan?.confirmedStage ? mapStageRanges(plan.confirmedStage.sourceKeep,plan.keepSegments) : plan?.keepSegments ?? [[0,duration] as [number,number]];
     if(data.images.length){
       const frame=data.images[0];
       const tile=Math.max(1,Math.round(filmHeight*frame.width/frame.height));
       for(let x=Math.floor(begin/tile)*tile;x<begin+size;x+=tile){
         const t=Math.min(duration,(x+tile/2)/scale);
-        const source=plan?instanceSourceTime(plan,t):t;
+        const source=sourceTime(ranges,t);
         const index=Math.min(data.images.length-1,Math.floor(source/data.interval));
         ctx.drawImage(data.images[index],x-begin,0,tile,filmHeight);
       }
@@ -49,7 +51,7 @@ export function TrackStrip({media,plan,left,scroll,width,scale}:{
       ctx.fillStyle="#132a2a";ctx.fillRect(0,top,size,h-top);
       ctx.fillStyle="#4ee0ca";
       let elapsed=0;
-      for(const [a,b] of plan?.keepSegments??[[0,duration]]){
+      for(const [a,b] of ranges){
         const from=Math.max(begin,Math.floor(elapsed*scale)),to=Math.min(begin+size,Math.ceil((elapsed+b-a)*scale));
         for(let x=from;x<to;x++){
           const first=Math.max(0,Math.floor(Math.max(a,a+x/scale-elapsed)/data.hop));

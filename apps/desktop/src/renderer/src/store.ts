@@ -1,9 +1,10 @@
+import { outputTime } from "./stage-time";
 import {project,selectedClip,updateClip} from "./project";
 import {captureCaptions} from "./components/caption-render";
-import { loadLayout } from "./presenter-storage";
+import { sourceKeeps, loadLayout } from "./presenter-storage";
 import { create } from "zustand";
 import {
-  captionText,
+  mapStageRanges, captionText,
   DEFAULT_PARAMS, addManualCut, manualCuts, normalizePlan,
   buildPlan,
   withCutEnabled,
@@ -181,6 +182,36 @@ interface RoughcutState {
   playSegment(id: number, splice?: boolean): void;
 }
 
+let originalSession: SessionPayload | null = null;
+
+function stageSession(source: SessionPayload, plan: CutPlan | null | undefined): SessionPayload {
+  const stage = plan?.confirmedStage;
+  if (!stage || !plan) return source;
+  const duration = plan.input.durationSec;
+  const frames = Math.ceil(duration / source.hopSec);
+  const rmsDb = new Float32Array(frames);
+  const peaks = new Float32Array(frames * 2);
+  let frame = 0, offset = 0;
+  for (const [start,end] of stage.sourceKeep) {
+    const limit = offset + end - start;
+    while (frame < frames && frame * source.hopSec < limit) {
+      const index = Math.min(source.rmsDb.length - 1, Math.round((start + frame * source.hopSec - offset) / source.hopSec));
+      rmsDb[frame] = source.rmsDb[index];
+      peaks[2*frame] = source.peaks[2*index];
+      peaks[2*frame+1] = source.peaks[2*index+1];
+      frame++;
+    }
+    offset = limit;
+  }
+  return {...source, media:{...source.media,durationSec:duration}, analysisDurationSec:duration, rmsDb, peaks};
+}
+
+function playStage(ranges: CutPlan["keepSegments"], callbacks: import("./audio/PreviewEngine").PlayCallbacks) {
+  const keep = useStore.getState().plan?.confirmedStage?.sourceKeep;
+  if (!keep) return engine.play(ranges, callbacks);
+  engine.play(mapStageRanges(keep,ranges), {...callbacks, onTime: t => callbacks.onTime?.(outputTime(keep,t))});
+}
+
 function analysisOf(session: SessionPayload): AudioAnalysis {
   return {
     sampleRate: session.sampleRate,
@@ -247,15 +278,21 @@ export const useStore = create<RoughcutState>((set, get) => ({
     if(!plan || !session || !history || loading || asrBusy) return false;
     get().stopPlayback();
     const original=plan.confirmedStage?.original??plan.input.path;
-    set({loading:target===undefined?"正在确认粗剪并准备阶段素材…":"正在恢复阶段…"});
+    set({loading:target===undefined?"正在保存粗剪阶段…":"正在恢复阶段…"});
     try {
       const next=target===undefined?await window.roughcut.confirmStage(plan,history.revision):
         await window.roughcut.stages(original,history.revision,plan,target);
       if(!next.plan) throw Error("阶段缺少剪辑计划");
+      if (get().session !== session || !originalSession) return false;
       const clip=selectedClip();
-      if(clip) updateClip(clip.id,{plan:next.plan,history:next});
-      await get().openPath(original);
-      return !!get().session;
+      if (clip) {
+        const layout = clip.layout;
+        updateClip(clip.id,{plan:next.plan,history:next,...(layout && !layout.sourceCoordinates
+          ? {layout:{...layout,keep:sourceKeeps(plan,layout.keep),sourceCoordinates:true}} : {})});
+      }
+      set({session:stageSession(originalSession,next.plan), plan:next.plan, history:next,
+        params:next.plan.params, loading:null, playhead:0, selectedCutId:null, selection:null});
+      return true;
     } catch(error) {set({loading:null,error:String(error)});return false;}
   },
 
@@ -304,12 +341,14 @@ export const useStore = create<RoughcutState>((set, get) => ({
     const name = path.split(/[\\/]/).pop() ?? path;
     set({ loading: `正在分析 ${name} …`, error: null });
     if(recomputeTimer){clearTimeout(recomputeTimer);recomputeTimer=null;}
+    originalSession = null;
     engine.unload();
     try {
       const clip=selectedClip();
       const history=await window.roughcut.stages(path);
       const restored=clip?.plan??history.plan;
-      const session = await window.roughcut.openVideo(restored?.input.path??path);
+      originalSession = await window.roughcut.openVideo(restored?.confirmedStage?.original ?? path);
+      const session = stageSession(originalSession,restored);
       // If the main process deemed the codec unplayable, probe whether this
       // machine can hardware-decode it (HEVC on Windows commonly works) and
       // use the original file directly instead of waiting for the proxy.
@@ -332,7 +371,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
         playMode: "idle",
       });
       // Analyze immediately with current params: instant feedback on import.
-      get().recompute();
+      if (!restored) get().recompute();
       if (get().session !== session) return;
       set({history,...(restored ? {plan:restored,params:restored.params} : {})});
       set({ loading: `正在准备试听音频 …` });
@@ -416,7 +455,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
       const n = Math.min(left,b-a);
       ranges.push([a,a+n]); left -= n;
     }
-    engine.play(ranges, {onTime:t=>set({playhead:t}),onEnd:()=>get().settlePlayback()});
+    playStage(ranges, {onTime:t=>set({playhead:t}),onEnd:()=>get().settlePlayback()});
     set({playMode:"cut"});
   },
 
@@ -459,7 +498,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
       set(s => ({playhead:start,playMode:"compact",compactRequest:s.compactRequest+1}));
       return;
     }
-    engine.play(rangesFrom(plan.keepSegments, start), {
+    playStage(rangesFrom(plan.keepSegments, start), {
       onTime: (t) => set({ playhead: t }),
       onEnd: () => get().settlePlayback(),
     });
@@ -477,7 +516,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
       ? plan.keepSegments
       : // For a disabled cut the window is contiguous source audio.
         ([[Math.max(0, win[0]), win[1]]] as [number, number][]);
-    engine.play(clipRanges(segments, win[0], win[1]), {
+    playStage(clipRanges(segments, win[0], win[1]), {
       onTime: (t) => set({ playhead: t }),
       onEnd: () => get().settlePlayback(),
     });
@@ -488,7 +527,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
     const { session } = get();
     if (!session) return;
     const start = from ?? get().playhead;
-    engine.play([[start, session.media.durationSec || session.analysisDurationSec]], {
+    playStage([[start, session.media.durationSec || session.analysisDurationSec]], {
       onTime: (t) => set({ playhead: t }),
       onEnd: () => get().settlePlayback(),
     });
@@ -539,13 +578,13 @@ export const useStore = create<RoughcutState>((set, get) => ({
   },
 
   async thumbsReady(payload) {
-    const source=get().session;
+    const source=originalSession;
     const bitmaps = await Promise.all(
       payload.images.map((bytes) =>
         createImageBitmap(new Blob([bytes], { type: "image/jpeg" })),
       ),
     );
-    if(get().session!==source){bitmaps.forEach(b=>b.close());return;}
+    if(originalSession!==source){bitmaps.forEach(b=>b.close());return;}
     set({ thumbs: { intervalSec: payload.intervalSec, bitmaps } });
   },
 
@@ -644,6 +683,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
       const { settings } = get();
       const result = await window.roughcut.transcribe({
         duration: plan.stats.originalDuration,
+        sourceKeep:plan.confirmedStage?.sourceKeep,
         whisperCli: settings.whisperCli || undefined,
         whisperModel: settings.whisperModel || undefined,
         language: settings.language || "auto",
@@ -761,7 +801,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
     const ranges: [number, number][] = splice
       ? clipRanges(withSegmentDropped(plan!, id, true).keepSegments, seg.start - 1.2, seg.end + 1.2)
       : [[Math.max(0, seg.start - 0.15), Math.min(duration, seg.end + 0.15)]];
-    engine.play(ranges.filter(([a,b]) => b > a), {
+    playStage(ranges.filter(([a,b]) => b > a), {
       onTime: (t) => set({ playhead: t }),
       onEnd: () => get().settlePlayback(),
     });

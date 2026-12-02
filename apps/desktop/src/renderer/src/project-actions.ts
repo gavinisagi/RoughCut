@@ -1,6 +1,7 @@
 import {project,readProject,type Clip} from "./project";
 import {useStore,flushCutParams} from "./store";
-import {splitInstance,retimeLayout} from "@roughcut/core/pure";
+import {clipLayout} from "./presenter-storage";
+import {splitInstance} from "@roughcut/core/pure";
 import {captureCaptions} from "./components/caption-render";
 
 export async function addAssets(paths?:string[]) {
@@ -104,10 +105,8 @@ export async function restoreProject(file:File) {
   if(!data.format && !p.assets[0].missing) {
     clearEditor();project.setState({selected:null});
     const clip=p.clips[0],path=p.assets[0].media.path;
-    await useStore.getState().openPath(path);
-    clip.history=await window.roughcut.stages(path);
     const layout=localStorage.getItem("presenter-layout:"+path);
-    if(layout){const saved=JSON.parse(layout);clip.layout={layout:saved.layout??saved,keep:saved.keep??clip.plan!.keepSegments};}
+    if(layout){const saved=JSON.parse(layout);clip.layout={layout:saved.layout??saved,sourceCoordinates:saved.sourceCoordinates,keep:saved.keep??clip.plan!.keepSegments};}
   }
   clearEditor();project.setState(p);
   if(p.selected) await selectClip(p.selected);
@@ -117,7 +116,7 @@ export async function relink(id:string) {
   const media=await window.roughcut.probeAsset(path);
   const p=project.getState(),asset=p.assets.find(a=>a.id===id)!;
   if(media.sizeBytes!==asset.media.sizeBytes || Math.abs(media.durationSec-asset.media.durationSec)>.05) throw Error("文件与原素材不匹配");
-  project.setState({assets:p.assets.map(a=>a===asset?{id,media}:a),clips:p.clips.map(c=>c.asset===id&&c.plan?{...c,plan:{...c.plan,input:media}}:c)});
+  project.setState({assets:p.assets.map(a=>a===asset?{id,media}:a),clips:p.clips.map(c=>c.asset===id&&c.plan?{...c,plan:{...c.plan,input:{...media,durationSec:c.plan.input.durationSec},confirmedStage:c.plan.confirmedStage && {...c.plan.confirmedStage,original:path,originalMedia:media}}}:c)});
   if(p.clips.find(c=>c.id===p.selected)?.asset===id) await selectClip(p.selected!);
 }
 export async function saveProject() {
@@ -134,7 +133,7 @@ export async function renderTrack(preview:boolean) {
   if(p.assets.some(a=>a.media.path===output))throw Error("请选择与项目素材不同的输出文件");
   const clips=p.clips.map(c=>{
     if(!c.plan || p.assets.find(a=>a.id===c.asset)?.missing) throw Error("请先定位或打开轨道上的缺失素材");
-    return {plan:c.plan,presenter:c.layout && retimeLayout(c.layout.layout,c.layout.keep,c.plan.keepSegments),captionImages:captureCaptions(c.plan)};
+    return {plan:c.plan,presenter:c.layout && clipLayout(c.layout,c.plan),captionImages:captureCaptions(c.plan)};
   });
   const state=useStore.getState();
   state.stopPlayback();

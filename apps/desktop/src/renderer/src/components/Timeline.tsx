@@ -1,3 +1,4 @@
+import { sourceTime } from "../stage-time";
 import { fmtTime } from "../util";
 import { ManualToolbar } from "./ManualToolbar";
 import { useCallback, useEffect, useRef, useMemo, useState } from "react";
@@ -158,7 +159,7 @@ function Waveform({visible}:{visible:Layers}) {
       const gridSec = tileW / pps;
       const firstT = Math.floor(start / gridSec) * gridSec;
       for (let t = firstT; t < start + w / pps; t += gridSec) {
-        const bmp = thumbAt(thumbs, t + gridSec / 2);
+        const bmp = thumbAt(thumbs, plan?.confirmedStage ? sourceTime(plan.confirmedStage.sourceKeep,t + gridSec / 2) : t + gridSec / 2);
         if (!bmp) continue;
         const x = (t - start) * pps;
         ctx.drawImage(bmp, x, 0, tileW, FILM_H);
@@ -174,7 +175,7 @@ function Waveform({visible}:{visible:Layers}) {
       ctx.lineTo(px, FILM_H);
       ctx.stroke();
     }
-  }, [thumbs, playhead, size, view, duration, hasVideo]);
+  }, [plan, thumbs, playhead, size, view, duration, hasVideo]);
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;

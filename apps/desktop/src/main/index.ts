@@ -3,8 +3,7 @@ import {renderProject,type RenderClip} from "./project-render";
 import { proofread } from "./proofread";
 import { editStages } from "./stages";
 import { reviewBatches } from "./review-batches";
-import { mkdir, rm } from "node:fs/promises";
-import { randomUUID, createHash } from "node:crypto";
+import { createHash } from "node:crypto";
 import type { VerdictItem } from "@roughcut/core";
 import semanticPolicy from "../../../../docs/policies/semantic-edit-v1.md?raw";
 import { verifySemantic } from "./verify-semantic";
@@ -269,23 +268,15 @@ void app.whenReady().then(() => {
 
   const stageDirectory=join(app.getPath("userData"),"edit-stages");
   ipcMain.handle("plan:confirm",async (_e, plan:CutPlan,revision:number)=>{
-    if (plan.input.path!==session.currentPath) throw Error("当前素材已切换");
-    const {keep,count,duration}=roughStagePreview(plan);
+    if ((plan.confirmedStage?.original ?? plan.input.path)!==session.currentPath) throw Error("当前素材已切换");
+    const {count,duration}=roughStagePreview(plan);
     if (!count || !duration) throw Error("请至少保留一段可播放内容并选择要移除的静音");
     const original=plan.confirmedStage?.original??plan.input.path;
-    const dir=join(stageDirectory,"media");
-    await mkdir(dir,{recursive:true});
-    const ext=plan.input.video?".mp4":".wav";
-    const path=join(dir,randomUUID()+ext);
-    try {
-      await exportCut({...plan,keepSegments:keep,stats:{...plan.stats,outputDuration:duration}},{captionImages:[],...(plan.input.video?{output:path,crf:12,preset:"veryfast"}:{audioOutput:path})});
-      const child=roughStageChild(plan,await probeMedia(path));
-      if (plan.input.path!==session.currentPath) throw Error("当前素材已切换");
-      return editStages(stageDirectory,original,revision,plan,undefined,"粗剪前","pause",child);
-    } catch(error) {await rm(path,{force:true});throw error;}
+    const child = roughStageChild(plan, plan.confirmedStage?.originalMedia ?? plan.input);
+    return editStages(stageDirectory,original,revision,plan,undefined,"粗剪前","pause",child);
   });
   ipcMain.handle("plan:stages", (_event, media: string, revision?: number, plan?: CutPlan, target?: number, name?: string, cutGroup?: "pause" | "segment") => {
-    if (plan && plan.input.path !== session.currentPath) throw new Error("素材已切换");
+    if (plan && (plan.confirmedStage?.original ?? plan.input.path) !== session.currentPath) throw new Error("素材已切换");
     return editStages(join(app.getPath("userData"), "edit-stages"),media,revision,plan,target,name,cutGroup);
   });
   let checkpoint: { key: string; batches: Map<number, VerdictItem[]> } | undefined;
@@ -363,6 +354,7 @@ void app.whenReady().then(() => {
       _e,
       opts: {
         duration: number;
+        sourceKeep?: [number,number][];
         whisperCli?: string;
         whisperModel?: string;
         language?: string;
@@ -372,7 +364,7 @@ void app.whenReady().then(() => {
       if (!path) throw new Error("没有打开的媒体");
       const sessionId=session.generation;
       const asr = await transcribeAudio(path, {
-        phraseTiming: true,
+        phraseTiming: true, sourceKeep: opts.sourceKeep,
         binary: opts.whisperCli || undefined,
         model: opts.whisperModel || undefined,
         language: opts.language || "auto",
@@ -400,7 +392,7 @@ void app.whenReady().then(() => {
     "asr:llm-review",
     async (event, segments: SpeechSegment[], config: LlmConfig | "codex", plan: CutPlan, opts: TranscribeOptions, requestId: string) => {
       const path = session.currentPath;
-      if (!path || path !== plan.input.path) throw new Error("素材已切换");
+      if (!path || path !== (plan.confirmedStage?.original ?? plan.input.path)) throw new Error("素材已切换");
       const instructions = semanticPolicy + "\n按提供的时间段作为最小编辑单元。跨段短语可连续标记，不能安全分开的保留。逐条返回 JSON 数组，每项含 id、verdict、reason。keep 表示保留，drop 表示候选删除，review 仅用于有明确删减价值但需试听的候选。keep 的 reason 返回空字符串；drop 和 review 用一句短语说明理由。";
 
       const current = () => !event.sender.isDestroyed();

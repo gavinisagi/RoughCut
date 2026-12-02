@@ -10,7 +10,9 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { extractWav } from "./ffmpeg.js";
+import { buildFilterScript } from "./export.js";
+import { writeFileSync } from "node:fs";
+import { runFfmpeg, extractWav } from "./ffmpeg.js";
 import type { ProgressCallback, SpeechSegment } from "./types.js";
 
 const isWindows = process.platform === "win32";
@@ -112,6 +114,7 @@ export interface WhisperSegment {
 }
 
 export interface TranscribeOptions {
+  sourceKeep?: [number,number][];
   /** Explicit whisper-cli path (GUI setting); falls back to auto-discovery. */
   binary?: string;
   /** Path to a ggml/gguf model file. Falls back to ROUGHCUT_WHISPER_MODEL. */
@@ -141,7 +144,11 @@ export async function transcribeAudio(
   const tmp = mkdtempSync(join(tmpdir(), "roughcut-asr-"));
   try {
     const wav = join(tmp, "audio.wav");
-    await extractWav(inputPath, wav, 16000); // whisper.cpp expects 16 kHz
+    if (opts.sourceKeep) {
+      const graph = wav + ".txt";
+      writeFileSync(graph, buildFilterScript(opts.sourceKeep,{video:false,audio:true}));
+      await runFfmpeg(["-i",inputPath,"-filter_complex_script",graph,"-map","[aout]","-ac","1","-ar","16000",wav]);
+    } else await extractWav(inputPath, wav, 16000); // whisper.cpp expects 16 kHz
     const outBase = join(tmp, "out");
     const args = [
       "-m", model,

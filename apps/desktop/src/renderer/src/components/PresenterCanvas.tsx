@@ -3,9 +3,9 @@ import { circleGeometry, type PresenterCircle, type VisualClip } from "@roughcut
 
 const clamp = (n:number,min=0,max=1) => Math.max(min,Math.min(max,n));
 type Props = { width:number; height:number; source:string; time:number; circle:PresenterCircle;
-  background?:VisualClip; onChange:(c:PresenterCircle)=>void };
+  background?:VisualClip; backgroundTime?:number; onChange?:(c:PresenterCircle)=>void };
 
-export function PresenterCanvas({width,height,source,time,circle,background,onChange}:Props) {
+export function PresenterCanvas({width,height,source,time,circle,background,backgroundTime,onChange}:Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const head = useRef<HTMLVideoElement>(null);
   const still = useRef<HTMLImageElement>(null);
@@ -20,6 +20,10 @@ export function PresenterCanvas({width,height,source,time,circle,background,onCh
     const v=head.current;
     if(v && v.readyState>=1) v.currentTime=time;
   },[source,time]);
+  const movieTime = backgroundTime ?? background?.from ?? 0;
+  useEffect(()=>{
+    if(movie.current && movie.current.readyState>=1) movie.current.currentTime=movieTime;
+  },[url,movieTime]);
   useEffect(()=>{
     const c=canvas.current, video=head.current;
     if(!c || !video) return;
@@ -49,15 +53,16 @@ export function PresenterCanvas({width,height,source,time,circle,background,onCh
       const kx=video.videoWidth/width,ky=video.videoHeight/height;
       ctx.drawImage(video,g.sx*kx,g.sy*ky,g.crop*kx,g.crop*ky,g.x,g.y,g.size,g.size);ctx.restore();
     }
+    if (!onChange) return;
     ring(g.x,g.y,g.size);
     ctx.fillStyle="#ffbf42";ctx.fillRect(g.x+g.size-line*2,g.y+g.size-line*2,line*4,line*4);
-  },[width,height,circle,background,revision,source,time]);
+  },[width,height,circle,background,revision,source,time,onChange]);
   function point(e:PointerEvent<HTMLCanvasElement>) {
     const rect=e.currentTarget.getBoundingClientRect();
     return {x:clamp((e.clientX-rect.left)/rect.width)*width,y:clamp((e.clientY-rect.top)/rect.height)*height};
   }
   function down(e:PointerEvent<HTMLCanvasElement>) {
-    if(e.button!==0) return;
+    if(!onChange || e.button!==0) return;
     const {x,y}=point(e),g=circleGeometry(circle,width,height);
     let mode:"draw"|"move"|"resize"="draw";
     if(background) {
@@ -69,7 +74,7 @@ export function PresenterCanvas({width,height,source,time,circle,background,onCh
     grip.current={x,y,mode,circle};e.currentTarget.setPointerCapture(e.pointerId);
   }
   function move(e:PointerEvent<HTMLCanvasElement>) {
-    const drag=grip.current;if(!drag)return;
+    const drag=grip.current;if(!drag || !onChange)return;
     const {x,y}=point(e),g=circleGeometry(drag.circle,width,height),short=Math.min(width,height);
     const dx=x-drag.x,dy=y-drag.y;
     if(drag.mode==="draw") {
@@ -82,11 +87,11 @@ export function PresenterCanvas({width,height,source,time,circle,background,onCh
       onChange({...circle,size:drag.mode==="move"?drag.circle.size:size/short,x:clamp(left/Math.max(1,width-size)),y:clamp(top/Math.max(1,height-size))});
     }
   }
-  return <div className="placement-stage">
+  return <div className={onChange?"placement-stage":undefined} style={onChange?undefined:{width:"100%",height:"100%",background:"black"}}>
     <video hidden ref={head} src={source} muted preload="auto" onLoadedData={()=>{if(head.current)head.current.currentTime=time;ready();}} onSeeked={ready} onError={()=>setFailed(true)}/>
     {url && (background?.kind==="image"?<img hidden ref={still} src={url} onLoad={ready} onError={()=>setFailed(true)}/>:
-      <video hidden ref={movie} src={url} muted preload="auto" onLoadedData={()=>{if(movie.current)movie.current.currentTime=background?.from??0;ready();}} onSeeked={ready} onError={()=>setFailed(true)}/>)}
-    <canvas ref={canvas} width={width} height={height} style={{width:`min(100%, ${48*width/height}vh)`}} aria-label={background?"拖动圆窗":"圈选人像"} onPointerDown={down} onPointerMove={move}
+      <video hidden ref={movie} src={url} muted preload="auto" onLoadedData={()=>{if(movie.current)movie.current.currentTime=movieTime;ready();}} onSeeked={ready} onError={()=>setFailed(true)}/>)}
+    <canvas ref={canvas} width={width} height={height} style={onChange?{width:`min(100%, ${48*width/height}vh)`}:{width:"100%",height:"100%",objectFit:"contain"}} aria-label={!onChange?"画面编排预览":background?"拖动圆窗":"圈选人像"} onPointerDown={down} onPointerMove={move}
       onLostPointerCapture={()=>{grip.current=null;}} onPointerUp={e=>{
         const drag=grip.current,pos=point(e);
         if(drag && (pos.x!==drag.x || pos.y!==drag.y)) move(e);
