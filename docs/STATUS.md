@@ -66,3 +66,9 @@
 - [ ] 波形视图键盘快捷键增强（JKL、逗号句号微移）
 - [ ] 切点手动微调（拖拽切点边界）
 - [ ] 波形渲染性能：超长素材（>30min）分块聚合缓存
+
+## 多素材主轨剪辑
+
+已实现素材库、多片段主轨、独立剪辑、整轨预览与导出、旧计划迁移及缺失素材重定位。已用含无音轨素材和重复片段的合成工程验证。
+
+- Confirmed rough-cut stages persist their source mapping and expose compact playback, editing and stage recovery in the silence panel.

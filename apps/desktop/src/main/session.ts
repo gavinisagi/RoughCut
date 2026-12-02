@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   ANALYSIS_SAMPLE_RATE,
-  analyzeAudio,
+  analyzeAudio, runFfmpeg,
   chromiumCanPlay,
   extractThumbnails,
   extractWav,
@@ -59,6 +59,7 @@ export function fromMediaUrl(url: string): string {
 export class MediaSession {
   private tempDir: string | null = null;
   private proxyToken = 0;
+  get generation() { return this.proxyToken; }
   /** Source path of the currently open media (for transcribe etc.). */
   currentPath: string | null = null;
 
@@ -88,12 +89,12 @@ export class MediaSession {
     this.currentPath = path;
 
     const media = await probeMedia(path);
-    if (!media.audio) throw new Error("该文件没有音轨，无法按语音停顿剪辑。");
-
-    const analysis = await analyzeAudio(path);
-
     const previewWavPath = join(this.tempDir, "preview.wav");
-    await extractWav(path, previewWavPath, 44100);
+    if (media.audio) await extractWav(path, previewWavPath, 44100);
+    else await runFfmpeg(["-f","lavfi","-i","anullsrc=r=44100:cl=mono","-t",String(media.durationSec),previewWavPath]);
+    const analysis = await analyzeAudio(media.audio ? path : previewWavPath);
+    // Silent video is visual material. Preserve its duration in the initial cut.
+    if (!media.audio) analysis.rmsDb.fill(0);
     const wavBuf = readFileSync(previewWavPath);
     const previewWav = wavBuf.buffer.slice(
       wavBuf.byteOffset,
@@ -148,7 +149,7 @@ export class MediaSession {
           onThumbsReady({ intervalSec, images });
         })
         .catch((err) => {
-          console.error("thumbnail extraction failed:", err);
+          if(token===this.proxyToken) console.error("thumbnail extraction failed:", err);
         });
     }
 

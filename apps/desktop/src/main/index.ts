@@ -1,7 +1,10 @@
+import {trackOverview} from "./track-overview";
+import {renderProject,type RenderClip} from "./project-render";
 import { proofread } from "./proofread";
 import { editStages } from "./stages";
 import { reviewBatches } from "./review-batches";
-import { createHash } from "node:crypto";
+import { mkdir, rm } from "node:fs/promises";
+import { randomUUID, createHash } from "node:crypto";
 import type { VerdictItem } from "@roughcut/core";
 import semanticPolicy from "../../../../docs/policies/semantic-edit-v1.md?raw";
 import { verifySemantic } from "./verify-semantic";
@@ -18,6 +21,7 @@ import {
   shell,
 } from "electron";
 import {
+  roughStagePreview, roughStageChild, analyzeAudio, buildPlan, type AnalysisParams,
   timedWhisperRows,
   probeMedia, videoFrameTimes, type PresenterLayout,
   assertPlan,
@@ -214,7 +218,27 @@ void app.whenReady().then(() => {
     }
   });
 
-  ipcMain.handle("dialog:selectVideo", async () => {
+  ipcMain.handle("project:prepareClip", async (_event, path:string, size:number, params:AnalysisParams) => {
+    const media = await probeMedia(path);
+    if (media.sizeBytes !== size) throw Error("素材文件已变化");
+    const saved=editStages(join(app.getPath("userData"),"edit-stages"),path).plan;
+    if(saved?.confirmedStage) return saved;
+    // Video without audio has no speech pauses to detect.
+    const analysis = media.audio ? await analyzeAudio(path) : {
+      sampleRate:16000, hopSec:.01, windowSec:.02, durationSec:media.durationSec,
+      rmsDb:new Float32Array(), peaks:new Float32Array()
+    };
+    return buildPlan(media,analysis,params,"roughcut-gui@0.2.0");
+  });
+  ipcMain.handle("project:overview", (_e,path:string)=>trackOverview(path));
+  ipcMain.handle("project:probe", (_e,path:string)=>probeMedia(path));
+  ipcMain.handle("project:render", async (_e, clips:RenderClip[], output?:string)=>{
+    const dest=output ?? session.previewPath();
+    try {await renderProject(clips,dest,r=>win.webContents.send("export:progress",r));}
+    catch(e){if(!output) session.releasePreview(dest);throw e;}
+    return output ?? toMediaUrl(dest);
+  });
+  ipcMain.handle("dialog:selectVideo", async (_e,multiple=false) => {
     const userData = app.getPath("userData");
     const folder = await lastImportFolder(userData);
     const res = await dialog.showOpenDialog(win, {
@@ -224,12 +248,12 @@ void app.whenReady().then(() => {
         { name: "媒体文件", extensions: ["mp4", "mov", "mkv", "m4v", "webm", "wav", "mp3", "m4a", "flac"] },
         { name: "所有文件", extensions: ["*"] },
       ],
-      properties: ["openFile"],
+      properties: multiple ? ["openFile","multiSelections"] : ["openFile"],
     });
     const file = res.canceled ? undefined : res.filePaths[0];
     if (!file) return null;
     await rememberImport(userData, file);
-    return file;
+    return multiple ? res.filePaths : file;
   });
 
   ipcMain.handle("dialog:selectSave", async (_e, defaultPath: string) => {
@@ -243,14 +267,31 @@ void app.whenReady().then(() => {
     return res.canceled ? null : res.filePath;
   });
 
+  const stageDirectory=join(app.getPath("userData"),"edit-stages");
+  ipcMain.handle("plan:confirm",async (_e, plan:CutPlan,revision:number)=>{
+    if (plan.input.path!==session.currentPath) throw Error("当前素材已切换");
+    const {keep,count,duration}=roughStagePreview(plan);
+    if (!count || !duration) throw Error("请至少保留一段可播放内容并选择要移除的静音");
+    const original=plan.confirmedStage?.original??plan.input.path;
+    const dir=join(stageDirectory,"media");
+    await mkdir(dir,{recursive:true});
+    const ext=plan.input.video?".mp4":".wav";
+    const path=join(dir,randomUUID()+ext);
+    try {
+      await exportCut({...plan,keepSegments:keep,stats:{...plan.stats,outputDuration:duration}},{captionImages:[],...(plan.input.video?{output:path,crf:12,preset:"veryfast"}:{audioOutput:path})});
+      const child=roughStageChild(plan,await probeMedia(path));
+      if (plan.input.path!==session.currentPath) throw Error("当前素材已切换");
+      return editStages(stageDirectory,original,revision,plan,undefined,"粗剪前","pause",child);
+    } catch(error) {await rm(path,{force:true});throw error;}
+  });
   ipcMain.handle("plan:stages", (_event, media: string, revision?: number, plan?: CutPlan, target?: number, name?: string, cutGroup?: "pause" | "segment") => {
-    if (media !== session.currentPath) throw new Error("素材已切换");
+    if (plan && plan.input.path !== session.currentPath) throw new Error("素材已切换");
     return editStages(join(app.getPath("userData"), "edit-stages"),media,revision,plan,target,name,cutGroup);
   });
   let checkpoint: { key: string; batches: Map<number, VerdictItem[]> } | undefined;
-  let activeReview = "";
+
   ipcMain.handle("session:open", async (_e, path: string) => {
-    activeReview = "";
+
     checkpoint = undefined;
     return session.open(
       path,
@@ -329,13 +370,14 @@ void app.whenReady().then(() => {
     ) => {
       const path = session.currentPath;
       if (!path) throw new Error("没有打开的媒体");
+      const sessionId=session.generation;
       const asr = await transcribeAudio(path, {
         phraseTiming: true,
         binary: opts.whisperCli || undefined,
         model: opts.whisperModel || undefined,
         language: opts.language || "auto",
         onProgress: (ratio) => {
-          if (!win.isDestroyed()) win.webContents.send("asr:progress", ratio);
+          if (!win.isDestroyed() && sessionId===session.generation) win.webContents.send("asr:progress", ratio);
         },
       });
       return { engine: asr.engine, segments: (asr.alignedRows ?? timedWhisperRows(asr.segments, opts.duration)).map(row => row.end > opts.duration ? { ...row, timingUnavailable: true } : row) };
@@ -360,8 +402,8 @@ void app.whenReady().then(() => {
       const path = session.currentPath;
       if (!path || path !== plan.input.path) throw new Error("素材已切换");
       const instructions = semanticPolicy + "\n按提供的时间段作为最小编辑单元。跨段短语可连续标记，不能安全分开的保留。逐条返回 JSON 数组，每项含 id、verdict、reason。keep 表示保留，drop 表示候选删除，review 仅用于有明确删减价值但需试听的候选。keep 的 reason 返回空字符串；drop 和 review 用一句短语说明理由。";
-      activeReview = requestId;
-      const current = () => session.currentPath === path && activeReview === requestId && !event.sender.isDestroyed();
+
+      const current = () => !event.sender.isDestroyed();
       const report = (stage: string, done: number, total: number) => {
         if (!current()) throw new Error("素材或分析任务已切换");
         event.sender.send("asr:review-progress", requestId, stage, done, total);

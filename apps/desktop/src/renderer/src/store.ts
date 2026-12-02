@@ -1,3 +1,4 @@
+import {project,selectedClip,updateClip} from "./project";
 import {captureCaptions} from "./components/caption-render";
 import { loadLayout } from "./presenter-storage";
 import { create } from "zustand";
@@ -140,6 +141,7 @@ interface RoughcutState {
   asrError: string | null;
 
   history?: Awaited<ReturnType<Window["roughcut"]["stages"]>>;
+  switchRoughStage(target?:number): Promise<boolean>;
   saveCutStage(group: "pause" | "segment"): Promise<boolean>;
   setStageChoices(kind: "pause" | "segment" | "manual", ids: number[], enabled: boolean): void;
   importVideo(): Promise<void>;
@@ -192,6 +194,28 @@ function analysisOf(session: SessionPayload): AudioAnalysis {
 
 let recomputeTimer: ReturnType<typeof setTimeout> | null = null;
 
+export function flushCutParams() {
+  if(!recomputeTimer) return;
+  clearTimeout(recomputeTimer);
+  recomputeTimer=null;
+  useStore.getState().recompute();
+}
+
+// A later analysis on the same instance supersedes an earlier response.
+const analysisTickets=new Map<string,symbol>();
+function startAnalysis(plan:CutPlan) {
+  const clip=selectedClip(),ticket=Symbol();
+  if(clip) analysisTickets.set(clip.id,ticket);
+  return (next:CutPlan)=>{
+    if(!clip || analysisTickets.get(clip.id)!==ticket)return;
+    const target=project.getState().clips.find(c=>c.id===clip.id);
+    if(target?.plan!==plan)return;
+    if(project.getState().selected===clip.id && useStore.getState().plan===plan)
+      useStore.setState({plan:next});
+    else updateClip(clip.id,{plan:next});
+  };
+}
+
 export const useStore = create<RoughcutState>((set, get) => ({
   compactRequest: 0,
   session: null,
@@ -217,15 +241,33 @@ export const useStore = create<RoughcutState>((set, get) => ({
   asrProgress: 0,
   asrError: null,
 
+  async switchRoughStage(target) {
+    flushCutParams();
+    const {plan,session,history,loading,asrBusy}=get();
+    if(!plan || !session || !history || loading || asrBusy) return false;
+    get().stopPlayback();
+    const original=plan.confirmedStage?.original??plan.input.path;
+    set({loading:target===undefined?"正在确认粗剪并准备阶段素材…":"正在恢复阶段…"});
+    try {
+      const next=target===undefined?await window.roughcut.confirmStage(plan,history.revision):
+        await window.roughcut.stages(original,history.revision,plan,target);
+      if(!next.plan) throw Error("阶段缺少剪辑计划");
+      const clip=selectedClip();
+      if(clip) updateClip(clip.id,{plan:next.plan,history:next});
+      await get().openPath(original);
+      return !!get().session;
+    } catch(error) {set({loading:null,error:String(error)});return false;}
+  },
+
   async saveCutStage(group) {
+    if(group==="pause") return get().switchRoughStage();
     if (recomputeTimer) { clearTimeout(recomputeTimer); recomputeTimer = null; get().recompute(); }
     const {plan,session,history,asrBusy,loading} = get();
     if (!plan || !session || !history || asrBusy || loading) return false;
     get().stopPlayback();
     set({loading:"正在保存阶段…"});
     try {
-      const name = group === "pause" ? "静音修剪" : "语义修剪";
-      const next = await window.roughcut.stages(session.media.path,history.revision,plan,undefined,name,group);
+      const next = await window.roughcut.stages(plan.confirmedStage?.original??session.media.path,history.revision,plan,undefined,"语义修剪",group);
       if (get().session !== session) return false;
       set({history:next,loading:null,selectedCutId:null,selection:null});
       return true;
@@ -248,7 +290,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
       next = normalizePlan({...plan,cuts:plan.cuts.map(c => c.kind === kind && selected.has(c.id)
         ? {...c,enabled} : c)});
     }
-    if (!next.keepSegments.length) {set({error:"至少保留一段成片"});return;}
+    if (!selectedClip() && !next.keepSegments.length) {set({error:"至少保留一段成片"});return;}
     get().stopPlayback();
     set({plan:next,selectedCutId:null});
   },
@@ -261,9 +303,13 @@ export const useStore = create<RoughcutState>((set, get) => ({
   async openPath(path) {
     const name = path.split(/[\\/]/).pop() ?? path;
     set({ loading: `正在分析 ${name} …`, error: null });
+    if(recomputeTimer){clearTimeout(recomputeTimer);recomputeTimer=null;}
     engine.unload();
     try {
-      const session = await window.roughcut.openVideo(path);
+      const clip=selectedClip();
+      const history=await window.roughcut.stages(path);
+      const restored=clip?.plan??history.plan;
+      const session = await window.roughcut.openVideo(restored?.input.path??path);
       // If the main process deemed the codec unplayable, probe whether this
       // machine can hardware-decode it (HEVC on Windows commonly works) and
       // use the original file directly instead of waiting for the proxy.
@@ -287,9 +333,8 @@ export const useStore = create<RoughcutState>((set, get) => ({
       });
       // Analyze immediately with current params: instant feedback on import.
       get().recompute();
-      const history = await window.roughcut.stages(session.media.path);
       if (get().session !== session) return;
-      set({history,...(history.plan ? {plan:history.plan,params:history.plan.params} : {})});
+      set({history,...(restored ? {plan:restored,params:restored.params} : {})});
       set({ loading: `正在准备试听音频 …` });
       await engine.load(session.previewWav);
       set({ loading: null });
@@ -328,7 +373,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
         const old = previous.cuts.find(o => o.kind === c.kind && o.pause[0] === c.pause[0] && o.pause[1] === c.pause[1]);
         return old ? {...c,enabled:old.enabled} : c;
       });
-      plan = normalizePlan({...plan,cuts:[...cuts,...manualCuts(previous)]});
+      plan = normalizePlan({...plan,confirmedStage:previous.confirmedStage,sourceRange:previous.sourceRange,cuts:[...cuts,...manualCuts(previous)]});
     }
     const selected = get().selectedCutId;
     set({
@@ -341,7 +386,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
     const {plan,selection} = get();
     if (!plan || !selection || selection.confirm) return;
     get().stopPlayback();
-    set({plan:addManualCut(plan,selection.start,selection.end), selection:null});
+    set({plan:addManualCut(plan,selection.start,selection.end,!!selectedClip()), selection:null});
   },
 
   undoManual() {
@@ -381,7 +426,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
     const cut = plan.cuts.find((c) => c.id === id);
     if (!cut) return;
     const updated = withCutEnabled(plan, id, !cut.enabled);
-    if (!updated.keepSegments.length) { set({error:"至少保留一段成片"}); return; }
+    if (!selectedClip() && !updated.keepSegments.length) { set({error:"至少保留一段成片"}); return; }
     get().stopPlayback();
     set({ plan: updated });
   },
@@ -494,11 +539,13 @@ export const useStore = create<RoughcutState>((set, get) => ({
   },
 
   async thumbsReady(payload) {
+    const source=get().session;
     const bitmaps = await Promise.all(
       payload.images.map((bytes) =>
         createImageBitmap(new Blob([bytes], { type: "image/jpeg" })),
       ),
     );
+    if(get().session!==source){bitmaps.forEach(b=>b.close());return;}
     set({ thumbs: { intervalSec: payload.intervalSec, bitmaps } });
   },
 
@@ -591,6 +638,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
   async runTranscribe() {
     const { session, plan } = get();
     if (!session || !plan || get().asrBusy) return;
+    const finish=startAnalysis(plan);
     set({ asrBusy: "transcribe", asrProgress: 0, asrError: null });
     try {
       const { settings } = get();
@@ -609,6 +657,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
       };
       const current = get();
       if (current.session === session && current.plan) set({ plan: withTranscript(current.plan, transcript), activeTab: "review" });
+      else finish(withTranscript(plan,transcript));
       if (get().session === session) set({ asrBusy: null });
     } catch (err) {
       if (get().session === session) set({ asrBusy: null, asrError: err instanceof Error ? err.message : String(err) });
@@ -619,13 +668,15 @@ export const useStore = create<RoughcutState>((set, get) => ({
     const {plan,session,asrBusy} = get();
     const transcript = plan?.transcript;
     if (!session || !transcript || asrBusy) return;
+    const finish=startAnalysis(plan!);
     set({asrBusy:"proofread",asrError:null});
     try {
       const fixes = await window.roughcut.proofread(session.media.path,transcript.segments);
       const current = get().plan;
-      if (current?.transcript !== transcript || get().session !== session) return;
+
       const segments = transcript.segments.map(row=>({...row,captionFixes:fixes[row.id] ?? []}));
-      set({plan:{...current,transcript:{...transcript,proofread:true,segments}}});
+      if (get().session===session && current?.transcript===transcript) set({plan:{...current,transcript:{...transcript,proofread:true,segments}}});
+      else finish({...plan!,transcript:{...transcript,proofread:true,segments}});
     } catch(e) { if (get().session===session) set({asrError:String(e)}); }
     finally { if (get().session===session) set({asrBusy:null}); }
   },
@@ -647,6 +698,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
       set({ asrError: "没有可审查的转录文本" });
       return;
     }
+    const finish=startAnalysis(plan);
     set({ asrBusy: "review", asrError: null, reviewProgress: undefined });
     const requestId = crypto.randomUUID();
     const unsubscribe = window.roughcut.onReviewProgress((id, stage, done, total) => {
@@ -670,6 +722,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
       };
       const current = get().plan;
       if (current === plan) set({ plan: withTranscript(current, reviewed) });
+      else if(get().session!==session) finish(withTranscript(plan,reviewed));
       else if (get().session === session) set({ asrError: "剪辑计划已变化，请重新分析。" });
       if (get().session === session) set({ asrBusy: null });
     } catch (err) {
@@ -715,3 +768,8 @@ export const useStore = create<RoughcutState>((set, get) => ({
     set({ playMode: "cut" });
   },
 }));
+
+useStore.subscribe((state,prev)=>{
+ const id=project.getState().selected;
+ if(id && state.plan && !state.loading && (state.plan!==prev.plan || state.history!==prev.history || prev.loading)) updateClip(id,{plan:state.plan,history:state.history});
+});

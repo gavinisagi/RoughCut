@@ -1238,3 +1238,57 @@ select:focus {
 .layer-choices { padding:5px 0; max-width:48vw; overflow-x:auto; }
 .layer-choices label { white-space:nowrap; font-size:12px; }
 .placement-band { position:absolute; bottom:0; z-index:1; pointer-events:none; background:#ffbe302c; border-inline:1px solid #ffc045; }
+
+.project-dock{flex:none;padding:6px 10px;background:var(--panel);border-top:1px solid var(--border)}
+.project-library,.project-row,.track-clips,.asset-card{display:flex;align-items:center;gap:8px}
+.project-library,.track-clips{overflow-x:auto;min-width:0}
+.project-library strong,.project-row strong{white-space:nowrap}
+.asset-card,.track-item{flex:none;border:1px solid var(--border);border-radius:4px;padding:4px 8px;background:#252525;color:inherit}
+.asset-card video{width:50px;height:32px;object-fit:cover}
+.project-row{margin-top:5px}.track-clips{flex:1;min-height:44px;background:#111}
+.track-item small{display:block;color:#a8adba}.track-item[aria-pressed=true]{outline:2px solid #4386ed;outline-offset:-2px}
+.track-clips span{padding:8px;color:#a8adba;white-space:nowrap}.track-clips .insert-before{border-left:3px solid #4386ed}
+
+.project-workspace{display:flex;flex:1;min-height:0;gap:4px}
+.project-workspace>.empty-state,.project-workspace>.trim-workspace{flex:1;min-width:0}
+.project-library{align-items:stretch;flex:none;width:clamp(135px,15vw,220px);flex-direction:column;overflow:auto;background:var(--panel);padding:10px}
+.asset-card{flex-direction:column;align-items:flex-start;overflow:hidden}
+.asset-card span{overflow-wrap:anywhere}.asset-card video{width:100%;height:64px;background:#111}
+.track-item{text-align:left;min-width:88px}.track-clips span{flex:none}
+
+.asset-card[data-selected=true]{outline:2px solid #4386ed;outline-offset:-2px}
+.asset-drag-count{position:fixed;top:0;left:0;padding:6px 12px;border-radius:4px;background:#316ecc;color:white;pointer-events:none}
+
+.track-clips{display:block;min-height:80px;overflow-x:auto;background:#111}
+.track-sheet{position:relative;min-width:100%;height:78px;background:repeating-linear-gradient(90deg,#303030 0 1px,transparent 1px 100px)}
+.track-ruler,.track-hint,.track-ghost{pointer-events:none}
+.track-ruler{font-size:11px;color:#a8adba;height:22px;padding-left:4px}
+.track-hint{padding:10px;color:#a8adba}
+.track-sheet .track-item,.track-ghost{position:absolute;top:24px;height:48px;box-sizing:border-box;min-width:0;padding:0;overflow:hidden;white-space:nowrap}
+.track-ghost{z-index:2;border:2px dashed #67a5ff;background:#234b7ee0;border-radius:4px;color:white}
+
+.project-row{display:grid;grid-template-columns:1fr auto auto;gap:6px 8px}
+.project-row>.track-clips{grid-column:1/-1;grid-row:2;width:100%;border:1px solid var(--border);border-radius:5px}
+.project-row>button{grid-row:1}
+.track-sheet{height:92px;background-image:linear-gradient(90deg,#363c45 1px,transparent 1px)}
+.track-ruler{height:23px;border-bottom:1px solid #383e46;overflow:hidden;position:relative}
+.track-ruler b{position:absolute;padding:2px 4px;color:#b9c1cd;font-weight:400}
+.track-sheet .track-item,.track-ghost{height:60px;text-align:left;background:#263743}
+.track-item strong,.track-item small,.track-ghost strong,.track-ghost small{position:relative;display:block;padding:0 5px;text-shadow:0 1px 3px #000;color:white}
+.track-image{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.5;pointer-events:none}
+.track-ghost{display:flex;flex-direction:column;justify-content:center;background:#274768;border-color:#86c1ff}
+.project-workspace ~ .timeline{height:clamp(145px,22vh,230px);margin:4px 10px}
+.project-row>strong{grid-row:1;grid-column:1}
+
+.project-row{grid-template-columns:1fr auto auto auto}
+.track-ruler{pointer-events:auto;cursor:crosshair;touch-action:none}
+.track-playhead{position:absolute;top:3px;bottom:2px;width:2px;background:#fff;z-index:3;pointer-events:none}
+.track-playhead::before{content:"";position:absolute;left:-4px;border:5px solid transparent;border-top-color:white}
+
+.track-sheet{min-width:0}
+.project-row>.track-clips{background:#191919}
+.track-insertion{position:absolute;top:21px;bottom:2px;width:3px;z-index:4;background:#72b4ff;pointer-events:none}
+
+.track-strip,.ghost-strip{position:absolute;top:0;pointer-events:none}
+.track-sheet .track-item,.track-ghost{vertical-align:top;justify-content:flex-start}
+.track-item strong,.track-item small,.track-ghost strong,.track-ghost small{width:max-content;max-width:100%;background:#0009;font-size:10px;overflow:hidden}

@@ -98,7 +98,7 @@ describe("roughcut CLI e2e", () => {
     const { stdout, status } = runCli(["analyze", inputPath, "--json"]);
     expect(status).toBe(0);
     const plan = JSON.parse(stdout);
-    expect(plan.schemaVersion).toBe(6);
+    expect(plan.schemaVersion).toBe(7);
     expect(plan.cuts).toHaveLength(2);
     expect(plan.cuts.every((c: { kind: string }) => c.kind === "pause")).toBe(true);
 
@@ -151,7 +151,7 @@ describe("roughcut CLI e2e", () => {
     expect(probed.durationSec).toBeLessThan(6.85);
 
     const rep = JSON.parse(readFileSync(report, "utf8"));
-    expect(rep.schemaVersion).toBe(6);
+    expect(rep.schemaVersion).toBe(7);
     expect(rep.cuts).toHaveLength(2);
     expect(rep.export.output).toBe(out);
   });

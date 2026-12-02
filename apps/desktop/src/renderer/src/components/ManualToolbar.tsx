@@ -1,3 +1,4 @@
+import {selectedClip} from "../project";
 import { useEffect } from "react";
 import { manualCuts, selectionStats } from "@roughcut/core/pure";
 import { useStore } from "../store";
@@ -13,7 +14,7 @@ export function ManualToolbar() {
     return () => window.removeEventListener("keydown",clear);
   },[]);
   if (!plan) return null;
-  const stats = selection && selectionStats(plan,selection.start,selection.end);
+  const stats = selection && selectionStats(plan,selection.start,selection.end,!!selectedClip());
   return <div className="manual-toolbar">
     <button className="btn small" aria-pressed={manualMode} onClick={() =>
       useStore.setState({manualMode:!manualMode,selection:null})}>波形选区</button>

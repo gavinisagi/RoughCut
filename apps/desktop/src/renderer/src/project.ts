@@ -1,0 +1,38 @@
+import {create} from "zustand";
+import {assertPlan, normalizePlan, type CutPlan, type MediaInfo, type PresenterLayout} from "@roughcut/core/pure";
+
+export type History = Awaited<ReturnType<Window["roughcut"]["stages"]>>;
+export interface Asset {id:string; media:MediaInfo; missing?:boolean; hidden?:boolean}
+export interface Clip {
+  id:string; asset:string; plan?:CutPlan; history?:History;
+  layout?:{layout:PresenterLayout;keep:[number,number][]};
+}
+export interface Project {assets:Asset[]; clips:Clip[]; selected:string|null}
+export const project=create<Project>(()=>({assets:[],clips:[],selected:null}));
+export function updateClip(id:string,patch:Partial<Clip>) {
+  project.setState(p=>({clips:p.clips.map(c=>c.id===id?{...c,...patch}:c)}));
+}
+export function selectedClip() {
+  const p=project.getState();
+  return p.clips.find(c=>c.id===p.selected);
+}
+export function readProject(value:unknown):Project {
+  const data=value as Project & {format?:string};
+  if(data?.format!=="roughcut-project-v1") {
+    const plan=normalizePlan(assertPlan(value));
+    const asset=crypto.randomUUID(),id=crypto.randomUUID();
+    return {assets:[{id:asset,media:plan.input}],clips:[{id,asset,plan}],selected:id};
+  }
+  if(!Array.isArray(data.assets)||!Array.isArray(data.clips)) throw Error("项目格式无效");
+  const assets=new Map(data.assets.map(a=>[a.id,a]));
+  if(assets.size!==data.assets.length || data.assets.some(a=>!a.id||typeof a.media?.path!=="string")) throw Error("素材列表无效");
+  if(new Set(data.clips.map(c=>c.id)).size!==data.clips.length) throw Error("片段标识重复");
+  const clips=data.clips.map(c=>{
+    const a=assets.get(c.asset);
+    if(!a||!c.id) throw Error("轨道引用的素材无效");
+    const plan=c.plan && normalizePlan(assertPlan(c.plan));
+    if(plan && (plan.confirmedStage?.original??plan.input.path)!==a.media.path) throw Error("片段与素材不匹配");
+    return {...c,plan};
+  });
+  return {assets:data.assets,clips,selected:clips.find(c=>c.id===data.selected)?.id??clips[0]?.id??null};
+}

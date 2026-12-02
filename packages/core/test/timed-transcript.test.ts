@@ -33,5 +33,5 @@ it("keeps a genuine single result and invalid texts without creating a cut", () 
 });
 it("retains saved v2 boundaries and edits", () => {
   const legacy = { ...plan, schemaVersion:2, transcript:{engine:"old",reviewedBy:null,segments:[rows[0]]} };
-  expect(assertPlan(legacy)).toEqual({...legacy,schemaVersion:6});
+  expect(assertPlan(legacy)).toEqual({...legacy,schemaVersion:7});
 });

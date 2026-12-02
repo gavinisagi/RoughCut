@@ -61,9 +61,14 @@ export function isAudioOnlyPath(path: string): boolean {
 }
 
 /** Execute the export described by plan + options. */
+import { mapStageRanges } from "./plan.js";
+
 export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<ExportResult> {
   const started = Date.now();
-  const { input, keepSegments } = plan;
+  const stage=plan.confirmedStage;
+  const input=stage?.originalMedia??plan.input;
+  const keepSegments=stage?mapStageRanges(stage.sourceKeep,plan.keepSegments):plan.keepSegments;
+  if ([opts.output,opts.audioOutput].some(path=>path && resolve(path)===resolve(input.path))) throw Error("请选择与原素材不同的输出文件");
   if (!opts.output && !opts.audioOutput) {
     throw new Error("Provide output and/or audioOutput");
   }

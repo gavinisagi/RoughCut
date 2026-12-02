@@ -77,3 +77,34 @@ fresh transcription for dual alignment.
 在编写新功能 proposal 时列出需要验证的界面状态。进入 spec apply 前，先在 design.md 附上已有界面的真实截图；界面尚未实现时，用设计示意图说明预期行为。来源行使用“截图来源：产品版本、场景”或“生成 Skill：实际技能名”。截图使用合成素材与隔离配置。对已有实现补图优先实拍软件窗口。
 
 规格提交前同时运行 OpenSpec 严格校验和 `npm run lint:spec -- <change-id>`。整合旧工作树、准备 PR 时再运行全量 `npm run lint:spec`。PR 检查会自动执行全量配图校验，避免分支缺少脚本时漏检。
+
+## Spec-driven changes
+
+For a change to observable behavior or a shared contract, start a feature branch
+and dedicated worktree from `dev`. Target the PR at `dev`. Merging to `main`
+and publishing a release each require separate maintainer authorization.
+
+OpenSpec tooling requires Node 22.20+ and has its own lockfile. From the repository root:
+
+```bash
+npm ci --prefix openspec/tooling
+npm run spec -- list --specs
+npm run spec -- new change <change-id>
+npm run spec -- instructions proposal --change <change-id>
+npm run spec -- status --change <change-id>
+```
+
+1. Under `openspec/changes/<change-id>/`, write the proposal, capability deltas,
+   design and tasks. Use the instructions command for each artifact. Link product
+   decisions in PRD and register the work in STATUS. Review the proposed scenarios
+   before implementation.
+2. Implement the tasks and verify each scenario. Update DESIGN when architecture
+   changes. Discuss changes to CLAUDE.md invariants explicitly and bump the schema
+   version when changing the CutPlan contract.
+3. Run `npm run spec -- validate <change-id> --strict` and the build, typecheck,
+   unit and end-to-end tests. Once the change is complete, run
+   `npm run spec -- archive <change-id>`, review the resulting capability specs
+   and archive, then run `npm run spec -- validate --all --strict`.
+4. Include the specs, implementation and verification in the same PR. Recheck
+   the latest candidate after any update. The initial baseline covers interior
+   pause tightening and vetoed cuts. Extend coverage as other capabilities change.

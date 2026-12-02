@@ -202,3 +202,9 @@ CutPlan v6 在转写行中可选保存 captionParts。存在可靠词时间时�
 画面编排以波形选区对应的成片保留区间创建背景片段。每段可保存源裁切圆的尺寸和焦点、输出圆窗的位置和尺寸；缺少片段构图时继承已有全局参数。画布按原片比例映射指针，FFmpeg 合成与编辑器共用圆窗几何。
 
 主播放器在保存的编排包含有效背景片段时，通过现有成片渲染入口生成会话预览。暂停定位使用源时间到成片时间的映射；播放时以渲染视频为音画时钟，反向更新波形与字幕。原片、剪点试听继续使用源素材。换素材、调整保留区间或更换构图后重新生成，释放过期预览文件。
+
+## 多素材主轨剪辑
+
+桌面项目格式 roughcut-project-v1 分开存储素材表和有序片段。单段沿用 CutPlan，主轨起点由前段有效时长累加。整轨预览与导出复用相同的逐段渲染、画布归一化和拼接流程。
+
+Confirmed rough-cut plans (schema 7) store both the immediate parent intervals and their composition into original source time. Local stage media serves editing and ASR. Export projects the final intervals directly onto the original source.

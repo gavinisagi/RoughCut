@@ -3,6 +3,7 @@ import { contextBridge, ipcRenderer, webUtils } from "electron";
 
 export interface RoughcutApi {
   /** Resolve the on-disk path of a dropped File (File.path was removed in Electron 32). */
+  confirmStage(plan:import("@roughcut/core").CutPlan, revision:number): Promise<ReturnType<typeof import("../main/stages").editStages>>;
   stages(media: string, revision?: number, plan?: import("@roughcut/core").CutPlan, target?: number, name?: string, cutGroup?: "pause" | "segment"): Promise<ReturnType<typeof import("../main/stages").editStages>>;
   subtitleFont(id: string): Promise<ArrayBuffer>;
   getPathForFile(file: File): string;
@@ -11,6 +12,11 @@ export interface RoughcutApi {
   releaseLayoutPreview(url: string): Promise<void>;
   layoutPreview(plan: unknown, layout: unknown): Promise<string>;
   selectVideo(): Promise<string | null>;
+      selectAssets(): Promise<string[] | null>;
+      prepareClip(path:string,size:number,params:import("@roughcut/core").AnalysisParams):Promise<import("@roughcut/core").CutPlan>;
+      trackOverview(path:string):Promise<import("../main/track-overview").TrackOverview>;
+      probeAsset(path:string):Promise<import("@roughcut/core").MediaInfo>;
+      renderTrack(clips:import("../main/project-render").RenderClip[],output?:string):Promise<string>;
   selectSavePath(defaultPath: string): Promise<string | null>;
   openVideo(path: string): Promise<unknown>;
   exportCut(plan: unknown, opts: unknown): Promise<unknown>;
@@ -33,6 +39,7 @@ export interface RoughcutApi {
 }
 
 const api: RoughcutApi = {
+  confirmStage:(plan,rev)=>ipcRenderer.invoke("plan:confirm",plan,rev),
   stages: (...args) => ipcRenderer.invoke("plan:stages", ...args),
   subtitleFont: (id) => ipcRenderer.invoke("subtitle:font", id),
   getPathForFile: (file) => webUtils.getPathForFile(file),
@@ -40,6 +47,11 @@ const api: RoughcutApi = {
   layoutAsset: () => ipcRenderer.invoke("layout:asset"),
   releaseLayoutPreview: url => ipcRenderer.invoke("layout:release",url),
   layoutPreview: (plan, layout) => ipcRenderer.invoke("layout:preview", plan, layout),
+  selectAssets: () => ipcRenderer.invoke("dialog:selectVideo",true),
+  prepareClip: (path,size,params) => ipcRenderer.invoke("project:prepareClip",path,size,params),
+  trackOverview:path=>ipcRenderer.invoke("project:overview",path),
+  probeAsset: path => ipcRenderer.invoke("project:probe",path),
+  renderTrack: (clips,output) => ipcRenderer.invoke("project:render",clips,output),
   selectVideo: () => ipcRenderer.invoke("dialog:selectVideo"),
   selectSavePath: (defaultPath) => ipcRenderer.invoke("dialog:selectSave", defaultPath),
   openVideo: (path) => ipcRenderer.invoke("session:open", path),
