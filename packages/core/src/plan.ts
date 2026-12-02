@@ -485,3 +485,43 @@ export function mapStageRanges(parent: [number,number][], child: [number,number]
       [round3(a+Math.max(0,s-base)),round3(a+Math.min(b-a,e-base))]);
   });
 }
+
+/** Recompute pause candidates while retaining the instance bounds and existing decisions. */
+export function recomputeInstance(media:MediaInfo, analysis:AudioAnalysis, params:AnalysisParams, previous?:CutPlan|null):CutPlan {
+    const transcript = previous?.transcript;
+    let plan = buildPlan(
+      media,
+      analysis,
+      params,
+      "roughcut-gui@0.2.0",
+      transcript,
+    );
+    if (previous) {
+      const cuts = plan.cuts.map(c => {
+        const old = previous.cuts.find(o => o.kind === c.kind && o.pause[0] === c.pause[0] && o.pause[1] === c.pause[1]);
+        return old ? {...c,enabled:old.enabled} : c;
+      });
+      plan = normalizePlan({...plan,confirmedStage:previous.confirmedStage,sourceRange:previous.sourceRange,cuts:[...cuts,...manualCuts(previous)]});
+    }
+    return plan;
+}
+
+/** Project original audio frames onto the confirmed stage timeline. */
+export function stageAnalysis(source:AudioAnalysis, duration:number, keep:CutPlan["keepSegments"]):AudioAnalysis {
+  const frames = Math.ceil(duration / source.hopSec);
+  const rmsDb = new Float32Array(frames);
+  const peaks = new Float32Array(frames * 2);
+  let frame = 0, offset = 0;
+  for (const [start,end] of keep) {
+    const limit = offset + end - start;
+    while (frame < frames && frame * source.hopSec < limit) {
+      const index = Math.min(source.rmsDb.length - 1, Math.round((start + frame * source.hopSec - offset) / source.hopSec));
+      rmsDb[frame] = source.rmsDb[index];
+      peaks[2*frame] = source.peaks[2*index];
+      peaks[2*frame+1] = source.peaks[2*index+1];
+      frame++;
+    }
+    offset = limit;
+  }
+  return {...source,durationSec:duration,rmsDb,peaks};
+}

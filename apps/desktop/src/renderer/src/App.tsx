@@ -1,3 +1,5 @@
+import {batch} from "./batch-edit";
+import {BatchPanel} from "./components/BatchPanel";
 import {ProjectTrack,ProjectLibrary} from "./components/ProjectTrack";
 import {project} from "./project";
 import {addAssets,perform} from "./project-actions";
@@ -11,6 +13,7 @@ import { ExportDialog } from "./components/ExportDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 
 export function App() {
+  const multi=batch(s=>s.selection);
   const selected=project(p=>p.selected);
   const [dragAssets,setDragAssets]=useState<string[]>([]);
   const hasAssets=project(p=>!!p.assets.length);
@@ -70,7 +73,7 @@ export function App() {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       const st = useStore.getState();
-      if(st.loading || document.querySelector(".project-dock .modal")) return;
+      if(batch.getState().selection || st.loading || document.querySelector(".project-dock .modal")) return;
       if (e.code === "Space") {
         e.preventDefault();
         if (st.playMode === "idle") st.playCompact();
@@ -97,11 +100,11 @@ export function App() {
       {loading && <div className="banner loading">{loading}</div>}
       <div className="project-workspace">
         <ProjectLibrary onDragAssets={setDragAssets}/>
-        {session ? <TrimWorkspace key={selected}/> : hasAssets
+        {multi ? <BatchPanel ids={multi}/> : session ? <TrimWorkspace key={selected}/> : hasAssets
           ? <div className="empty-state">从素材库拖入片段，选择轨道片段开始剪辑</div>
           : <EmptyState/>}
       </div>
-      {session && <Timeline key={selected}/>}
+      {!multi && session && <Timeline key={selected}/>}
       <ProjectTrack dragAssets={dragAssets}/>
       {exportOpen && <ExportDialog />}
       {settingsOpen && <SettingsDialog />}

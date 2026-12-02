@@ -22,7 +22,7 @@ async function inspect(win){
     const filter=["-vf",(i?"":"drawbox=color=yellow:t=fill:enable='gte(t,5)',")+marks];
     await runFfmpeg(["-f","lavfi","-i","color="+color+":s=96x160:r=10",...sound,...filter,"-t",i?"5":"10","-c:v","libx264",sources[i]]);
   }
-  const js=code=>win.webContents.executeJavaScript(code);
+  const js=code=>win.webContents.executeJavaScript(code).catch(error=>{throw Error(code+" · "+error.message);});
   const wait=async code=>{
     for(let i=0;i<200;i++){if(await js(code))return;await sleep(50);}
     throw Error("界面未达到预期状态："+code);
@@ -113,10 +113,11 @@ async function inspect(win){
     assert.ok(rgb[channel]>200);
   }
 
+  await require("./check-batch-edits.cjs")({js,wait,button,shot,saved,dir,sleep});
 }
 (async()=>{
   app.once("browser-window-created",(_,win)=>win.webContents.once("did-finish-load",()=>{
-    inspect(win).then(()=>{console.log("PASS empty track, wheel zoom, A/B order, split insertion and exported A/B/A frames");app.exit(0);},err=>{console.error(err);app.exit(1);});
+    inspect(win).then(()=>{console.log("PASS track UI, multi-selection, batch rough cut, semantic review, scoped retry, stage isolation and export");app.exit(0);},err=>{console.error(err);app.exit(1);});
   }));
   await import(pathToFileURL(path.resolve("apps/desktop/out/main/index.js")));
 })().catch(err=>{console.error(err);app.exit(1);});

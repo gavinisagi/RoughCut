@@ -6,7 +6,7 @@ import { create } from "zustand";
 import {
   mapStageRanges, captionText,
   DEFAULT_PARAMS, addManualCut, manualCuts, normalizePlan,
-  buildPlan,
+  recomputeInstance, stageAnalysis,
   withCutEnabled,
   withSegmentDropped,
   withTranscript,
@@ -188,21 +188,7 @@ function stageSession(source: SessionPayload, plan: CutPlan | null | undefined):
   const stage = plan?.confirmedStage;
   if (!stage || !plan) return source;
   const duration = plan.input.durationSec;
-  const frames = Math.ceil(duration / source.hopSec);
-  const rmsDb = new Float32Array(frames);
-  const peaks = new Float32Array(frames * 2);
-  let frame = 0, offset = 0;
-  for (const [start,end] of stage.sourceKeep) {
-    const limit = offset + end - start;
-    while (frame < frames && frame * source.hopSec < limit) {
-      const index = Math.min(source.rmsDb.length - 1, Math.round((start + frame * source.hopSec - offset) / source.hopSec));
-      rmsDb[frame] = source.rmsDb[index];
-      peaks[2*frame] = source.peaks[2*index];
-      peaks[2*frame+1] = source.peaks[2*index+1];
-      frame++;
-    }
-    offset = limit;
-  }
+  const {rmsDb,peaks}=stageAnalysis(analysisOf(source),duration,stage.sourceKeep);
   return {...source, media:{...source.media,durationSec:duration}, analysisDurationSec:duration, rmsDb, peaks};
 }
 
@@ -280,8 +266,8 @@ export const useStore = create<RoughcutState>((set, get) => ({
     const original=plan.confirmedStage?.original??plan.input.path;
     set({loading:target===undefined?"正在保存粗剪阶段…":"正在恢复阶段…"});
     try {
-      const next=target===undefined?await window.roughcut.confirmStage(plan,history.revision):
-        await window.roughcut.stages(original,history.revision,plan,target);
+      const next=target===undefined?await window.roughcut.confirmStage(plan,history.revision,selectedClip()?.id):
+        await window.roughcut.stages(original,history.revision,plan,target,undefined,undefined,selectedClip()?.id);
       if(!next.plan) throw Error("阶段缺少剪辑计划");
       if (get().session !== session || !originalSession) return false;
       const clip=selectedClip();
@@ -304,7 +290,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
     get().stopPlayback();
     set({loading:"正在保存阶段…"});
     try {
-      const next = await window.roughcut.stages(plan.confirmedStage?.original??session.media.path,history.revision,plan,undefined,"语义修剪",group);
+      const next = await window.roughcut.stages(plan.confirmedStage?.original??session.media.path,history.revision,plan,undefined,"语义修剪",group,selectedClip()?.id);
       if (get().session !== session) return false;
       set({history:next,loading:null,selectedCutId:null,selection:null});
       return true;
@@ -345,7 +331,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
     engine.unload();
     try {
       const clip=selectedClip();
-      const history=await window.roughcut.stages(path);
+      const history=await window.roughcut.stages(path,undefined,undefined,undefined,undefined,undefined,clip?.id,!!clip?.history?.revision);
       const restored=clip?.plan??history.plan;
       originalSession = await window.roughcut.openVideo(restored?.confirmedStage?.original ?? path);
       const session = stageSession(originalSession,restored);
@@ -398,22 +384,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
     const { session, params } = get();
     if (!session) return;
     // ASR rows keep their source times while waveform parameters change.
-    const transcript = get().plan?.transcript;
-    let plan = buildPlan(
-      session.media,
-      analysisOf(session),
-      params,
-      "roughcut-gui@0.2.0",
-      transcript,
-    );
-    const previous = get().plan;
-    if (previous) {
-      const cuts = plan.cuts.map(c => {
-        const old = previous.cuts.find(o => o.kind === c.kind && o.pause[0] === c.pause[0] && o.pause[1] === c.pause[1]);
-        return old ? {...c,enabled:old.enabled} : c;
-      });
-      plan = normalizePlan({...plan,confirmedStage:previous.confirmedStage,sourceRange:previous.sourceRange,cuts:[...cuts,...manualCuts(previous)]});
-    }
+    const plan = recomputeInstance(session.media, analysisOf(session), params, get().plan);
     const selected = get().selectedCutId;
     set({
       plan,

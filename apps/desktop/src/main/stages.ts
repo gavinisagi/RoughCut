@@ -41,10 +41,14 @@ function replay(h: History, id: number): CutPlan {
   return assertPlan(root);
 }
 
-export function editStages(dir: string, media: string, revision?: number, plan?: CutPlan, target?: number, name?: string, cutGroup?: CutGroup, child?: CutPlan) {
+export function editStages(dir: string, media: string, revision?: number, plan?: CutPlan, target?: number, name?: string, cutGroup?: CutGroup, child?: CutPlan, clipId?:string, inheritLegacy=false) {
   const stat = statSync(media);
   const key = createHash("sha256").update(json([media,stat.size,stat.mtimeMs])).digest("hex");
-  const file = join(dir,key+".json");
+  const legacy = join(dir,key+".json");
+  const file = clipId ? join(dir,createHash("sha256").update(json([key,clipId])).digest("hex")+".json") : legacy;
+  if (clipId && inheritLegacy && !existsSync(file) && existsSync(legacy)) {
+    writeFileSync(file,readFileSync(legacy),{flag:"wx",mode:0o600});
+  }
   const h: History = existsSync(file) ? JSON.parse(readFileSync(file,"utf8")) : {version:1,head:0,revision:0,stages:[]};
   if (h.version !== 1) throw new Error("阶段文件版本不受支持");
   if (plan) {

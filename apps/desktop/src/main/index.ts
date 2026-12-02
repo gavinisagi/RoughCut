@@ -20,7 +20,7 @@ import {
   shell,
 } from "electron";
 import {
-  roughStagePreview, roughStageChild, analyzeAudio, buildPlan, type AnalysisParams,
+  roughStagePreview, roughStageChild, stageAnalysis, recomputeInstance, analyzeAudio, buildPlan, type AnalysisParams,
   timedWhisperRows,
   probeMedia, videoFrameTimes, type PresenterLayout,
   assertPlan,
@@ -229,6 +229,16 @@ void app.whenReady().then(() => {
     };
     return buildPlan(media,analysis,params,"roughcut-gui@0.2.0");
   });
+  ipcMain.handle("project:recompute", async (_event, previous:CutPlan, params:AnalysisParams)=>{
+    const plan=assertPlan(previous);
+    const source=plan.confirmedStage?.originalMedia ?? plan.input;
+    const media=await probeMedia(source.path);
+    if(media.sizeBytes!==source.sizeBytes) throw Error("素材文件已变化");
+    if(!media.audio) throw Error("片段没有音轨");
+    const raw=await analyzeAudio(media.path);
+    const analysis=plan.confirmedStage ? stageAnalysis(raw,plan.input.durationSec,plan.confirmedStage.sourceKeep) : raw;
+    return recomputeInstance(plan.input,analysis,params,plan);
+  });
   ipcMain.handle("project:overview", (_e,path:string)=>trackOverview(path));
   ipcMain.handle("project:probe", (_e,path:string)=>probeMedia(path));
   ipcMain.handle("project:render", async (_e, clips:RenderClip[], output?:string)=>{
@@ -267,17 +277,17 @@ void app.whenReady().then(() => {
   });
 
   const stageDirectory=join(app.getPath("userData"),"edit-stages");
-  ipcMain.handle("plan:confirm",async (_e, plan:CutPlan,revision:number)=>{
+  ipcMain.handle("plan:confirm",async (_e, plan:CutPlan,revision:number,clipId?:string)=>{
     if ((plan.confirmedStage?.original ?? plan.input.path)!==session.currentPath) throw Error("当前素材已切换");
     const {count,duration}=roughStagePreview(plan);
     if (!count || !duration) throw Error("请至少保留一段可播放内容并选择要移除的静音");
     const original=plan.confirmedStage?.original??plan.input.path;
     const child = roughStageChild(plan, plan.confirmedStage?.originalMedia ?? plan.input);
-    return editStages(stageDirectory,original,revision,plan,undefined,"粗剪前","pause",child);
+    return editStages(stageDirectory,original,revision,plan,undefined,"粗剪前","pause",child,clipId);
   });
-  ipcMain.handle("plan:stages", (_event, media: string, revision?: number, plan?: CutPlan, target?: number, name?: string, cutGroup?: "pause" | "segment") => {
+  ipcMain.handle("plan:stages", (_event, media: string, revision?: number, plan?: CutPlan, target?: number, name?: string, cutGroup?: "pause" | "segment", clipId?:string, inheritLegacy?:boolean) => {
     if (plan && (plan.confirmedStage?.original ?? plan.input.path) !== session.currentPath) throw new Error("素材已切换");
-    return editStages(join(app.getPath("userData"), "edit-stages"),media,revision,plan,target,name,cutGroup);
+    return editStages(join(app.getPath("userData"), "edit-stages"),media,revision,plan,target,name,cutGroup,undefined,clipId,inheritLegacy);
   });
   let checkpoint: { key: string; batches: Map<number, VerdictItem[]> } | undefined;
 
@@ -390,8 +400,9 @@ void app.whenReady().then(() => {
   }
   ipcMain.handle(
     "asr:llm-review",
-    async (event, segments: SpeechSegment[], config: LlmConfig | "codex", plan: CutPlan, opts: TranscribeOptions, requestId: string) => {
-      const path = session.currentPath;
+    async (event, segments: SpeechSegment[], config: LlmConfig | "codex", plan: CutPlan, opts: TranscribeOptions, requestId: string, batch=false) => {
+      const source = assertPlan(plan);
+      const path = batch ? (source.confirmedStage?.original ?? source.input.path) : session.currentPath;
       if (!path || path !== (plan.confirmedStage?.original ?? plan.input.path)) throw new Error("素材已切换");
       const instructions = semanticPolicy + "\n按提供的时间段作为最小编辑单元。跨段短语可连续标记，不能安全分开的保留。逐条返回 JSON 数组，每项含 id、verdict、reason。keep 表示保留，drop 表示候选删除，review 仅用于有明确删减价值但需试听的候选。keep 的 reason 返回空字符串；drop 和 review 用一句短语说明理由。";
 

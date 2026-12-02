@@ -24,8 +24,8 @@ export interface ExportOutcome {
 declare global {
   interface Window {
     roughcut: {
-      confirmStage(plan:import("@roughcut/core").CutPlan, revision:number): Promise<ReturnType<typeof import("../../main/stages").editStages>>;
-  stages(media: string, revision?: number, plan?: import("@roughcut/core").CutPlan, target?: number, name?: string, cutGroup?: "pause" | "segment"): Promise<ReturnType<typeof import("../../main/stages").editStages>>;
+      confirmStage(plan:import("@roughcut/core").CutPlan, revision:number, clipId?:string): Promise<ReturnType<typeof import("../../main/stages").editStages>>;
+  stages(media: string, revision?: number, plan?: import("@roughcut/core").CutPlan, target?: number, name?: string, cutGroup?: "pause" | "segment", clipId?:string, inheritLegacy?:boolean): Promise<ReturnType<typeof import("../../main/stages").editStages>>;
       subtitleFont(id: string): Promise<ArrayBuffer>;
       getPathForFile(file: File): string;
       layoutFrames(path: string): Promise<number[]>;
@@ -34,6 +34,7 @@ declare global {
   layoutPreview(plan: unknown, layout: import("@roughcut/core/pure").PresenterLayout): Promise<string>;
       selectVideo(): Promise<string | null>;
       selectAssets(): Promise<string[] | null>;
+      recomputeClip(plan:import("@roughcut/core").CutPlan, params:import("@roughcut/core").AnalysisParams): Promise<import("@roughcut/core").CutPlan>;
       prepareClip(path:string,size:number,params:import("@roughcut/core").AnalysisParams):Promise<import("@roughcut/core").CutPlan>;
       trackOverview(path:string):Promise<import("../../main/track-overview").TrackOverview>;
       probeAsset(path:string):Promise<import("@roughcut/core").MediaInfo>;
@@ -53,7 +54,7 @@ declare global {
       }): Promise<{ engine: string; segments: SpeechSegment[] }>;
       proofread(path:string, rows:import("@roughcut/core").SpeechSegment[]): Promise<Record<number,import("@roughcut/core").CaptionFix[]>>;
       testLlm(config: LlmConfig | "codex"): Promise<ReviewTestResult>;
-      llmReviewRun(segments: SpeechSegment[], config: LlmConfig | "codex", plan: import("@roughcut/core/pure").CutPlan, opts: {binary?: string; model?: string; language?: string}, requestId: string): Promise<VerdictItem[]>;
+      llmReviewRun(segments: SpeechSegment[], config: LlmConfig | "codex", plan: import("@roughcut/core/pure").CutPlan, opts: {binary?: string; model?: string; language?: string}, requestId: string, batch?:boolean): Promise<VerdictItem[]>;
       onReviewProgress(cb: (id: string, stage: string, done: number, total: number) => void): () => void;
   onAsrProgress(cb: (ratio: number) => void): () => void;
       onExportProgress(cb: (ratio: number) => void): () => void;

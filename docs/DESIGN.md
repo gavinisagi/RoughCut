@@ -208,3 +208,7 @@ CutPlan v6 在转写行中可选保存 captionParts。存在可靠词时间时�
 桌面项目格式 roughcut-project-v1 分开存储素材表和有序片段。单段沿用 CutPlan，主轨起点由前段有效时长累加。整轨预览与导出复用相同的逐段渲染、画布归一化和拼接流程。
 
 Confirmed rough-cut plans (schema 7) store both the immediate parent intervals and their composition into original source time. Confirmation and rollback persist JSON only. The editor projects cached source waveform frames and schedules audio/video using the retained intervals. Explicit transcription extracts retained audio into its temporary 16 kHz WAV. Export projects the final intervals directly onto the original source.
+
+### 主轨批量剪辑
+
+多选保存在桌面会话中，批次按点击时的轨道实例及计划版本排队。静音检测复用单段参数重算逻辑；语义任务使用各实例范围内的已校对文本，结果供逐段采纳。阶段文件按素材指纹和实例 ID 隔离。

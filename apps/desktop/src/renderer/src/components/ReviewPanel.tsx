@@ -110,7 +110,8 @@ function SegmentReview() {
   const listRef = useRef<HTMLDivElement>(null);
   const transcript = plan!.transcript!;
   const llm = llmConfigOf(settings);
-  const segments = transcript.segments;
+  const range=plan?.sourceRange;
+  const segments = range ? transcript.segments.filter(s=>s.start<range[1] && s.end>range[0]) : transcript.segments;
   const candidates = segments.filter(s => s.dropped || s.verdict === "drop" || s.verdict === "review");
   const eligible = candidates.filter(s => !s.timingUnavailable && s.end > s.start &&
     (!s.alignment || s.alignment === "两路一致" || s.dropped));

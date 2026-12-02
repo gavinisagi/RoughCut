@@ -1,3 +1,4 @@
+import {batch} from "./batch-edit";
 import {project,readProject,type Clip} from "./project";
 import {useStore,flushCutParams} from "./store";
 import {clipLayout} from "./presenter-storage";
@@ -38,6 +39,7 @@ export async function selectClip(id:string) {
   if(!clip||useStore.getState().loading) return;
   const asset=p.assets.find(a=>a.id===clip.asset)!;
   clearEditor();
+  batch.setState({selection:null});
   project.setState({selected:id});
   if(!asset.missing) await useStore.getState().openPath(asset.media.path);
 }
@@ -108,7 +110,7 @@ export async function restoreProject(file:File) {
     const layout=localStorage.getItem("presenter-layout:"+path);
     if(layout){const saved=JSON.parse(layout);clip.layout={layout:saved.layout??saved,sourceCoordinates:saved.sourceCoordinates,keep:saved.keep??clip.plan!.keepSegments};}
   }
-  clearEditor();project.setState(p);
+  clearEditor();batch.setState({selection:null,rows:[]});project.setState(p);
   if(p.selected) await selectClip(p.selected);
 }
 export async function relink(id:string) {
