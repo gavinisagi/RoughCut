@@ -1,0 +1,40 @@
+import {mkdtemp,writeFile,rm,rename} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join,resolve,dirname} from "node:path";
+import {randomUUID} from "node:crypto";
+import {exportCut,runFfmpeg,probeMedia,assertPlan,normalizePlan,type CutPlan,type ExportOptions} from "@roughcut/core";
+
+export interface RenderClip {plan:CutPlan; presenter?:ExportOptions["presenter"]; captionImages?:ExportOptions["captionImages"]}
+export async function renderProject(input:RenderClip[],output:string,progress:(ratio:number)=>void) {
+  const clips=input.map(c=>({...c,plan:normalizePlan(assertPlan(c.plan))})).filter(c=>c.plan.keepSegments.length);
+  if(!clips.length) throw Error("主轨道没有可输出的内容");
+  if(clips.some(c=>[c.plan.input.path,...(c.presenter?.clips??[]).map(b=>b.path)].some(p=>resolve(p)===resolve(output)))) throw Error("请选择与素材不同的输出文件");
+  const dir=await mkdtemp(join(tmpdir(),"roughcut-track-"));
+  const pending=join(dirname(output),randomUUID()+".mp4");
+  try {
+    const video=clips.find(c=>c.plan.input.video)?.plan.input.video;
+    const w=2*Math.ceil((video?.width??1280)/2),h=2*Math.ceil((video?.height??720)/2);
+    const files=[];
+    for(const [i,clip] of clips.entries()) {
+      let {plan}=clip;
+      const duration=plan.stats.outputDuration;
+      if(!plan.input.audio) {
+        const path=join(dir,i+"-source.mkv");
+        await runFfmpeg(["-i",plan.input.path,"-f","lavfi","-i","anullsrc=r=48000:cl=stereo","-map","0:v:0","-map","1:a:0","-c:v","copy","-c:a","aac","-t",String(plan.input.durationSec),path]);
+        plan={...plan,input:await probeMedia(path)};
+      }
+      const raw=join(dir,i+(plan.input.video?"-cut.mp4":"-cut.wav"));
+      await exportCut(plan,{...(plan.input.video?{output:raw}:{audioOutput:raw}),presenter:clip.presenter,captionImages:clip.captionImages,preset:"veryfast"});
+      const name=i+".mp4";
+      const sources=plan.input.video?["-i",raw]:["-f","lavfi","-i",`color=s=${w}x${h}:r=30`,"-i",raw];
+      await runFfmpeg([...sources,"-map","0:v:0","-map",plan.input.video?"0:a:0":"1:a:0","-vf",`scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30`,"-t",String(duration),"-c:v","libx264","-preset","veryfast","-pix_fmt","yuv420p","-c:a","aac","-ar","48000","-ac","2",join(dir,name)]);
+      files.push("file "+name+"\nduration "+duration);
+      progress((i+1)/(clips.length+1));
+    }
+    const manifest=join(dir,"track.txt");
+    await writeFile(manifest,files.join("\n"));
+    await runFfmpeg(["-f","concat","-safe","1","-i",manifest,"-c","copy","-movflags","+faststart",pending]);
+    await rename(pending,output);
+    progress(1);
+  } finally {await rm(pending,{force:true});await rm(dir,{recursive:true,force:true});}
+}

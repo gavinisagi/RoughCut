@@ -24,7 +24,8 @@ export interface ExportOutcome {
 declare global {
   interface Window {
     roughcut: {
-      stages(media: string, revision?: number, plan?: import("@roughcut/core").CutPlan, target?: number, name?: string, cutGroup?: "pause" | "segment"): Promise<ReturnType<typeof import("../../main/stages").editStages>>;
+      confirmStage(plan:import("@roughcut/core").CutPlan, revision:number): Promise<ReturnType<typeof import("../../main/stages").editStages>>;
+  stages(media: string, revision?: number, plan?: import("@roughcut/core").CutPlan, target?: number, name?: string, cutGroup?: "pause" | "segment"): Promise<ReturnType<typeof import("../../main/stages").editStages>>;
       subtitleFont(id: string): Promise<ArrayBuffer>;
       getPathForFile(file: File): string;
       layoutFrames(path: string): Promise<number[]>;
@@ -32,6 +33,11 @@ declare global {
       releaseLayoutPreview(url: string): Promise<void>;
   layoutPreview(plan: unknown, layout: import("@roughcut/core/pure").PresenterLayout): Promise<string>;
       selectVideo(): Promise<string | null>;
+      selectAssets(): Promise<string[] | null>;
+      prepareClip(path:string,size:number,params:import("@roughcut/core").AnalysisParams):Promise<import("@roughcut/core").CutPlan>;
+      trackOverview(path:string):Promise<import("../../main/track-overview").TrackOverview>;
+      probeAsset(path:string):Promise<import("@roughcut/core").MediaInfo>;
+      renderTrack(clips:import("../../main/project-render").RenderClip[],output?:string):Promise<string>;
       selectSavePath(defaultPath: string): Promise<string | null>;
       openVideo(path: string): Promise<SessionPayload>;
       exportCut(plan: unknown, opts: ExportOpts): Promise<ExportOutcome>;

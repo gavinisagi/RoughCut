@@ -218,11 +218,11 @@ export interface ThumbnailResult {
 export async function extractThumbnails(
   path: string,
   outDir: string,
-  opts: { durationSec: number; height?: number; onProgress?: ProgressCallback } = { durationSec: 0 },
+  opts: { durationSec: number; height?: number; maxFrames?: number; onProgress?: ProgressCallback } = { durationSec: 0 },
 ): Promise<ThumbnailResult> {
   const height = opts.height ?? 120;
   const duration = Math.max(0.001, opts.durationSec);
-  const intervalSec = Math.min(2, Math.max(0.5, duration / 300));
+  const intervalSec = opts.maxFrames ? Math.max(Math.min(duration,.5),duration/opts.maxFrames) : Math.min(2, Math.max(0.5, duration / 300));
   await runFfmpeg(
     [
       "-v", "error", "-stats",

@@ -32,7 +32,10 @@ export function captureCaptions(plan: CutPlan): CaptionImage[] {
   const box = document.querySelector<HTMLElement>(".subtitle-overlay");
   const video = plan.input.video;
   if (!box?.dataset.captionRender || !video || !plan.transcript) return [];
-  const {style,family,weight,w,h,size} = JSON.parse(box.dataset.captionRender);
+  const {style,family,weight} = JSON.parse(box.dataset.captionRender);
+  const w=Math.min(box.clientWidth,box.clientHeight*video.width/video.height);
+  const h=w*video.height/video.width;
+  const size=Math.max(10,Math.min(34,w*.06,h*.065))*style.scale;
   if (!(w>0 && h>0)) throw new Error("字幕预览尚未就绪，请稍后导出");
   const font = weight+" "+size+"px "+family;
   const scale = video.width/w;

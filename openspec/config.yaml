@@ -1,0 +1,10 @@
+schema: spec-driven
+context: |
+  Read CLAUDE.md for engineering invariants. PRD records decisions, DESIGN explains
+  implementation, and STATUS tracks delivery. Specs describe observable behavior.
+rules:
+  specs:
+    - Give each changed requirement a WHEN/THEN scenario with observable results.
+    - Use seconds for CutPlan times and synthetic examples for media.
+  tasks:
+    - Link affected scenarios to tests or repeatable verification steps.

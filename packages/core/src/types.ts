@@ -3,7 +3,7 @@
  * All times are seconds (float). Bump SCHEMA_VERSION on breaking changes.
  */
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 export interface VideoStreamInfo {
   codec: string;
@@ -150,6 +150,9 @@ export interface PlanStats {
 }
 
 export interface CutPlan {
+  confirmedStage?: { original: string; originalMedia: MediaInfo; sourceKeep: [number,number][]; parentPath: string; keep: [number,number][] };
+  /** Source interval owned by a split timeline instance, in seconds. */
+  sourceRange?: [number,number];
   schemaVersion: number;
   generator: string;
   createdAt: string;

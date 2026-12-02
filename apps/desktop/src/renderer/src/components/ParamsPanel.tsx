@@ -1,3 +1,4 @@
+import { roughStagePreview } from "@roughcut/core/pure";
 import { CaptionEditor } from "./CaptionEditor";
 import { useStore } from "../store";
 import { fmtDuration, fmtTime } from "../util";
@@ -40,6 +41,10 @@ function ParamsTab() {
   const recompute = useStore((s) => s.recompute);
   const plan = useStore((s) => s.plan);
 
+  const history=useStore(s=>s.history);
+  const busy=useStore(s=>!!(s.loading||s.asrBusy));
+  const summary=plan && roughStagePreview(plan);
+  const original=plan?.confirmedStage?.original??plan?.input.path;
   // One-click = recompute, then play the tightened result from the top,
   // continuously (compact preview). Space stops it anytime.
   const oneClick = () => {
@@ -110,7 +115,16 @@ function ParamsTab() {
         <button className="btn primary wide" onClick={oneClick}>
           ⚡ 一键粗剪
         </button>
-        <p className="param-note">参数调整会实时重算切点，试听满意后再导出。</p>
+        {summary && <div>
+          <p className="param-note">{original?.split("/").pop()} · {summary.count} 处静音 · 减去 {fmtTime(summary.removed)} · 确认后 {fmtTime(summary.duration)}</p>
+          <button className="btn wide" disabled={busy || !history || !summary.count || !summary.duration}
+            onClick={()=>void useStore.getState().switchRoughStage()}>确认粗剪</button>
+          {!summary.duration && <p>请恢复部分切点，至少保留一段可播放内容。</p>}
+          {!!history?.stages.length && <label>阶段历史 <select disabled={busy} value={history.head}
+            onChange={e=>void useStore.getState().switchRoughStage(Number(e.target.value))}>
+            {history.stages.map(stage=><option key={stage.id} value={stage.id}>{stage.id} · {stage.name}</option>)}
+          </select></label>}
+        </div>}
       </div>
 
       {plan && (

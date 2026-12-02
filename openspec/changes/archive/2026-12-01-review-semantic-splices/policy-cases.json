@@ -1,0 +1,117 @@
+[
+  {
+    "id": "restart",
+    "units": [
+      "我今天",
+      "我今天想讲粗剪。"
+    ],
+    "expected": {
+      "decision": "candidate",
+      "remove": [
+        1
+      ],
+      "retain": [
+        2
+      ]
+    }
+  },
+  {
+    "id": "retake",
+    "units": [
+      "我们先看这个例子。",
+      "我们先看这个例子。"
+    ],
+    "expected": {
+      "decision": "candidate",
+      "remove": [
+        1
+      ],
+      "retain": [
+        2
+      ]
+    }
+  },
+  {
+    "id": "adds-point",
+    "units": [
+      "我今天讲粗剪。",
+      "我今天还要讲字幕。"
+    ],
+    "expected": {
+      "decision": "keep",
+      "remove": [],
+      "retain": []
+    }
+  },
+  {
+    "id": "emphasis",
+    "units": [
+      "非常、",
+      "非常重要。"
+    ],
+    "expected": {
+      "decision": "keep",
+      "remove": [],
+      "retain": []
+    }
+  },
+  {
+    "id": "correction",
+    "units": [
+      "不是三十，",
+      "是十三。"
+    ],
+    "expected": {
+      "decision": "keep",
+      "remove": [],
+      "retain": []
+    }
+  },
+  {
+    "id": "condition",
+    "units": [
+      "可以删，",
+      "但只有试听通过才可以删。"
+    ],
+    "expected": {
+      "decision": "keep",
+      "remove": [],
+      "retain": []
+    }
+  },
+  {
+    "id": "term",
+    "units": [
+      "我说的是 FDE，",
+      "不是 IDE。"
+    ],
+    "expected": {
+      "decision": "keep",
+      "remove": [],
+      "retain": []
+    }
+  },
+  {
+    "id": "ambiguous",
+    "units": [
+      "嗯，",
+      "这事我还得考虑。"
+    ],
+    "expected": {
+      "decision": "review",
+      "remove": [],
+      "retain": []
+    }
+  },
+  {
+    "id": "single",
+    "units": [
+      "我今天想讲粗剪。"
+    ],
+    "expected": {
+      "decision": "keep",
+      "remove": [],
+      "retain": []
+    }
+  }
+]

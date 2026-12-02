@@ -26,10 +26,10 @@ export function StageBar({expanded,saved,setLayer}: {
           <button className="btn small" aria-expanded={!!expanded[kind]} onClick={()=>setLayer(kind,!expanded[kind])}>
             {expanded[kind]?"▾":"▸"} {labels[kind]} · 已剪 {count}/{choices.length}
           </button>
-          {kind!=="manual" && (!saved[kind] || expanded[kind]) && <button className="btn small"
+          {kind==="segment" && (!saved[kind] || expanded[kind]) && <button className="btn small"
             disabled={busy || (kind==="segment" && !plan.transcript)} onClick={async()=>{
               if(await save(kind)) setLayer(kind,false);
-            }}>保存{kind==="pause"?"静音":"语义"}阶段</button>}
+            }}>保存语义阶段</button>}
           {expanded[kind] && <button className="btn small" disabled={busy || !count}
             onClick={()=>apply(kind,choices.map(c=>c.id),false)}>全部不剪</button>}
         </div>

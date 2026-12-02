@@ -41,14 +41,14 @@ function replay(h: History, id: number): CutPlan {
   return assertPlan(root);
 }
 
-export function editStages(dir: string, media: string, revision?: number, plan?: CutPlan, target?: number, name?: string, cutGroup?: CutGroup) {
+export function editStages(dir: string, media: string, revision?: number, plan?: CutPlan, target?: number, name?: string, cutGroup?: CutGroup, child?: CutPlan) {
   const stat = statSync(media);
   const key = createHash("sha256").update(json([media,stat.size,stat.mtimeMs])).digest("hex");
   const file = join(dir,key+".json");
   const h: History = existsSync(file) ? JSON.parse(readFileSync(file,"utf8")) : {version:1,head:0,revision:0,stages:[]};
   if (h.version !== 1) throw new Error("阶段文件版本不受支持");
   if (plan) {
-    if (revision !== h.revision || plan.input.path !== media) throw new Error("阶段历史已变化，请重新打开素材");
+    if (revision !== h.revision || (plan.confirmedStage?.original ?? plan.input.path) !== media) throw new Error("阶段历史已变化，请重新打开素材");
     if (target !== undefined && !h.stages.some(s => s.id === target)) throw new Error("找不到目标阶段");
     const changes: Delta[] = [];
     const base = h.head ? replay(h,h.head) : undefined;
@@ -59,6 +59,13 @@ export function editStages(dir: string, media: string, revision?: number, plan?:
       const id = h.stages.length + 1;
       h.stages.push({id,cutGroup,parent:h.head,name:name?.trim().slice(0,60) || (target ? "回滚前的编辑" : "阶段 "+id),changes});
       h.head = id;
+    }
+    if (child) {
+      const changes: Delta[] = [];
+      diff(clean,child,[],changes);
+      const id=h.stages.length+1;
+      h.stages.push({id,parent:h.head,name:"已确认粗剪",cutGroup:"pause",changes});
+      h.head=id;
     }
     if (target !== undefined) h.head = target;
     h.revision++;
