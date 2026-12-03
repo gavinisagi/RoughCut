@@ -76,6 +76,8 @@ fresh transcription for dual alignment.
 
 在编写新功能 proposal 时列出需要验证的界面状态。进入 spec apply 前，先在 design.md 附上已有界面的真实截图；界面尚未实现时，用设计示意图说明预期行为。来源行使用“截图来源：产品版本、场景”或“生成 Skill：实际技能名”。截图使用合成素材与隔离配置。对已有实现补图优先实拍软件窗口。
 
+涉及 UI 的变更在 `spec apply` 验收时须保留两份证据：评审时的设计示意图，以及实现后在实际运行的 App 中拍摄的截图。将两图分别保存在本次变更的 `assets/`，在 `design.md` 中按同一关键场景并列引用，注明设计图来源、实测构建版本、操作和可见差异。归档时随变更一并保留两图及说明；清理分支 App 前确认这些证据已入库。
+
 规格提交前同时运行 OpenSpec 严格校验和 `npm run lint:spec -- <change-id>`。整合旧工作树、准备 PR 时再运行全量 `npm run lint:spec`。PR 检查会自动执行全量配图校验，避免分支缺少脚本时漏检。
 
 ### UI 变更的 PR 正文配图
@@ -110,7 +112,9 @@ npm run spec -- status --change <change-id>
 3. Run `npm run spec -- validate <change-id> --strict` and the build, typecheck,
    unit and end-to-end tests. Once the change is complete, run
    `npm run spec -- archive <change-id>`, review the resulting capability specs
-   and archive, then run `npm run spec -- validate --all --strict`.
+   and archive, then run `npm run spec -- validate --all --strict`. Before each
+   authorized merge from `dev` into `main`, batch-archive any remaining completed
+   and verified changes on `dev` following [the repository merge workflow](AGENTS.md).
 4. Include the specs, implementation and verification in the same PR. Recheck
    the latest candidate after any update. The initial baseline covers interior
    pause tightening and vetoed cuts. Extend coverage as other capabilities change.
