@@ -48,12 +48,13 @@ async function check(win) {
   await wait(button+"?.disabled===false && document.querySelectorAll('.track-item canvas[data-ready]').length===2");
   const jobs = mediaJobs;
   await js(button+".click()");
+  await js("document.querySelector('.rough-confirm .primary').click()");
   const history = () => js(`window.roughcut.stages(${JSON.stringify(source)},undefined,undefined,undefined,undefined,undefined,"first")`);
-  await wait("document.querySelector('.params-pane select')?.value==='2'");
+  await wait("document.querySelector('.stage-menu select')?.value==='2'");
   const saved = await history();
   assert.deepEqual(saved.plan.confirmedStage.sourceKeep,[[0,3],[5,6],[7,10]]);
   assert.equal(saved.plan.input.path,source);
-  await js(`{const select=document.querySelector('.params-pane select');select.value='1';select.dispatchEvent(new Event('change',{bubbles:true}));}`);
+  await js(`{const select=document.querySelector('.stage-menu select');select.value='1';select.dispatchEvent(new Event('change',{bubbles:true}));}`);
   await wait(button+"?.disabled===false");
   assert.equal((await history()).head,1);
   assert.equal(mediaJobs,jobs,"confirm and rollback started media processing");

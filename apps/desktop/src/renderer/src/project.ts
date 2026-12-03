@@ -7,7 +7,7 @@ export interface Clip {
   id:string; asset:string; plan?:CutPlan; history?:History;
   layout?:{sourceCoordinates?:boolean;layout:PresenterLayout;keep:[number,number][]};
 }
-export interface Project {assets:Asset[]; clips:Clip[]; selected:string|null}
+export interface Project {name?:string;assets:Asset[]; clips:Clip[]; selected:string|null}
 export const project=create<Project>(()=>({assets:[],clips:[],selected:null}));
 export function updateClip(id:string,patch:Partial<Clip>) {
   project.setState(p=>({clips:p.clips.map(c=>c.id===id?{...c,...patch}:c)}));

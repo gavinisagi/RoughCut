@@ -49,8 +49,9 @@ export function PresenterEditor({plan,selection,source,close}: {plan: CutPlan; s
   const [error,setError]=useState("");
   const [preview,setPreview]=useState("");
   const compact=(t:number)=>plan.keepSegments.reduce((sum,[a,b])=>sum+Math.max(0,Math.min(t,b)-a),0);
-  const start=selection ? compact(selection.start) : 0;
-  const length=selection ? compact(selection.end)-start : 0;
+  const [anchor]=useState(()=>useStore.getState().playhead);
+  const start=compact(selection?.start??anchor);
+  const length=selection ? compact(selection.end)-start : Math.max(0,Math.min(1,plan.stats.outputDuration-start));
   const [selected,setSelected]=useState(()=>selection ? layout.clips.findIndex(c=>
     Math.abs(c.start-start)<.002 && Math.abs(clipEnd(c)-start-length)<.002) : -1);
   const [drawing,setDrawing]=useState(selected<0);
@@ -89,14 +90,16 @@ export function PresenterEditor({plan,selection,source,close}: {plan: CutPlan; s
     catch(e){setError(String(e));} finally {setBusy(false);}
   }
   return <div className="modal-backdrop"><section className="modal presenter-editor" role="dialog" aria-label="画面编排">
-    <h3>画面编排</h3><fieldset disabled={busy}>
+    <header className="composition-title"><h3>编排片段</h3><span>{(clip?.start??start).toFixed(2)} – {(clip?clipEnd(clip):start+length).toFixed(2)} 秒</span></header><fieldset disabled={busy}>
+      {clip || length>0 ? <>
+        <div className="composition-body"><div className="composition-stage">
+        <PresenterCanvas width={video.width} height={video.height} source={source} time={plan.confirmedStage ? sourceTime(plan.confirmedStage.sourceKeep,time) : time}
+          background={drawing?undefined:clip} circle={circle} onChange={c=>clip?update({...clip,circle:c}):setDraft({...c,cropSize:c.cropSize??1})}/>
+        </div><aside className="composition-tools"><h4>{drawing?"圈选人像":"调整画面"}</h4>
+        <p>{drawing?"从脸部中心向外拖动，确定圆窗范围。":"拖动圆窗调整位置，拖动右下角手柄缩放。"}</p>
       {layout.clips.length>0 && <div className="placement-list">{layout.clips.map((c,i)=><button key={i} aria-pressed={selected===i}
         onClick={()=>{setSelected(i);setDrawing(false);}}>{c.start.toFixed(2)}–{clipEnd(c).toFixed(2)} 秒 · {basename(c.path)}</button>)}
         <label><input type="checkbox" checked={layout.mode==="circle"} onChange={e=>setLayout({...layout,mode:e.target.checked?"circle":"full"})}/>启用画面编排</label></div>}
-      {clip || length>0 ? <>
-        <p>{(clip?.start ?? start).toFixed(2)}–{(clip?clipEnd(clip):start+length).toFixed(2)} 秒 · {drawing?"从脸部中心向外拖，圈出人像":"在背景上拖动圆窗，拖右下角手柄调整大小"}</p>
-        <PresenterCanvas width={video.width} height={video.height} source={source} time={plan.confirmedStage ? sourceTime(plan.confirmedStage.sourceKeep,time) : time}
-          background={drawing?undefined:clip} circle={circle} onChange={c=>clip?update({...clip,circle:c}):setDraft({...c,cropSize:c.cropSize??1})}/>
         {clip && <button onClick={()=>setDrawing(!drawing)}>{drawing?"返回背景画布":"重新圈选人像"}</button>}
         <button className="btn primary" onClick={()=>void add()}>{clip?"更换背景":"选择背景图片或视频"}</button>
         {clip?.kind==="video" && <details><summary>背景视频与定格</summary>
@@ -104,11 +107,8 @@ export function PresenterEditor({plan,selection,source,close}: {plan: CutPlan; s
           <Seconds label="素材出点" value={clip.to} change={to=>update({...clip,to})}/>
           <FramePicker key={clip.path} clip={clip} update={update}/></details>}
         {clip && <button onClick={()=>{setLayout({...layout,clips:layout.clips.filter((_,i)=>i!==selected)});setSelected(-1);setDrawing(true);}}>移除这段编排</button>}
-      </> : <p>{selection?"所选时段已全部剪掉，请重选。":"先在时间线上拖选需要更换画面的时段。"}</p>}
-      <button disabled={!!conflict} onClick={()=>{
-        try { if(clip) saveLayout(plan,layout); useStore.setState({manualMode:true});close(); }
-        catch(e){setError(String(e));}
-      }}>{clip?"保存并继续选段":"返回时间线选段"}</button>
+        </aside></div>
+      </> : <p>{selection?"所选时段已全部剪掉，请重选。":"请将播放头移至片段结束之前。"}</p>}
       {(conflict||error) && <p role="alert">{conflict||error}</p>}
       {preview && <video src={preview} controls/>}
       <div className="modal-actions"><button onClick={close}>取消</button>

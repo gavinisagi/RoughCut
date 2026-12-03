@@ -24,7 +24,7 @@ export interface ExportOutcome {
 declare global {
   interface Window {
     roughcut: {
-      confirmStage(plan:import("@roughcut/core").CutPlan, revision:number, clipId?:string): Promise<ReturnType<typeof import("../../main/stages").editStages>>;
+      confirmStage(plan:import("@roughcut/core").CutPlan, revision:number, clipId?:string, base?:import("@roughcut/core").CutPlan): Promise<ReturnType<typeof import("../../main/stages").editStages>>;
   stages(media: string, revision?: number, plan?: import("@roughcut/core").CutPlan, target?: number, name?: string, cutGroup?: "pause" | "segment", clipId?:string, inheritLegacy?:boolean): Promise<ReturnType<typeof import("../../main/stages").editStages>>;
       subtitleFont(id: string): Promise<ArrayBuffer>;
       getPathForFile(file: File): string;
@@ -36,11 +36,13 @@ declare global {
       selectAssets(): Promise<string[] | null>;
       recomputeClip(plan:import("@roughcut/core").CutPlan, params:import("@roughcut/core").AnalysisParams): Promise<import("@roughcut/core").CutPlan>;
       prepareClip(path:string,size:number,params:import("@roughcut/core").AnalysisParams):Promise<import("@roughcut/core").CutPlan>;
-      trackOverview(path:string):Promise<import("../../main/track-overview").TrackOverview>;
+      trackOverview(path:string,level:"wave"|"coarse"|"detail"):Promise<import("../../main/track-overview").TrackOverview>;
+      retainSources(paths:string[]):Promise<void>;
+      activateSource(path:string,needThumbs:boolean):Promise<{proxy?:string;thumbs?:import("../../main/session").ThumbsPayload}|null>;
       probeAsset(path:string):Promise<import("@roughcut/core").MediaInfo>;
       renderTrack(clips:import("../../main/project-render").RenderClip[],output?:string):Promise<string>;
       selectSavePath(defaultPath: string): Promise<string | null>;
-      openVideo(path: string): Promise<SessionPayload>;
+      openVideo(path: string,warm?:boolean): Promise<SessionPayload>;
       exportCut(plan: unknown, opts: ExportOpts): Promise<ExportOutcome>;
       savePlan(plan: unknown, defaultPath: string): Promise<string | null>;
       reveal(path: string): Promise<void>;
@@ -58,10 +60,10 @@ declare global {
       onReviewProgress(cb: (id: string, stage: string, done: number, total: number) => void): () => void;
   onAsrProgress(cb: (ratio: number) => void): () => void;
       onExportProgress(cb: (ratio: number) => void): () => void;
-      onProxyReady(cb: (url: string) => void): () => void;
-      onProxyProgress(cb: (ratio: number) => void): () => void;
+      onProxyReady(cb: (url: string,path:string) => void): () => void;
+      onProxyProgress(cb: (ratio: number,path:string) => void): () => void;
       onThumbsReady(
-        cb: (thumbs: { intervalSec: number; images: ArrayBuffer[] }) => void,
+        cb: (thumbs: { intervalSec: number; images: ArrayBuffer[] },path:string) => void,
       ): () => void;
       onSmokeOpen(cb: (path: string, review: boolean) => void): () => void;
       onSmokePlay(cb: () => void): () => void;

@@ -1,3 +1,4 @@
+import {engine} from "../audio/PreviewEngine";
 import { useEffect, useRef, useState } from "react";
 import type { CutPlan, PresenterLayout } from "@roughcut/core/pure";
 import { useStore } from "../store";
@@ -64,7 +65,7 @@ export function ComposedPlayer({plan,layout,visible}: Props) {
   return <>
     {url && <video ref={ref} src={url} data-composed-preview="" playsInline preload="auto"
       style={{visibility:visible && ready?"visible":"hidden"}}
-      onLoadedMetadata={e=>{for(const t of Array.from(e.currentTarget.textTracks))t.mode="disabled";}}
+      onLoadedMetadata={e=>{e.currentTarget.volume=engine.volume;for(const t of Array.from(e.currentTarget.textTracks))t.mode="disabled";}}
       onLoadedData={()=>setReady(true)} onError={()=>setError("无法解码编排预览")}
       onEnded={()=>{if(visible && playing){useStore.setState({playhead:snapshot.plan.keepSegments.at(-1)?.[1] ?? 0});useStore.getState().settlePlayback();}}}/>}
     {visible && (!ready || error) && <div className="video-placeholder" role="status">{error?

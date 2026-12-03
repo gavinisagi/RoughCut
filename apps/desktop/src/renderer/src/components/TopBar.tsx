@@ -1,8 +1,10 @@
+import {batch} from "../batch-edit";
+import {useDismissDetails} from "./useDismissDetails";
 import {project} from "../project";
 import {addAssets,perform,renderTrack,restoreProject,saveProject} from "../project-actions";
 import { useRef } from "react";
 import { useStore } from "../store";
-import { basename, fmtTime } from "../util";
+
 
 export function TopBar() {
   const session = useStore((s) => s.session);
@@ -12,31 +14,23 @@ export function TopBar() {
   const setSettingsOpen = useStore((s) => s.setSettingsOpen);
   const loading = useStore((s) => s.loading);
 
-  const {assets,clips}=project();
+  const {assets,clips,name}=project();
   const picker = useRef<HTMLInputElement>(null);
+  const menu=useDismissDetails();
+  const fileMenu=useDismissDetails();
+  const multi=batch(s=>s.selection);
+  const history=useStore(s=>s.history);
+  const asr=useStore(s=>s.asrBusy);
   const media = session?.media;
   return (
     <header className="topbar">
       <div className="logo">
-        Rough<span className="logo-accent">Cut</span>
-      </div>
-      <div className="file-info">
-        {media ? (
-          <>
-            <span className="file-name">当前片段 · {basename(plan?.confirmedStage?.original??media.path)}</span>
-            <span className="file-meta">
-              {media.video ? `${media.video.width}x${media.video.height} · ` : "纯音频 · "}
-              {fmtTime(media.durationSec)}
-              {media.video ? ` · ${media.video.codec.toUpperCase()}` : ""}
-            </span>
-          </>
-        ) : (
-          <span className="file-meta">未导入素材</span>
-        )}
+        <span aria-hidden="true" className="brand-play"><svg width="20" height="22" viewBox="0 0 20 22" fill="currentColor"><path d="M2 2.4a1.5 1.5 0 0 1 2.3-1.2L18 9.6a1.7 1.7 0 0 1 0 2.8L6.8 19.2v-5l6-3.3L5.5 6.5v13L2 21z"/></svg></span> RoughCut <small>视频粗剪编辑器</small>
       </div>
       <div className="topbar-actions">
-        <button className="btn icon" title="设置" onClick={() => setSettingsOpen(true)}>
-          ⚙
+        <details ref={fileMenu} className="stage-menu file-menu"><summary className="project-name" title={name}>项目：{name||"未命名项目"}</summary><div onClick={()=>{if(fileMenu.current)fileMenu.current.open=false;}}>
+        <button className="btn" title="设置" onClick={() => setSettingsOpen(true)}>
+          设置
         </button>
         <button className="btn" onClick={() => perform(addAssets())} disabled={!!loading}>
           导入素材
@@ -45,9 +39,15 @@ export function TopBar() {
           const file = e.target.files?.[0]; e.target.value = ""; if (file) perform(restoreProject(file));
         }}/>
         <button className="btn" disabled={!!loading} onClick={() => picker.current?.click()}>打开计划</button>
+        </div></details>
         <button className="btn" onClick={() => perform(assets.length||!plan?saveProject():savePlan())} disabled={!!loading}>
-          保存计划
+          保存项目
         </button>
+        <details ref={menu} className="stage-menu"><summary className="btn" aria-label="保存与阶段历史">▾</summary><div>
+          <button className="btn" disabled={!!(multi||loading||asr||!plan?.transcript||!history)} onClick={()=>{menu.current!.open=false;void useStore.getState().saveCutStage("segment");}}>保存当前语义阶段</button>
+          <label>阶段历史 <select disabled={!!(multi||loading||asr||!history?.stages.length)} value={history?.head??0} onChange={e=>void useStore.getState().switchRoughStage(Number(e.target.value))}>
+            {!history?.stages.length&&<option value={0}>暂无阶段</option>}{history?.stages.map(s=><option key={s.id} value={s.id}>{s.id} · {s.name}</option>)}</select></label>
+        </div></details>
         <button
           className="btn primary"
           disabled={!!loading || (!plan && !clips.length) || (clips.length>0 && clips.every(c=>!c.plan?.keepSegments.length))}

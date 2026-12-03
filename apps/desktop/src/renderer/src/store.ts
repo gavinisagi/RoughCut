@@ -1,3 +1,4 @@
+import {previewRough,roughDraft} from "./rough-draft";
 import { outputTime } from "./stage-time";
 import {project,selectedClip,updateClip} from "./project";
 import {captureCaptions} from "./components/caption-render";
@@ -154,7 +155,7 @@ interface RoughcutState {
   seek(t: number): void;
   compactRequest: number;
   playCompact(from?: number): void;
-  playCut(id: number): void;
+  playCut(id: number,preview?:CutPlan): void;
   playRaw(from?: number): void;
   stopPlayback(): void;
   /** Return to idle, applying any proxy that arrived mid-playback. */
@@ -175,6 +176,7 @@ interface RoughcutState {
   saveSettings(patch: Partial<AppSettings>): void;
   runTranscribe(): Promise<void>;
   runProofread(): Promise<void>;
+  acceptCaptionFixes(ids:number[]): void;
   toggleFix(id:number,start:number): void;
   runReview(): Promise<void>;
   toggleSegmentDropped(id: number): void;
@@ -184,12 +186,41 @@ interface RoughcutState {
 
 let originalSession: SessionPayload | null = null;
 
+type PreparedSource={session:SessionPayload;buffer:AudioBuffer};
+export const preparingMedia=create<{paths:Set<string>}>(()=>({paths:new Set()}));
+const pendingMedia=new Map<string,number>();
+const sources=new WeakMap<SessionPayload["media"],Promise<PreparedSource>>();
+export function prepareSource(media:SessionPayload["media"]){
+  const cached=sources.get(media);if(cached)return cached;
+  pendingMedia.set(media.path,(pendingMedia.get(media.path)??0)+1);
+  preparingMedia.setState({paths:new Set(pendingMedia.keys())});
+  const pending=window.roughcut.openVideo(media.path,true).then(async session=>({session,buffer:await engine.prepare(session.previewWav)}));
+  sources.set(media,pending);
+  pending.catch(()=>sources.delete(media)).finally(()=>{
+    const count=(pendingMedia.get(media.path)??1)-1;
+    if(count)pendingMedia.set(media.path,count);else pendingMedia.delete(media.path);
+    preparingMedia.setState({paths:new Set(pendingMedia.keys())});
+  });
+  return pending;
+}
+let activeMedia:SessionPayload["media"]|undefined;
+let openTicket=0;
+let installedClipId:string|undefined;
+const thumbCache=new WeakMap<SessionPayload,Thumbs>();
+const checkedHistories=new WeakMap<SessionPayload["media"],Set<string>>();
+export function cancelSourceSwitch(){openTicket++;installedClipId=undefined;}
+
+
+const stageCache=new WeakMap<SessionPayload,WeakMap<NonNullable<CutPlan["confirmedStage"]>,SessionPayload>>();
 function stageSession(source: SessionPayload, plan: CutPlan | null | undefined): SessionPayload {
   const stage = plan?.confirmedStage;
   if (!stage || !plan) return source;
+  const cache=stageCache.get(source)??new WeakMap();
+  const cached=cache.get(stage);if(cached)return cached;
   const duration = plan.input.durationSec;
   const {rmsDb,peaks}=stageAnalysis(analysisOf(source),duration,stage.sourceKeep);
-  return {...source, media:{...source.media,durationSec:duration}, analysisDurationSec:duration, rmsDb, peaks};
+  const session={...source, media:{...source.media,durationSec:duration}, analysisDurationSec:duration, rmsDb, peaks};
+  cache.set(stage,session);stageCache.set(source,cache);return session;
 }
 
 function playStage(ranges: CutPlan["keepSegments"], callbacks: import("./audio/PreviewEngine").PlayCallbacks) {
@@ -266,7 +297,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
     const original=plan.confirmedStage?.original??plan.input.path;
     set({loading:target===undefined?"正在保存粗剪阶段…":"正在恢复阶段…"});
     try {
-      const next=target===undefined?await window.roughcut.confirmStage(plan,history.revision,selectedClip()?.id):
+      const next=target===undefined?await window.roughcut.confirmStage(roughDraft(plan)??plan,history.revision,selectedClip()?.id,plan):
         await window.roughcut.stages(original,history.revision,plan,target,undefined,undefined,selectedClip()?.id);
       if(!next.plan) throw Error("阶段缺少剪辑计划");
       if (get().session !== session || !originalSession) return false;
@@ -325,16 +356,40 @@ export const useStore = create<RoughcutState>((set, get) => ({
 
   async openPath(path) {
     const name = path.split(/[\\/]/).pop() ?? path;
-    set({ loading: `正在分析 ${name} …`, error: null });
+    const ticket=++openTicket;
+    const clip=selectedClip();
+    const media=project.getState().assets.find(a=>a.id===clip?.asset)?.media;
+    const same=!!media && activeMedia===media && !!originalSession;
+    if(!same)activeMedia=undefined;
+    if(!get().session||(!same && (!media||!sources.has(media)||preparingMedia.getState().paths.has(path))))set({loading:`正在准备 ${name} …`,error:null});
     if(recomputeTimer){clearTimeout(recomputeTimer);recomputeTimer=null;}
-    originalSession = null;
-    engine.unload();
     try {
-      const clip=selectedClip();
-      const history=await window.roughcut.stages(path,undefined,undefined,undefined,undefined,undefined,clip?.id,!!clip?.history?.revision);
+      const checked=media&&checkedHistories.get(media);
+      const history=clip?.history&&checked?.has(clip.id)?clip.history:await window.roughcut.stages(path,undefined,undefined,undefined,undefined,undefined,clip?.id,!!clip?.history?.revision);
+      if(media&&clip){const ids=checked??new Set<string>();ids.add(clip.id);checkedHistories.set(media,ids);}
+      let activation:Awaited<ReturnType<Window["roughcut"]["activateSource"]>>=null;
+      if(ticket!==openTicket)return;
       const restored=clip?.plan??history.plan;
-      originalSession = await window.roughcut.openVideo(restored?.confirmedStage?.original ?? path);
-      const session = stageSession(originalSession,restored);
+      if(!same || !originalSession){
+        let source:PreparedSource;
+        if(media){
+          source=await prepareSource(media);
+          if(ticket!==openTicket)return;
+          activation=await window.roughcut.activateSource(path,!thumbCache.has(source.session));
+          if(!activation){
+            sources.delete(media);source=await prepareSource(media);
+            if(ticket!==openTicket)return;
+            activation=await window.roughcut.activateSource(path,true);
+            if(!activation)throw Error("素材发生变化，请重新定位");
+          }
+        }else{
+          const session=await window.roughcut.openVideo(path);
+          source={session,buffer:await engine.prepare(session.previewWav)};
+        }
+        if(ticket!==openTicket)return;
+        originalSession=source.session;activeMedia=media;engine.useBuffer(source.buffer);
+      }
+      const session = stageSession(originalSession!,restored);
       // If the main process deemed the codec unplayable, probe whether this
       // machine can hardware-decode it (HEVC on Windows commonly works) and
       // use the original file directly instead of waiting for the proxy.
@@ -342,28 +397,29 @@ export const useStore = create<RoughcutState>((set, get) => ({
       if (!videoUrl && session.originalVideoUrl && probeDirectPlayback(session.media.video?.codec)) {
         videoUrl = session.originalVideoUrl;
       }
+      installedClipId=clip?.id;
       set({
         session,
         presenterOpen: false, manualMode: false, selection: null,
-        plan: null, history: undefined,
+        plan:restored??null,history,loading:null,error:null,
+        ...(restored?{params:restored.params}:{}),
+        selectedSegmentId:null,
         asrBusy: null, asrError: null, asrProgress: 0,
-        videoUrl,
-        proxyUrl: null,
+        videoUrl:same?get().videoUrl:activation?.proxy??videoUrl,
+        proxyUrl:same?get().proxyUrl:activation?.proxy??null,
         pendingVideoUrl: null,
-        proxyProgress: session.proxyPending ? 0 : null,
-        thumbs: null,
-        playhead: 0,
+        proxyProgress:same?get().proxyProgress:session.proxyPending&&!activation?.proxy?0:null,
+        thumbs:same?get().thumbs:thumbCache.get(originalSession!)??null,
+        playhead:restored?.keepSegments[0]?.[0]??0,
         selectedCutId: null,
         playMode: "idle",
       });
+      if(activation?.thumbs)void get().thumbsReady(activation.thumbs);
       // Analyze immediately with current params: instant feedback on import.
       if (!restored) get().recompute();
-      if (get().session !== session) return;
-      set({history,...(restored ? {plan:restored,params:restored.params} : {})});
-      set({ loading: `正在准备试听音频 …` });
-      await engine.load(session.previewWav);
-      set({ loading: null });
+
     } catch (err) {
+      if(ticket!==openTicket)return;
       set({
         loading: null,
         error: err instanceof Error ? err.message : String(err),
@@ -384,12 +440,12 @@ export const useStore = create<RoughcutState>((set, get) => ({
     const { session, params } = get();
     if (!session) return;
     // ASR rows keep their source times while waveform parameters change.
-    const plan = recomputeInstance(session.media, analysisOf(session), params, get().plan);
-    const selected = get().selectedCutId;
-    set({
-      plan,
-      selectedCutId: selected !== null && plan.cuts.some((c) => c.id === selected) ? selected : null,
-    });
+    const base=get().plan;
+    const plan = recomputeInstance(session.media, analysisOf(session), params, base);
+    if(base){previewRough(base,plan);return;}
+    const committed = normalizePlan({...plan, cuts: plan.cuts.filter(c => c.kind !== "pause")});
+    previewRough(committed, plan);
+    set({plan: committed, selectedCutId: null});
   },
 
   commitSelection() {
@@ -476,8 +532,8 @@ export const useStore = create<RoughcutState>((set, get) => ({
     set({ playMode: "compact" });
   },
 
-  playCut(id) {
-    const { plan } = get();
+  playCut(id,preview) {
+    const plan=preview??get().plan;
     if (!plan) return;
     const cut = plan.cuts.find((c) => c.id === id);
     if (!cut) return;
@@ -556,7 +612,9 @@ export const useStore = create<RoughcutState>((set, get) => ({
       ),
     );
     if(originalSession!==source){bitmaps.forEach(b=>b.close());return;}
-    set({ thumbs: { intervalSec: payload.intervalSec, bitmaps } });
+    const thumbs={intervalSec:payload.intervalSec,bitmaps};
+    if(source)thumbCache.set(source,thumbs);
+    set({thumbs});
   },
 
   videoFailed() {
@@ -648,6 +706,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
   async runTranscribe() {
     const { session, plan } = get();
     if (!session || !plan || get().asrBusy) return;
+    const owner=selectedClip()?.id;
     const finish=startAnalysis(plan);
     set({ asrBusy: "transcribe", asrProgress: 0, asrError: null });
     try {
@@ -667,11 +726,11 @@ export const useStore = create<RoughcutState>((set, get) => ({
         segments: result.segments,
       };
       const current = get();
-      if (current.session === session && current.plan) set({ plan: withTranscript(current.plan, transcript), activeTab: "review" });
+      if (current.session === session && selectedClip()?.id===owner && current.plan) set({ plan: withTranscript(current.plan, transcript), activeTab: "review" });
       else finish(withTranscript(plan,transcript));
-      if (get().session === session) set({ asrBusy: null });
+      if (get().session === session && selectedClip()?.id===owner) set({ asrBusy: null });
     } catch (err) {
-      if (get().session === session) set({ asrBusy: null, asrError: err instanceof Error ? err.message : String(err) });
+      if (get().session === session && selectedClip()?.id===owner) set({ asrBusy: null, asrError: err instanceof Error ? err.message : String(err) });
     }
   },
 
@@ -679,6 +738,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
     const {plan,session,asrBusy} = get();
     const transcript = plan?.transcript;
     if (!session || !transcript || asrBusy) return;
+    const owner=selectedClip()?.id;
     const finish=startAnalysis(plan!);
     set({asrBusy:"proofread",asrError:null});
     try {
@@ -686,10 +746,19 @@ export const useStore = create<RoughcutState>((set, get) => ({
       const current = get().plan;
 
       const segments = transcript.segments.map(row=>({...row,captionFixes:fixes[row.id] ?? []}));
-      if (get().session===session && current?.transcript===transcript) set({plan:{...current,transcript:{...transcript,proofread:true,segments}}});
+      if (get().session===session && selectedClip()?.id===owner && current?.transcript===transcript) set({plan:{...current,transcript:{...transcript,proofread:true,segments}}});
       else finish({...plan!,transcript:{...transcript,proofread:true,segments}});
-    } catch(e) { if (get().session===session) set({asrError:String(e)}); }
-    finally { if (get().session===session) set({asrBusy:null}); }
+    } catch(e) { if (get().session===session && selectedClip()?.id===owner) set({asrError:String(e)}); }
+    finally { if (get().session===session && selectedClip()?.id===owner) set({asrBusy:null}); }
+  },
+  acceptCaptionFixes(ids) {
+    const {plan, asrBusy} = get();
+    if (!plan?.transcript || asrBusy) return;
+    const selected = new Set(ids);
+    const segments = plan.transcript.segments.map(row => selected.has(row.id) && row.captionFixes
+      ? {...row, captionFixes: row.captionFixes.map(f => f.uncertain || f.accepted ? f : {...f, accepted:true})}
+      : row);
+    set({plan:{...plan, transcript:{...plan.transcript, segments}}});
   },
   toggleFix(id,start) {
     const {plan,asrBusy}=get();
@@ -709,11 +778,12 @@ export const useStore = create<RoughcutState>((set, get) => ({
       set({ asrError: "没有可审查的转录文本" });
       return;
     }
+    const owner=selectedClip()?.id;
     const finish=startAnalysis(plan);
     set({ asrBusy: "review", asrError: null, reviewProgress: undefined });
     const requestId = crypto.randomUUID();
     const unsubscribe = window.roughcut.onReviewProgress((id, stage, done, total) => {
-      if (id === requestId && get().session === session) set({ reviewProgress: { stage, done, total, since: Date.now() } });
+      if (id === requestId && get().session === session && selectedClip()?.id===owner) set({ reviewProgress: { stage, done, total, since: Date.now() } });
     });
     try {
       const llm = llmConfigOf(settings);
@@ -734,10 +804,10 @@ export const useStore = create<RoughcutState>((set, get) => ({
       const current = get().plan;
       if (current === plan) set({ plan: withTranscript(current, reviewed) });
       else if(get().session!==session) finish(withTranscript(plan,reviewed));
-      else if (get().session === session) set({ asrError: "剪辑计划已变化，请重新分析。" });
-      if (get().session === session) set({ asrBusy: null });
+      else if (get().session === session && selectedClip()?.id===owner) set({ asrError: "剪辑计划已变化，请重新分析。" });
+      if (get().session === session && selectedClip()?.id===owner) set({ asrBusy: null });
     } catch (err) {
-      if (get().session === session) set({ asrBusy: null, asrError: String(err instanceof Error ? err.message : err).replace(/^.*?asr:llm-review.*?Error: /, "") });
+      if (get().session === session && selectedClip()?.id===owner) set({ asrBusy: null, asrError: String(err instanceof Error ? err.message : err).replace(/^.*?asr:llm-review.*?Error: /, "") });
     } finally { unsubscribe(); }
   },
 
@@ -782,5 +852,5 @@ export const useStore = create<RoughcutState>((set, get) => ({
 
 useStore.subscribe((state,prev)=>{
  const id=project.getState().selected;
- if(id && state.plan && !state.loading && (state.plan!==prev.plan || state.history!==prev.history || prev.loading)) updateClip(id,{plan:state.plan,history:state.history});
+ if(id && id===installedClipId && state.plan && !state.loading && (state.plan!==prev.plan || state.history!==prev.history || prev.loading)) updateClip(id,{plan:state.plan,history:state.history});
 });

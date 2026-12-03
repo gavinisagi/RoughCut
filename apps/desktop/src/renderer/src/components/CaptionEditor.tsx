@@ -15,6 +15,7 @@ export function CaptionEditor() {
   </div>;
 
   const rows = transcript.segments;
+  const visible = find ? rows.filter(row => captionText(row).includes(find)) : rows;
   const matches = find ? rows.reduce((n,row) => n + captionText(row).split(find).length - 1,0) : 0;
   function change(transform: (row: SpeechSegment) => SpeechSegment, batch = false) {
     const {plan,asrBusy} = useStore.getState();
@@ -42,10 +43,10 @@ export function CaptionEditor() {
         onClick={() => change(row => replaceCaption(row,find,replacement),true)}>全部替换</button>
     </div>
     <div className="caption-count" aria-live="polite">
-      {find ? `全文匹配 ${matches} 处` : `共 ${rows.length} 条字幕`}
+      {find ? `${visible.length} 条字幕 · 匹配 ${matches} 处` : `共 ${rows.length} 条字幕`}
       {undo?.after === transcript && <button className="btn small" disabled={busy} onClick={revert}>撤销替换</button>}
     </div>
-    {rows.map(row => <div key={row.id} className="caption-row">
+    {visible.map(row => <div key={row.id} className="caption-row">
       <button className="btn small mono" disabled={row.timingUnavailable} onClick={() => locate(row)}
         title="定位到字幕起点">{row.timingUnavailable ? "时间待定" : fmtTime(row.start)}</button>
       <input aria-label={`第 ${row.id} 条字幕`} value={captionText(row)} disabled={busy}

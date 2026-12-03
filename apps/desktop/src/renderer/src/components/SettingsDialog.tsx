@@ -6,6 +6,7 @@ export function SettingsDialog() {
   const settings = useStore((s) => s.settings);
   const saveSettings = useStore((s) => s.saveSettings);
   const setSettingsOpen = useStore((s) => s.setSettingsOpen);
+  const [section,setSection]=useState<"llm"|"audio">("llm");
   const [form, setForm] = useState(settings);
 
   const generation = useRef(0);
@@ -39,24 +40,25 @@ export function SettingsDialog() {
   return (
     <div className="modal-backdrop" onClick={() => setSettingsOpen(false)}>
       <div className="modal settings-dialog" onClick={(e) => e.stopPropagation()}>
-        <h3 className="card-title">设置</h3>
+        <header className="settings-title"><h3>模型设置</h3><nav><button className="btn" aria-pressed={section==="llm"} onClick={()=>setSection("llm")}>语义模型</button><button className="btn" aria-pressed={section==="audio"} onClick={()=>setSection("audio")}>本地转录</button></nav></header>
+        <section hidden={section!=="audio"}>
 
         <h4 className="settings-group">转录（whisper.cpp）</h4>
         <label className="field">
-          <span>whisper-cli 路径（留空则自动探测：环境变量 → PATH → ~\tools\whisper\bin）</span>
+          <span>Whisper 程序路径</span>
           <input
             value={form.whisperCli}
             spellCheck={false}
-            placeholder="C:\\Users\\你\\tools\\whisper\\bin\\Release\\whisper-cli.exe"
+            placeholder="自动探测，或填写本机路径"
             onChange={(e) => setForm({ ...form, whisperCli: e.target.value })}
           />
         </label>
         <label className="field">
-          <span>模型文件路径（留空则自动探测 ~\tools\whisper\models 下最大的 ggml-*.bin）</span>
+          <span>Whisper 模型路径</span>
           <input
             value={form.whisperModel}
             spellCheck={false}
-            placeholder="C:\\Users\\你\\tools\\whisper\\models\\ggml-large-v3-turbo.bin"
+            placeholder="自动探测，或填写本机路径"
             onChange={(e) => setForm({ ...form, whisperModel: e.target.value })}
           />
         </label>
@@ -69,7 +71,7 @@ export function SettingsDialog() {
           />
         </label>
 
-        <h4 className="settings-group">语义修剪</h4>
+        </section><section hidden={section!=="llm"}><h4 className="settings-group">语义审查服务</h4>
         <label className="field">
           <span>模型提供方</span>
           <select value={form.reviewProvider} onChange={e => {
@@ -113,6 +115,7 @@ export function SettingsDialog() {
           />
         </label>
         </>)}
+        <section className="model-test-card"><strong>样例审查</strong>
         <button type="button" className="btn" disabled={testing} onClick={test}>
           {testing ? "测试中…" : "测试 LLM"}
         </button>
@@ -127,9 +130,10 @@ export function SettingsDialog() {
             </>
           ) : result ? "测试失败 · " + result.message : "用两段示例口播测试当前配置。"}
         </div>
+        </section>
         {form.reviewProvider === "http" && <p className="param-note">填写 API Key 后可分析转录；本地转录可独立使用。</p>}
 
-        <div className="modal-actions">
+        </section><div className="modal-actions">
           <button className="btn" onClick={() => setSettingsOpen(false)}>
             取消
           </button>
