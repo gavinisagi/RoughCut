@@ -78,6 +78,12 @@ fresh transcription for dual alignment.
 
 规格提交前同时运行 OpenSpec 严格校验和 `npm run lint:spec -- <change-id>`。整合旧工作树、准备 PR 时再运行全量 `npm run lint:spec`。PR 检查会自动执行全量配图校验，避免分支缺少脚本时漏检。
 
+### UI 变更的 PR 正文配图
+
+涉及界面或可见交互变化的 PR，必须在 **PR 正文**再次嵌入展示该变化的设计示意图，让评审者打开 PR 即可看到。使用 Markdown 图片语法 `![关键场景](图片地址)`，保留 `design.md` 中的图片与来源记录。引用仓库图片时，使用指向评审版本的 GitHub 文件地址并加上 `?raw=true`。更新正文后检查 GitHub 上的实际渲染。
+
+已有可运行界面时，优先将**设计示意图与实机截图**放在正文同一个两列表格中，分别标明「预期设计」和「实际运行」，也可合成一张带这两个标签的对比图。两侧尽量使用相同的素材、选区、操作步骤和界面状态；在图下说明值得评审的差异。实机截图取自隔离环境，使用合成素材，并注明构建版本和场景。仍处于设计阶段时，正文先展示示意图，待实现后再补实机对照。
+
 ## Spec-driven changes
 
 For a change to observable behavior or a shared contract, start a feature branch
