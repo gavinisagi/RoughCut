@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change add-codex-review-debug. Update Purpose after archive.
+规定桌面剪辑中的Explicit Codex review selection、Atomic and diagnosable review，明确用户在工作区内启动操作、查看结果及恢复编辑时应当观察到的行为，并为后续桌面回归验证提供验收依据。
 
 ## Requirements
 

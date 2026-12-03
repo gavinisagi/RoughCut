@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change multi-source-timeline. Update Purpose after archive.
+规定桌面剪辑中的项目素材库与顺序主轨、剪辑操作归属轨道片段、预览导出与项目恢复、从素材库批量插入轨道片段、可维护的素材库与按时长显示的空轨、主轨连续画面与同步波形，明确用户在工作区内启动操作、查看结果及恢复编辑时应当观察到的行为，并为后续桌面回归验证提供验收依据。
 
 ## Requirements
 

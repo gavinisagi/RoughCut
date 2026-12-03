@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change canvas-presenter-placement. Update Purpose after archive.
+规定桌面剪辑中的Place a circular presenter in a selected interval，明确用户在工作区内启动操作、查看结果及恢复编辑时应当观察到的行为，并为后续桌面回归验证提供验收依据。
 
 ## Requirements
 

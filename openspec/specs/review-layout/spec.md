@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change unblock-semantic-selection. Update Purpose after archive.
+规定桌面剪辑中的随时进入精剪、选择、试听和恢复优先、校对行可扫描，明确用户在工作区内启动操作、查看结果及恢复编辑时应当观察到的行为，并为后续桌面回归验证提供验收依据。
 
 ## Requirements
 

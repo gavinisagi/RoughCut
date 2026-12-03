@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change add-subtitle-styles. Update Purpose after archive.
+规定桌面剪辑中的预览里选择和调整字幕样式、本机字体与安全区，明确用户在工作区内启动操作、查看结果及恢复编辑时应当观察到的行为，并为后续桌面回归验证提供验收依据。
 
 ## Requirements
 
