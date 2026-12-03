@@ -6,6 +6,7 @@ export * from "./plan.js";
 export * from "./export.js";
 export * from "./transcribe.js";
 export * from "./review.js";
+export * from "./codex-review.js";
 
 import { analyzeAudio } from "./analysis.js";
 import { probeMedia } from "./ffmpeg.js";
@@ -30,3 +31,7 @@ export async function analyzeFile(
   const plan = buildPlan(media, analysis, merged);
   return { media, analysis, plan };
 }
+
+export * from "./test-review-settings.js";
+export * from "./presenter.js";
+export * from "./caption-text.js";

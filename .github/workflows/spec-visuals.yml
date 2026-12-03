@@ -1,0 +1,30 @@
+name: Spec visuals
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm run lint:spec
+  track-ui:
+    # Electron uses the runner's unprivileged user-namespace sandbox.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg xvfb
+      - run: npm ci
+      - run: xvfb-run -a npm run lint:track-ui
+        env:
+          ROUGHCUT_UI_EVIDENCE: ${{ runner.temp }}/roughcut-ui
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: track-ui-evidence
+          path: ${{ runner.temp }}/roughcut-ui
+          if-no-files-found: ignore

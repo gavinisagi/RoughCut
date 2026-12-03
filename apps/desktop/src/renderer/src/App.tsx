@@ -1,13 +1,21 @@
-import { useEffect } from "react";
+import {batch} from "./batch-edit";
+import {BatchPanel} from "./components/BatchPanel";
+import {ProjectTrack,ProjectLibrary} from "./components/ProjectTrack";
+import {project} from "./project";
+import {addAssets,perform} from "./project-actions";
+import { useEffect,useState } from "react";
 import { useStore } from "./store";
 import { TopBar } from "./components/TopBar";
-import { VideoPane } from "./components/VideoPane";
-import { ParamsPanel } from "./components/ParamsPanel";
-import { Timeline } from "./components/Timeline";
+
+import { TrimWorkspace } from "./components/TrimWorkspace";
+
 import { ExportDialog } from "./components/ExportDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 
 export function App() {
+  const multi=batch(s=>s.selection);
+  const [dragAssets,setDragAssets]=useState<string[]>([]);
+  const hasAssets=project(p=>!!p.assets.length);
   const session = useStore((s) => s.session);
   const loading = useStore((s) => s.loading);
   const error = useStore((s) => s.error);
@@ -16,13 +24,16 @@ export function App() {
   const settingsOpen = useStore((s) => s.settingsOpen);
 
   useEffect(() => {
-    const offProxy = window.roughcut.onProxyReady((url) => {
+    const offProxy = window.roughcut.onProxyReady((url,path) => {
+      if(useStore.getState().session?.media.path!==path)return;
       useStore.getState().proxyReady(url);
     });
-    const offProgress = window.roughcut.onProxyProgress((ratio) => {
+    const offProgress = window.roughcut.onProxyProgress((ratio,path) => {
+      if(useStore.getState().session?.media.path!==path)return;
       useStore.getState().setProxyProgress(ratio);
     });
-    const offThumbs = window.roughcut.onThumbsReady((thumbs) => {
+    const offThumbs = window.roughcut.onThumbsReady((thumbs,path) => {
+      if(useStore.getState().session?.media.path!==path)return;
       void useStore.getState().thumbsReady(thumbs);
     });
     const offAsr = window.roughcut.onAsrProgress((ratio) => {
@@ -42,7 +53,7 @@ export function App() {
         }
         if (review) {
           await st().runTranscribe();
-          if (st().plan?.transcript) await st().runReview();
+          if (st().plan?.transcript) { await st().runProofread(); await st().runReview(); }
         }
         await window.roughcut.smokeDone();
       })();
@@ -60,9 +71,11 @@ export function App() {
   // Keyboard: space = compact preview / stop, arrows = cut navigation.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector(".presenter-editor")) return;
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       const st = useStore.getState();
+      if(batch.getState().selection || st.loading || document.querySelector(".project-dock .modal")) return;
       if (e.code === "Space") {
         e.preventDefault();
         if (st.playMode === "idle") st.playCompact();
@@ -87,17 +100,14 @@ export function App() {
         </div>
       )}
       {loading && <div className="banner loading">{loading}</div>}
-      {session ? (
-        <>
-          <div className="main-row">
-            <VideoPane />
-            <ParamsPanel />
-          </div>
-          <Timeline />
-        </>
-      ) : (
-        <EmptyState />
-      )}
+      <div className="project-workspace">
+        <ProjectLibrary onDragAssets={setDragAssets}/>
+        {session ? <TrimWorkspace multi={multi}/> : multi ? <BatchPanel ids={multi}/> : hasAssets
+          ? <div className="empty-state">从素材库拖入片段，选择轨道片段开始剪辑</div>
+          : <EmptyState/>}
+      </div>
+
+      <ProjectTrack dragAssets={dragAssets}/>
       {exportOpen && <ExportDialog />}
       {settingsOpen && <SettingsDialog />}
     </div>
@@ -105,7 +115,6 @@ export function App() {
 }
 
 function EmptyState() {
-  const importVideo = useStore((s) => s.importVideo);
   const loading = useStore((s) => s.loading);
   return (
     <div
@@ -113,17 +122,14 @@ function EmptyState() {
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
-        const file = e.dataTransfer.files[0];
-        if (!file) return;
-        const path = window.roughcut.getPathForFile(file);
-        if (path) void useStore.getState().openPath(path);
+        perform(addAssets(Array.from(e.dataTransfer.files,f=>window.roughcut.getPathForFile(f))));
       }}
     >
       <div className="empty-card">
         <div className="empty-logo">RoughCut</div>
         <p className="empty-sub">口播视频一键粗剪 — 自动把停顿收紧到目标节奏</p>
-        <button className="btn primary big" onClick={() => void importVideo()} disabled={!!loading}>
-          导入视频
+        <button className="btn primary big" onClick={() => perform(addAssets())} disabled={!!loading}>
+          导入素材
         </button>
         <p className="empty-hint">或将视频文件拖拽到此处 · 支持 mp4 / mov / mkv / 音频文件</p>
         <ol className="empty-steps">

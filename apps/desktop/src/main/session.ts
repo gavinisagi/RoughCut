@@ -1,17 +1,17 @@
+import {trackOverview} from "./track-overview";
+import {sourceAudio,sourceData} from "./source-analysis";
 /**
- * One media session at a time: probe + analysis + preview assets in a temp dir.
+ * Read-only source preparation and preview files owned by one media asset.
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   ANALYSIS_SAMPLE_RATE,
-  analyzeAudio,
+  analyzeAudio, runFfmpeg,
   chromiumCanPlay,
-  extractThumbnails,
   extractWav,
   makeProxy,
-  probeMedia,
   type MediaInfo,
 } from "@roughcut/core";
 
@@ -59,8 +59,23 @@ export function fromMediaUrl(url: string): string {
 export class MediaSession {
   private tempDir: string | null = null;
   private proxyToken = 0;
+  get generation() { return this.proxyToken; }
   /** Source path of the currently open media (for transcribe etc.). */
   currentPath: string | null = null;
+
+  private previewFiles = new Set<string>();
+
+  previewPath(): string {
+    if (!this.tempDir) throw Error("请先打开口播素材");
+    const file = join(this.tempDir, crypto.randomUUID() + ".mp4");
+    this.previewFiles.add(file);
+    return file;
+  }
+
+  releasePreview(file: string) {
+    if (!this.previewFiles.delete(file)) return;
+    try { rmSync(file, {force:true}); } catch { /* Session disposal retries locked files. */ }
+  }
 
   async open(
     path: string,
@@ -73,13 +88,13 @@ export class MediaSession {
     const token = ++this.proxyToken;
     this.currentPath = path;
 
-    const media = await probeMedia(path);
-    if (!media.audio) throw new Error("该文件没有音轨，无法按语音停顿剪辑。");
-
-    const analysis = await analyzeAudio(path);
-
+    const media = await sourceData(path).media;
     const previewWavPath = join(this.tempDir, "preview.wav");
-    await extractWav(path, previewWavPath, 44100);
+    if (media.audio) await extractWav(path, previewWavPath, 44100);
+    else await runFfmpeg(["-f","lavfi","-i","anullsrc=r=44100:cl=mono","-t",String(media.durationSec),previewWavPath]);
+    const analysis = media.audio ? await sourceAudio(path) : await analyzeAudio(previewWavPath);
+    // Silent video is visual material. Preserve its duration in the initial cut.
+    if (!media.audio) analysis.rmsDb.fill(0);
     const wavBuf = readFileSync(previewWavPath);
     const previewWav = wavBuf.buffer.slice(
       wavBuf.byteOffset,
@@ -119,22 +134,13 @@ export class MediaSession {
     // Filmstrip thumbnails in the background: instant low-res scrub preview
     // regardless of whether the <video> element can keep up.
     if (media.video && onThumbsReady) {
-      const thumbsDir = join(this.tempDir, "thumbs");
-      mkdirSync(thumbsDir);
-      void extractThumbnails(path, thumbsDir, { durationSec: media.durationSec })
-        .then(({ intervalSec, count }) => {
-          if (token !== this.proxyToken) return;
-          const images: ArrayBuffer[] = [];
-          for (let i = 1; i <= count; i++) {
-            const buf = readFileSync(join(thumbsDir, `thumb_${String(i).padStart(5, "0")}.jpg`));
-            images.push(
-              buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer,
-            );
-          }
-          onThumbsReady({ intervalSec, images });
-        })
+      void trackOverview(path,"detail").then(({frames,interval})=>{
+        if(token!==this.proxyToken)return;
+        const images=frames.map(buf=>buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength) as ArrayBuffer);
+        onThumbsReady({intervalSec:interval,images});
+      })
         .catch((err) => {
-          console.error("thumbnail extraction failed:", err);
+          if(token===this.proxyToken) console.error("thumbnail extraction failed:", err);
         });
     }
 
@@ -154,6 +160,7 @@ export class MediaSession {
   }
 
   dispose(): void {
+    this.previewFiles.clear();
     this.proxyToken++;
     this.currentPath = null;
     if (this.tempDir) {

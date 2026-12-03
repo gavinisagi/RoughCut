@@ -1,0 +1,49 @@
+import {project,updateClip} from "../project";
+import {roughDraft,useDraftRevision,previewRough} from "../rough-draft";
+import {useEffect,useState} from "react";
+import {batch,runBatch} from "../batch-edit";
+import {useStore} from "../store";
+import {RoughFields} from "./ParamsPanel";
+export function BatchPanel({ids}:{ids:string[]}) {
+  const [params,setParams]=useState(()=>useStore.getState().params);
+  const running=batch(s=>s.running);
+  const busy=useStore(s=>!!(s.loading||s.asrBusy));
+  useDraftRevision();
+  const clips=project(p=>p.clips);
+  const ready=clips.filter(c=>ids.includes(c.id)&&c.plan&&roughDraft(c.plan)&&JSON.stringify(roughDraft(c.plan)?.params)===JSON.stringify(params));
+  const [confirm,setConfirm]=useState(false);
+  function apply(){
+    for(const c of ready){
+      const draft=roughDraft(c.plan);
+      if(!draft)continue;
+      if(project.getState().selected===c.id)useStore.setState({plan:draft,params:draft.params});
+      else updateClip(c.id,{plan:draft});
+    }
+    setConfirm(false);
+  }
+  const [changed,setChanged]=useState(false);
+  useEffect(()=>{
+    if(!changed)return;
+    let live=true;
+    const timer=setTimeout(async()=>{
+      for(const id of ids){
+        const base=project.getState().clips.find(c=>c.id===id)?.plan;
+        if(!live||!base)return;
+        try{
+          const draft=await window.roughcut.recomputeClip(base,params);
+          if(live&&project.getState().clips.find(c=>c.id===id)?.plan===base)previewRough(base,draft);
+        }catch(error){if(live)useStore.setState({error:String(error)});}
+      }
+    },250);
+    return ()=>{live=false;clearTimeout(timer);};
+  },[ids,params,changed]);
+  if(!ids.length)return <div className="empty-state">请选择主轨片段</div>;
+  return <section className="batch-panel panel card">
+    <h3>已选 {ids.length} 个片段</h3>
+    <RoughFields params={params} setParam={(key,value)=>{setChanged(true);setConfirm(false);setParams(p=>({...p,[key]:value}));}}/>
+    <div className="batch-actions">{(["粗剪","精剪"] as const).map(action=>
+      <button key={action} className="btn primary" disabled={running||busy}
+        onClick={()=>void runBatch(ids,action,params)}>{action}（{ids.length} 段）</button>)}</div>
+    {!!ready.length&&<div className="rough-confirm">{confirm?<><p>将已预览的停顿从 {ready.length} 段主轨中移除？</p><button className="btn" onClick={()=>setConfirm(false)}>取消</button><button className="btn primary" onClick={apply}>应用到主轨</button></>:<button className="btn primary" onClick={()=>setConfirm(true)}>确认粗剪</button>}</div>}
+  </section>;
+}

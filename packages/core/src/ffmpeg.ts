@@ -218,11 +218,11 @@ export interface ThumbnailResult {
 export async function extractThumbnails(
   path: string,
   outDir: string,
-  opts: { durationSec: number; height?: number; onProgress?: ProgressCallback } = { durationSec: 0 },
+  opts: { durationSec: number; height?: number; maxFrames?: number; onProgress?: ProgressCallback } = { durationSec: 0 },
 ): Promise<ThumbnailResult> {
   const height = opts.height ?? 120;
   const duration = Math.max(0.001, opts.durationSec);
-  const intervalSec = Math.min(2, Math.max(0.5, duration / 300));
+  const intervalSec = opts.maxFrames ? Math.max(Math.min(duration,.5),duration/opts.maxFrames) : Math.min(2, Math.max(0.5, duration / 300));
   await runFfmpeg(
     [
       "-v", "error", "-stats",
@@ -267,4 +267,22 @@ export async function makeProxy(
     ],
     { expectedDurationSec: opts.expectedDurationSec, onProgress: opts.onProgress },
   );
+}
+
+/** Presentation timestamps for frame stepping, including variable-rate clips. */
+export async function videoFrameTimes(path: string): Promise<number[]> {
+  const args = ["-v","error","-select_streams","v:0","-show_frames","-show_entries",
+    "frame=best_effort_timestamp_time","-of","csv=p=0",path];
+  return new Promise((resolve, reject) => {
+    const child = spawn(ffprobePath(), args, { windowsHide: true });
+    let text = "";
+    child.stdout.on("data", chunk => { text += chunk; });
+    child.stderr.resume();
+    child.on("error", reject);
+    child.on("close", code => {
+      const times = text.split("\n").map(line => parseFloat(line)).filter(Number.isFinite);
+      if (code || !times.length) return reject(new Error("无法读取视频帧时间"));
+      resolve(times.map(t => t - times[0]));
+    });
+  });
 }

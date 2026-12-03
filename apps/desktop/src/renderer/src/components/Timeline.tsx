@@ -1,6 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { thumbAt, useStore } from "../store";
+import { sourceTime } from "../stage-time";
 import { fmtTime } from "../util";
+import { ManualToolbar } from "./ManualToolbar";
+import { useCallback, useEffect, useRef, useMemo, useState } from "react";
+import { thumbAt, useStore } from "../store";
+import { StageBar, type Layers } from "./StageBar";
+import { loadLayout } from "../presenter-storage";
+import { clipEnd } from "@roughcut/core/pure";
 
 const FILM_H = 48;
 
@@ -22,59 +27,37 @@ const C = {
 };
 
 export function Timeline() {
-  return (
-    <section className="timeline panel">
-      <CutChips />
-      <Waveform />
-    </section>
-  );
+  const session=useStore(s=>s.session);
+  return <StageTimeline key={session?.media.path}/>;
 }
 
-function CutChips() {
-  const plan = useStore((s) => s.plan);
-  const selectedCutId = useStore((s) => s.selectedCutId);
-  const playCut = useStore((s) => s.playCut);
-  const toggleCut = useStore((s) => s.toggleCut);
-  const listRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (selectedCutId === null) return;
-    const el = listRef.current?.querySelector(`[data-cut="${selectedCutId}"]`);
-    el?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
-  }, [selectedCutId]);
-
-  if (!plan) return null;
-  return (
-    <div className="cut-chips" ref={listRef}>
-      <span className="chips-label">
-        剪辑点<span className="chips-count">{plan.stats.cutCount}</span>
-      </span>
-      {plan.cuts.length === 0 && <span className="chips-empty">未检测到可剪停顿 — 试试调低最小停顿或调高阈值</span>}
-      {plan.cuts.map((cut) => (
-        <div
-          key={cut.id}
-          data-cut={cut.id}
-          className={`chip ${selectedCutId === cut.id ? "selected" : ""} ${cut.enabled ? "" : "disabled"}`}
-          onClick={() => playCut(cut.id)}
-          title={`停顿 ${fmtTime(cut.pause[0])} – ${fmtTime(cut.pause[1])}，点击试听剪辑后的衔接`}
-        >
-          <span className="chip-id">#{cut.id}</span>
-          <span className="mono">{fmtTime(cut.remove[0])}</span>
-          <span className="chip-removed">-{cut.removedDuration.toFixed(1)}s</span>
-          <input
-            type="checkbox"
-            checked={cut.enabled}
-            onClick={(e) => e.stopPropagation()}
-            onChange={() => toggleCut(cut.id)}
-            title={cut.enabled ? "禁用此切点（误切时）" : "启用此切点"}
-          />
-        </div>
-      ))}
-    </div>
-  );
+function StageTimeline() {
+  const history=useStore(s=>s.history);
+  const [expanded,setExpanded]=useState<Layers>({});
+  const saved=useMemo(()=>{
+    const result:Layers={};
+    const chain=[];
+    for(let id=history?.head ?? 0;id>0;) {
+      const stage=history?.stages.find(s=>s.id===id);
+      if(!stage || stage.parent>=id) break;
+      chain.unshift(stage);id=stage.parent;
+    }
+    chain.forEach((s,i)=>{result[s.cutGroup ?? (i===0?"pause":"segment")]=true;});
+    return result;
+  },[history]);
+  const visible=useMemo(()=>({
+    pause:expanded.pause ?? !saved.pause,
+    segment:expanded.segment ?? !saved.segment,
+    manual:expanded.manual ?? !(saved.pause && saved.segment)
+  }),[expanded,saved]);
+  return <section className="timeline panel">
+    <ManualToolbar/>
+    <StageBar expanded={expanded} saved={saved} setLayer={(kind,open)=>setExpanded(prev=>({...prev,[kind]:open}))}/>
+    <Waveform visible={visible}/>
+  </section>;
 }
 
-function Waveform() {
+function Waveform({visible}:{visible:Layers}) {
   const session = useStore((s) => s.session);
   const plan = useStore((s) => s.plan);
   const thumbs = useStore((s) => s.thumbs);
@@ -84,6 +67,25 @@ function Waveform() {
   const seek = useStore((s) => s.seek);
   const selectCut = useStore((s) => s.selectCut);
 
+  const editorOpen=useStore(s=>s.presenterOpen);
+  const placements=useMemo(()=>{
+    if(!plan) return [];
+    const layout=loadLayout(plan);
+    if(layout.mode!=="circle") return [];
+    const spans:{start:number;end:number}[]=[];
+    for(const clip of layout.clips) {
+      let output=0;
+      for(const [a,b] of plan.keepSegments) {
+        const lo=Math.max(clip.start,output),hi=Math.min(clipEnd(clip),output+b-a);
+        if(hi>lo) spans.push({start:a+lo-output,end:a+hi-output});
+        output+=b-a;
+      }
+    }
+    return spans;
+  },[plan,editorOpen]);
+  const selection = useStore(s => s.selection);
+  const manualMode = useStore(s => s.manualMode);
+  const anchor = useRef<number | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const filmRef = useRef<HTMLCanvasElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -157,7 +159,7 @@ function Waveform() {
       const gridSec = tileW / pps;
       const firstT = Math.floor(start / gridSec) * gridSec;
       for (let t = firstT; t < start + w / pps; t += gridSec) {
-        const bmp = thumbAt(thumbs, t + gridSec / 2);
+        const bmp = thumbAt(thumbs, plan?.confirmedStage ? sourceTime(plan.confirmedStage.sourceKeep,t + gridSec / 2) : t + gridSec / 2);
         if (!bmp) continue;
         const x = (t - start) * pps;
         ctx.drawImage(bmp, x, 0, tileW, FILM_H);
@@ -173,7 +175,7 @@ function Waveform() {
       ctx.lineTo(px, FILM_H);
       ctx.stroke();
     }
-  }, [thumbs, playhead, size, view, duration, hasVideo]);
+  }, [plan, thumbs, playhead, size, view, duration, hasVideo]);
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -199,7 +201,7 @@ function Waveform() {
     const midY = rulerH + waveH / 2;
     const { peaks, hopSec } = session;
     const frameCount = peaks.length / 2;
-    const cuts = plan?.cuts ?? [];
+    const cuts = plan?.cuts.filter(c=>visible[c.kind]) ?? [];
 
     ctx.fillStyle = C.bg;
     ctx.fillRect(0, 0, w, h);
@@ -229,7 +231,7 @@ function Waveform() {
       const rs = x0(cut.remove[0]);
       const re = x0(cut.remove[1]);
       if (re < 0 || rs > w) continue;
-      const isSeg = cut.kind === "segment";
+      const isSeg = cut.kind !== "pause";
       ctx.fillStyle =
         cut.id === selectedCutId
           ? isSeg ? C.segRemovedSel : C.removedSel
@@ -286,7 +288,7 @@ function Waveform() {
       ctx.lineTo(px, h);
       ctx.stroke();
     }
-  }, [session, plan, playhead, selectedCutId, size, view, duration, filmH, hasVideo]);
+  }, [session, plan, visible, playhead, selectedCutId, size, view, duration, filmH, hasVideo]);
 
   useEffect(() => {
     draw();
@@ -313,7 +315,14 @@ function Waveform() {
     });
   };
 
-  const onMouseDown = (e: React.MouseEvent) => {
+  const onMouseDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    if (manualMode) {
+      const time = timeAt(e.clientX);
+      anchor.current = selection && Math.abs(time-selection.start)*view.pps < 9 ? selection.end :
+        selection && Math.abs(time-selection.end)*view.pps < 9 ? selection.start : time;
+    }
     dragRef.current = { x: e.clientX, start: view.start, moved: false };
   };
   const onMouseMove = (e: React.MouseEvent) => {
@@ -321,6 +330,12 @@ function Waveform() {
     if (!d) return;
     const dx = e.clientX - d.x;
     if (Math.abs(dx) > 3) d.moved = true;
+    if (manualMode && d.moved && anchor.current !== null) {
+      const t = Math.max(0,Math.min(duration,timeAt(e.clientX)));
+      useStore.setState({selection:{start:Math.max(0,Math.min(anchor.current,t)),
+        end:Math.min(duration,Math.max(anchor.current,t)),confirm:false}});
+      return;
+    }
     if (d.moved && duration && size.w) {
       setView((v) => {
         let start = d.start - dx / v.pps;
@@ -334,7 +349,7 @@ function Waveform() {
     dragRef.current = null;
     if (!d || d.moved || !session) return;
     const t = Math.max(0, Math.min(duration, timeAt(e.clientX)));
-    const hit = plan?.cuts.find((c) => c.enabled && t >= c.remove[0] && t <= c.remove[1]);
+    const hit = plan?.cuts.find((c) => visible[c.kind] && c.enabled && t >= c.remove[0] && t <= c.remove[1]);
     if (hit) selectCut(hit.id);
     seek(t);
   };
@@ -344,13 +359,17 @@ function Waveform() {
       ref={wrapRef}
       className="waveform-wrap"
       onWheel={onWheel}
-      onMouseDown={onMouseDown}
-      onMouseMove={onMouseMove}
-      onMouseUp={onMouseUp}
-      onMouseLeave={() => (dragRef.current = null)}
+      onPointerDown={onMouseDown}
+      onPointerMove={onMouseMove}
+      onPointerUp={onMouseUp}
+      onPointerCancel={() => (dragRef.current = null)}
       title="点击定位 · 滚轮缩放 · 拖拽平移"
     >
       {hasVideo && <canvas ref={filmRef} className="film-canvas" />}
+      {placements.map((span,i)=><div key={i} className="placement-band" aria-label="画面编排"
+        style={{left:(span.start-view.start)*view.pps,width:(span.end-span.start)*view.pps,top:filmH}}/>)}
+      {selection && manualMode && <div className="manual-range" style={{left:(selection.start-view.start)*view.pps,
+        width:(selection.end-selection.start)*view.pps,top:filmH}}/>}
       <canvas ref={canvasRef} className="wave-canvas" />
     </div>
   );

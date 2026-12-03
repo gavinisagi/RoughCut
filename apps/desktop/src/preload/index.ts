@@ -1,38 +1,79 @@
+import type { LlmConfig, ReviewTestResult } from "@roughcut/core";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 
 export interface RoughcutApi {
   /** Resolve the on-disk path of a dropped File (File.path was removed in Electron 32). */
+  confirmStage(plan:import("@roughcut/core").CutPlan, revision:number, clipId?:string, base?:import("@roughcut/core").CutPlan): Promise<ReturnType<typeof import("../main/stages").editStages>>;
+  stages(media: string, revision?: number, plan?: import("@roughcut/core").CutPlan, target?: number, name?: string, cutGroup?: "pause" | "segment", clipId?:string, inheritLegacy?:boolean): Promise<ReturnType<typeof import("../main/stages").editStages>>;
+  subtitleFont(id: string): Promise<ArrayBuffer>;
   getPathForFile(file: File): string;
+  layoutFrames(path: string): Promise<number[]>;
+  layoutAsset(): Promise<unknown>;
+  releaseLayoutPreview(url: string): Promise<void>;
+  layoutPreview(plan: unknown, layout: unknown): Promise<string>;
   selectVideo(): Promise<string | null>;
+      selectAssets(): Promise<string[] | null>;
+      recomputeClip(plan:import("@roughcut/core").CutPlan, params:import("@roughcut/core").AnalysisParams): Promise<import("@roughcut/core").CutPlan>;
+      prepareClip(path:string,size:number,params:import("@roughcut/core").AnalysisParams):Promise<import("@roughcut/core").CutPlan>;
+      trackOverview(path:string,level:"wave"|"coarse"|"detail"):Promise<import("../main/track-overview").TrackOverview>;
+      retainSources(paths:string[]):Promise<void>;
+      activateSource(path:string,needThumbs:boolean):Promise<{proxy?:string;thumbs?:import("../main/session").ThumbsPayload}|null>;
+      probeAsset(path:string):Promise<import("@roughcut/core").MediaInfo>;
+      renderTrack(clips:import("../main/project-render").RenderClip[],output?:string):Promise<string>;
   selectSavePath(defaultPath: string): Promise<string | null>;
-  openVideo(path: string): Promise<unknown>;
+  openVideo(path: string,warm?:boolean): Promise<unknown>;
   exportCut(plan: unknown, opts: unknown): Promise<unknown>;
   savePlan(plan: unknown, defaultPath: string): Promise<string | null>;
   reveal(path: string): Promise<void>;
   asrAvailable(override?: string): Promise<boolean>;
   transcribe(opts: unknown): Promise<unknown>;
-  llmReviewRun(segments: unknown, config: unknown): Promise<unknown>;
+  proofread(path:string, rows:import("@roughcut/core").SpeechSegment[]): Promise<Record<number,import("@roughcut/core").CaptionFix[]>>;
+  testLlm(config: LlmConfig | "codex"): Promise<ReviewTestResult>;
+  llmReviewRun(segments: unknown, config: unknown, plan: unknown, opts: unknown, requestId: string, batch?:boolean): Promise<unknown>;
+  onReviewProgress(cb: (id: string, stage: string, done: number, total: number) => void): () => void;
   onAsrProgress(cb: (ratio: number) => void): () => void;
   onExportProgress(cb: (ratio: number) => void): () => void;
-  onProxyReady(cb: (url: string) => void): () => void;
-  onProxyProgress(cb: (ratio: number) => void): () => void;
-  onThumbsReady(cb: (thumbs: { intervalSec: number; images: ArrayBuffer[] }) => void): () => void;
+  onProxyReady(cb: (url: string,path:string) => void): () => void;
+  onProxyProgress(cb: (ratio: number,path:string) => void): () => void;
+  onThumbsReady(cb: (thumbs: { intervalSec: number; images: ArrayBuffer[] },path:string) => void): () => void;
   onSmokeOpen(cb: (path: string, review: boolean) => void): () => void;
   onSmokePlay(cb: () => void): () => void;
   smokeDone(): Promise<void>;
 }
 
 const api: RoughcutApi = {
+  confirmStage:(...args)=>ipcRenderer.invoke("plan:confirm",...args),
+  stages: (...args) => ipcRenderer.invoke("plan:stages", ...args),
+  subtitleFont: (id) => ipcRenderer.invoke("subtitle:font", id),
   getPathForFile: (file) => webUtils.getPathForFile(file),
+  layoutFrames: path => ipcRenderer.invoke("layout:frames", path),
+  layoutAsset: () => ipcRenderer.invoke("layout:asset"),
+  releaseLayoutPreview: url => ipcRenderer.invoke("layout:release",url),
+  layoutPreview: (plan, layout) => ipcRenderer.invoke("layout:preview", plan, layout),
+  selectAssets: () => ipcRenderer.invoke("dialog:selectVideo",true),
+  recomputeClip:(...args)=>ipcRenderer.invoke("project:recompute",...args),
+  prepareClip: (path,size,params) => ipcRenderer.invoke("project:prepareClip",path,size,params),
+  trackOverview:(path,level)=>ipcRenderer.invoke("project:overview",path,level),
+  retainSources:paths=>ipcRenderer.invoke("project:retain",paths),
+  activateSource:(path,needThumbs)=>ipcRenderer.invoke("session:activate",path,needThumbs),
+  probeAsset: path => ipcRenderer.invoke("project:probe",path),
+  renderTrack: (clips,output) => ipcRenderer.invoke("project:render",clips,output),
   selectVideo: () => ipcRenderer.invoke("dialog:selectVideo"),
   selectSavePath: (defaultPath) => ipcRenderer.invoke("dialog:selectSave", defaultPath),
-  openVideo: (path) => ipcRenderer.invoke("session:open", path),
+  openVideo: (path,warm) => ipcRenderer.invoke("session:open", path,warm),
   exportCut: (plan, opts) => ipcRenderer.invoke("session:export", plan, opts),
   savePlan: (plan, defaultPath) => ipcRenderer.invoke("plan:save", plan, defaultPath),
   reveal: (path) => ipcRenderer.invoke("shell:reveal", path),
   asrAvailable: (override) => ipcRenderer.invoke("asr:available", override),
   transcribe: (opts) => ipcRenderer.invoke("asr:transcribe", opts),
-  llmReviewRun: (segments, config) => ipcRenderer.invoke("asr:llm-review", segments, config),
+  proofread:(path,rows)=>ipcRenderer.invoke("asr:proofread",path,rows),
+  testLlm: (config) => ipcRenderer.invoke("asr:test-llm", config),
+  llmReviewRun: (...args) => ipcRenderer.invoke("asr:llm-review", ...args),
+  onReviewProgress: cb => {
+    const listener = (_event: unknown, id: string, stage: string, done: number, total: number) => cb(id,stage,done,total);
+    ipcRenderer.on("asr:review-progress", listener);
+    return () => ipcRenderer.removeListener("asr:review-progress", listener);
+  },
   onAsrProgress: (cb) => {
     const listener = (_e: unknown, ratio: number) => cb(ratio);
     ipcRenderer.on("asr:progress", listener);
@@ -44,18 +85,18 @@ const api: RoughcutApi = {
     return () => ipcRenderer.removeListener("export:progress", listener);
   },
   onProxyReady: (cb) => {
-    const listener = (_e: unknown, url: string) => cb(url);
+    const listener = (_e: unknown, url: string,path:string) => cb(url,path);
     ipcRenderer.on("session:proxy-ready", listener);
     return () => ipcRenderer.removeListener("session:proxy-ready", listener);
   },
   onProxyProgress: (cb) => {
-    const listener = (_e: unknown, ratio: number) => cb(ratio);
+    const listener = (_e: unknown, ratio: number,path:string) => cb(ratio,path);
     ipcRenderer.on("session:proxy-progress", listener);
     return () => ipcRenderer.removeListener("session:proxy-progress", listener);
   },
   onThumbsReady: (cb) => {
-    const listener = (_e: unknown, thumbs: { intervalSec: number; images: ArrayBuffer[] }) =>
-      cb(thumbs);
+    const listener = (_e: unknown, thumbs: { intervalSec: number; images: ArrayBuffer[] },path:string) =>
+      cb(thumbs,path);
     ipcRenderer.on("session:thumbs-ready", listener);
     return () => ipcRenderer.removeListener("session:thumbs-ready", listener);
   },

@@ -176,3 +176,9 @@ Roadmap lives in [docs/STATUS.md](docs/STATUS.md). Contributions welcome — see
 ## License
 
 [MIT](LICENSE). FFmpeg is a separate runtime dependency installed by the user and licensed under its own terms.
+
+Select a waveform range and open **编排选区画面**. Drag outward from the face to draw the source circle, choose a background image or video, then drag the portrait directly on the composition canvas. Drag its corner handle to resize. Save before exporting; each interval has independent framing.
+
+For a manual cut, enable waveform selection, drag across the source audio, and adjust either edge. Selecting transcript text also locates the range. Confirm the bounds when only segment timestamps are available. Audition the join, apply the cut, and use Undo or the cut list to restore it. Save and reopen the plan to resume editing.
+
+After transcription, open **字幕编辑** to correct individual captions or replace a literal phrase throughout the project. Edits update the player immediately and persist in saved plans. MP4 exports include a default selectable subtitle track.

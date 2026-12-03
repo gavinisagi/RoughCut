@@ -13,7 +13,10 @@
     "test": "npm run test -w @roughcut/core",
     "test:e2e": "npm run test:e2e -w @roughcut/cli",
     "dev:desktop": "npm run dev -w roughcut-desktop",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint:spec": "node scripts/lint-spec-visuals.mjs",
+    "lint:track-ui": "npm run build && npm run build -w roughcut-desktop && electron scripts/lint-track-ui.cjs",
+    "spec": "node openspec/tooling/node_modules/@fission-ai/openspec/bin/openspec.js"
   },
   "engines": {
     "node": ">=20"
