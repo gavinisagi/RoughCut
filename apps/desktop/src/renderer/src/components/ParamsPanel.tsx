@@ -1,13 +1,17 @@
+import {useEffect,useState} from "react";
+import {useRoughDraft,previewRough} from "../rough-draft";
+import {withCutEnabled} from "@roughcut/core/pure";
 import { roughStagePreview } from "@roughcut/core/pure";
 import { CaptionEditor } from "./CaptionEditor";
 import { useStore } from "../store";
-import { fmtDuration, fmtTime } from "../util";
+import { fmtTime } from "../util";
 import { ReviewPanel } from "./ReviewPanel";
 
 export function ParamsPanel() {
-  const activeTab = useStore((s) => s.activeTab);
+  const tab = useStore((s) => s.activeTab);
   const setActiveTab = useStore((s) => s.setActiveTab);
   const plan = useStore((s) => s.plan);
+  const activeTab=tab==="captions"&&!plan?.transcript?"review":tab;
   const recommendCount =
     plan?.transcript?.segments.filter((s) => s.verdict === "drop" && !s.dropped).length ?? 0;
 
@@ -18,17 +22,17 @@ export function ParamsPanel() {
           className={`side-tab ${activeTab === "params" ? "active" : ""}`}
           onClick={() => setActiveTab("params")}
         >
-          静音修剪
+          粗剪
         </button>
         <button
           className={`side-tab ${activeTab === "review" ? "active" : ""}`}
           onClick={() => setActiveTab("review")}
         >
-          语义修剪
+          AI 剪辑
           {recommendCount > 0 && <span className="tab-badge">{recommendCount}</span>}
         </button>
-        <button className={`side-tab ${activeTab === "captions" ? "active" : ""}`}
-          onClick={() => setActiveTab("captions")}>字幕编辑</button>
+        {activeTab!=="params" && plan?.transcript && <button className={`side-tab ${activeTab === "captions" ? "active" : ""}`}
+          onClick={() => setActiveTab("captions")}>字幕</button>}
       </div>
       {activeTab === "captions" ? <CaptionEditor key={plan?.input.path}/> : activeTab === "params" ? <ParamsTab /> : <ReviewPanel />}
     </aside>
@@ -39,75 +43,30 @@ function ParamsTab() {
   const params = useStore((s) => s.params);
   const setParam = useStore((s) => s.setParam);
   const recompute = useStore((s) => s.recompute);
-  const plan = useStore((s) => s.plan);
-
+  const base=useStore(s=>s.plan);
+  const draft=useRoughDraft(base);
+  const plan=draft??base;
+  const [confirm,setConfirm]=useState(false);
+  useEffect(()=>{setConfirm(false);if(base&&!draft&&!base.cuts.some(c=>c.kind==="pause")&&!base.confirmedStage)recompute();},[base,draft,recompute]);
   const history=useStore(s=>s.history);
   const busy=useStore(s=>!!(s.loading||s.asrBusy));
   const summary=plan && roughStagePreview(plan);
   const original=plan?.confirmedStage?.original??plan?.input.path;
-  // One-click = recompute, then play the tightened result from the top,
-  // continuously (compact preview). Space stops it anytime.
-  const oneClick = () => {
-    recompute();
-    useStore.getState().playCompact(0);
-  };
-
-  return (
-    <>
-      <div className="panel card">
-        <h3 className="card-title">静音修剪</h3>
-        <RoughFields params={params} setParam={setParam}/>
-        <button className="btn primary wide" onClick={oneClick}>
-          ⚡ 一键粗剪
-        </button>
-        {summary && <div>
-          <p className="param-note">{original?.split("/").pop()} · {summary.count} 处静音 · 减去 {fmtTime(summary.removed)} · 确认后 {fmtTime(summary.duration)}</p>
-          <button className="btn wide" disabled={busy || !history || !summary.count || !summary.duration}
-            onClick={()=>void useStore.getState().switchRoughStage()}>确认粗剪</button>
-          {!summary.duration && <p>请恢复部分切点，至少保留一段可播放内容。</p>}
-          {!!history?.stages.length && <label>阶段历史 <select disabled={busy} value={history.head}
-            onChange={e=>void useStore.getState().switchRoughStage(Number(e.target.value))}>
-            {history.stages.map(stage=><option key={stage.id} value={stage.id}>{stage.id} · {stage.name}</option>)}
-          </select></label>}
-        </div>}
-      </div>
-
-      {plan && (
-        <div className="panel card">
-          <h3 className="card-title">剪辑统计</h3>
-          <details><summary>管理静音切点</summary>
-            {plan.cuts.filter(c=>c.kind==="pause").map(c=><div key={c.id}>
-              <label><input type="checkbox" checked={c.enabled} onChange={()=>useStore.getState().toggleCut(c.id)}/> {fmtTime(c.remove[0])} – {fmtTime(c.remove[1])}</label>
-              <button className="btn small" onClick={()=>useStore.getState().playCut(c.id)}>试听</button>
-            </div>)}
-          </details>
-          <dl className="stats">
-            <div>
-              <dt>原始时长</dt>
-              <dd className="mono">{fmtTime(plan.stats.originalDuration)}</dd>
-            </div>
-            <div>
-              <dt>成片时长</dt>
-              <dd className="mono accent-text">{fmtTime(plan.stats.outputDuration)}</dd>
-            </div>
-            <div>
-              <dt>移除停顿</dt>
-              <dd>
-                {plan.stats.cutCount} 处
-                {plan.stats.totalCuts !== plan.stats.cutCount
-                  ? `（已禁用 ${plan.stats.totalCuts - plan.stats.cutCount}）`
-                  : ""}
-              </dd>
-            </div>
-            <div>
-              <dt>节省时间</dt>
-              <dd className="saved">{fmtDuration(plan.stats.removedDuration)}</dd>
-            </div>
-          </dl>
-        </div>
-      )}
-    </>
-  );
+  const range=plan?.sourceRange;
+  const cuts=plan?.cuts.filter(c=>c.kind==="pause" && (!range||c.remove[1]>range[0]&&c.remove[0]<range[1]))??[];
+  return <section className="panel card rough-inspector">
+    <h3 title={original}>当前片段 · {original?.split("/").pop()}</h3>
+    <RoughFields params={params} setParam={setParam}/>
+    <div className="rough-summary">{cuts.length ? `已选 ${summary?.count??0} / ${cuts.length} 处 · 可缩短 ${summary?.removed.toFixed(2)} 秒` : "未发现可剪停顿，可调整检测参数"}</div>
+    <details className="rough-debug"><summary>检测详情</summary><div className="rough-candidates">{cuts.map((c,index)=><div key={c.id}>
+      <label><input type="checkbox" checked={c.enabled} onChange={()=>base&&plan&&previewRough(base,withCutEnabled(plan,c.id,!c.enabled))}/><span><strong>静音间隔 {index+1}</strong><small>{fmtTime(c.remove[0])} – {fmtTime(c.remove[1])}</small></span></label><span>{c.removedDuration.toFixed(2)} 秒</span>
+      <button className="btn small" onClick={()=>useStore.getState().playCut(c.id,plan??undefined)}>试听</button>
+    </div>)}</div></details>
+    <div className="batch-actions"><button className="btn" disabled={busy} onClick={recompute}>分析停顿</button>
+      {cuts.length>0 && <button className="btn primary" disabled={busy||JSON.stringify(params)!==JSON.stringify(plan?.params)||!history||!summary?.count||!summary.duration}
+        onClick={()=>setConfirm(true)}>确认粗剪</button>}</div>
+    {confirm&&<div role="dialog" aria-label="确认应用粗剪" className="rough-confirm"><strong>从主轨移除 {summary?.count} 处停顿？</strong><p>成片将缩短 {summary?.removed.toFixed(2)} 秒。</p><button className="btn" onClick={()=>setConfirm(false)}>取消</button> <button className="btn primary" onClick={()=>{setConfirm(false);void useStore.getState().switchRoughStage();}}>应用到主轨</button></div>}
+  </section>;
 }
 
 function Slider(props: {
@@ -150,6 +109,7 @@ export function RoughFields({params,setParam}:{params:import("@roughcut/core/pur
           fmt={(v) => `${v.toFixed(2)} 秒`}
           onChange={(v) => setParam("targetGap", v)}
         />
+        <details className="advanced-rough"><summary>高级参数</summary>
         <Slider
           label="最小停顿"
           hint="短于此的停顿不动（呼吸/字间隙）"
@@ -195,6 +155,6 @@ export function RoughFields({params,setParam}:{params:import("@roughcut/core/pur
               title="间隔中贴住下一句开头的最少留量，防止切掉字头"
             />
           </label>
-        </div>
+        </div></details>
   </>;
 }

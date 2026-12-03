@@ -1,3 +1,4 @@
+import {useDismissDetails} from "./useDismissDetails";
 import { useEffect, useState } from "react";
 
 const fonts = { system: "系统无衬线", notosanssc: "Noto Sans SC", notoserifsc: "Noto Serif SC", mashanzheng: "马善政楷书" };
@@ -55,8 +56,11 @@ export function useSubtitleStyle() {
 export function SubtitleStyleMenu({ settings }: { settings: ReturnType<typeof useSubtitleStyle> }) {
   const { style, setStyle, fallback } = settings;
   const preset = Object.keys(presets).find(k => Object.entries(presets[k]).every(([key,v]) => style[key as keyof Style] === v));
-  return <details className="subtitle-menu"><summary className="btn small">字幕样式</summary>
+  const ref=useDismissDetails();
+  return <details ref={ref} className="subtitle-menu"><summary className="btn small">字幕样式</summary>
     <div className="subtitle-fields">
+      <strong>字幕样式</strong>
+      <div className="subtitle-sample"><span style={{fontFamily:settings.family,fontWeight:settings.weight,fontSize:18*style.scale,color:style.color,textShadow:style.outline?"0 1px 3px #000, 1px 0 2px #000":undefined,background:style.plate?"#0009":undefined}}>字幕预览</span></div>
       <label>预设<select value={preset ?? ""} onChange={e => setStyle(presets[e.target.value])}>
         <option value="" disabled>自定义</option>{Object.keys(presets).map(k => <option key={k}>{k}</option>)}</select></label>
       <label>字体<select value={style.font} onChange={e => setStyle({ ...style, font: e.target.value as Font })}>

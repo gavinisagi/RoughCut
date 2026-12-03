@@ -1,3 +1,4 @@
+import {previewRough} from "./rough-draft";
 import {create} from "zustand";
 import {captionText, roughStagePreview, withTranscript, type AnalysisParams, type CutPlan} from "@roughcut/core/pure";
 import {project, updateClip} from "./project";
@@ -67,7 +68,8 @@ export async function runBatch(ids:string[],action:Action,params:AnalysisParams,
         if(!current() || (active && (useStore.getState().loading || useStore.getState().plan!==previous))){
           setRow(clip.id,"跳过","片段已移除或修改");continue;
         }
-        if(active)useStore.setState({plan:next,params:next.params});
+        if(action==="粗剪")previewRough(previous,next);
+        else if(active)useStore.setState({plan:next,params:next.params});
         else updateClip(clip.id,{plan:next});
         setRow(clip.id,"完成",detail);
       }catch(error){setRow(clip.id,"失败",error instanceof Error?error.message:String(error));}

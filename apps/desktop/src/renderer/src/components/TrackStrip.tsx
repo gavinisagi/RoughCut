@@ -3,37 +3,53 @@ import type {CutPlan,MediaInfo} from "@roughcut/core/pure";
 import {sourceTime} from "../stage-time";
 import {mapStageRanges} from "@roughcut/core/pure";
 
-async function load(media:MediaInfo) {
-  const {frames,...data}=await window.roughcut.trackOverview(media.path);
-  const images=await Promise.all(frames.map(bytes=>createImageBitmap(new Blob([new Uint8Array(bytes)],{type:"image/jpeg"}))));
-  return {...data,images};
+type StripData={images:ImageBitmap[];interval:number;peaks?:Float32Array;hop:number;level:string};
+interface Overview {data:StripData;listeners:Set<()=>void>;pending:Promise<void>}
+const cache=new WeakMap<MediaInfo,Overview>();
+export function prepareOverview(media:MediaInfo){
+  const cached=cache.get(media);if(cached)return cached;
+  const entry:Overview={data:{images:[],interval:1,hop:.01,level:"pending"},listeners:new Set(),pending:Promise.resolve()};
+  cache.set(media,entry);
+  entry.pending=(async()=>{
+    for(const level of ["wave","coarse","detail"] as const){
+      if(level==="wave"?!media.audio:!media.video)continue;
+      try{
+        const result=await window.roughcut.trackOverview(media.path,level);
+        if(level==="wave")entry.data={...entry.data,peaks:result.peaks,hop:result.hop,level};
+        else {
+          const images=await Promise.all(result.frames.map(bytes=>createImageBitmap(new Blob([new Uint8Array(bytes)],{type:"image/jpeg"}))));
+          entry.data={...entry.data,images,interval:result.interval,level};
+        }
+        entry.listeners.forEach(notify=>notify());
+      }catch{ /* Keep earlier levels visible if an enrichment fails. */ }
+    }
+  })();
+  return entry;
 }
-const cache=new WeakMap<MediaInfo,ReturnType<typeof load>>();
 
 export function TrackStrip({media,plan,left,scroll,width,scale}:{
   media:MediaInfo;plan?:CutPlan;left:number;scroll:number;width:number;scale:number
 }) {
   const ref=useRef<HTMLCanvasElement>(null);
-  const [data,setData]=useState<Awaited<ReturnType<typeof load>>>();
+  const [data,setData]=useState<StripData>();
   const duration=plan?.stats.outputDuration??media.durationSec;
   const begin=Math.max(0,Math.floor(scroll-left));
   const size=Math.max(0,Math.ceil(Math.min(duration*scale,scroll+width-left)-begin));
   const visible=size>0;
   useEffect(()=>{
     if(!visible)return;
-    let active=true;
-    let pending=cache.get(media);
-    if(!pending){pending=load(media);cache.set(media,pending);}
-    pending.then(d=>{if(active)setData(d);},()=>{cache.delete(media);});
-    return ()=>{active=false;};
+    const entry=prepareOverview(media);
+    const refresh=()=>setData(entry.data);
+    refresh();entry.listeners.add(refresh);
+    return ()=>{entry.listeners.delete(refresh);};
   },[media,visible]);
   useEffect(()=>{
     const canvas=ref.current,ctx=canvas?.getContext("2d");
     if(!canvas||!ctx||!data||!visible)return;
-    const h=56,ratio=window.devicePixelRatio||1;
+    const h=98,ratio=window.devicePixelRatio||1;
     canvas.width=Math.ceil(size*ratio);canvas.height=Math.ceil(h*ratio);
     ctx.scale(ratio,ratio);
-    const filmHeight=media.audio?38:h;
+    const filmHeight=media.audio?40:h;
     const ranges = plan?.confirmedStage ? mapStageRanges(plan.confirmedStage.sourceKeep,plan.keepSegments) : plan?.keepSegments ?? [[0,duration] as [number,number]];
     if(data.images.length){
       const frame=data.images[0];
@@ -48,7 +64,7 @@ export function TrackStrip({media,plan,left,scroll,width,scale}:{
     const peaks=data.peaks;
     if(peaks){
       const top=media.video?filmHeight:0,mid=(top+h)/2;
-      ctx.fillStyle="#132a2a";ctx.fillRect(0,top,size,h-top);
+      ctx.fillStyle="#13171e";ctx.fillRect(0,top,size,h-top);
       ctx.fillStyle="#4ee0ca";
       let elapsed=0;
       for(const [a,b] of ranges){
@@ -63,7 +79,8 @@ export function TrackStrip({media,plan,left,scroll,width,scale}:{
         elapsed+=b-a;
       }
     }
-    canvas.dataset.ready="true";
+    canvas.dataset.level=data.level;
+    if(data.images.length||(!media.video&&data.peaks))canvas.dataset.ready="true";
   },[data,visible,media,plan,begin,size,scale,duration]);
-  return visible?<canvas ref={ref} className="track-strip" aria-hidden="true" style={{left:begin,width:size,height:56}}/>:null;
+  return visible?<canvas ref={ref} className="track-strip" aria-hidden="true" style={{left:begin,width:size,height:98}}/>:null;
 }

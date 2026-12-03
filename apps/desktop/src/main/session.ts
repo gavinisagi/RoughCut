@@ -1,17 +1,17 @@
+import {trackOverview} from "./track-overview";
+import {sourceAudio,sourceData} from "./source-analysis";
 /**
- * One media session at a time: probe + analysis + preview assets in a temp dir.
+ * Read-only source preparation and preview files owned by one media asset.
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   ANALYSIS_SAMPLE_RATE,
   analyzeAudio, runFfmpeg,
   chromiumCanPlay,
-  extractThumbnails,
   extractWav,
   makeProxy,
-  probeMedia,
   type MediaInfo,
 } from "@roughcut/core";
 
@@ -88,11 +88,11 @@ export class MediaSession {
     const token = ++this.proxyToken;
     this.currentPath = path;
 
-    const media = await probeMedia(path);
+    const media = await sourceData(path).media;
     const previewWavPath = join(this.tempDir, "preview.wav");
     if (media.audio) await extractWav(path, previewWavPath, 44100);
     else await runFfmpeg(["-f","lavfi","-i","anullsrc=r=44100:cl=mono","-t",String(media.durationSec),previewWavPath]);
-    const analysis = await analyzeAudio(media.audio ? path : previewWavPath);
+    const analysis = media.audio ? await sourceAudio(path) : await analyzeAudio(previewWavPath);
     // Silent video is visual material. Preserve its duration in the initial cut.
     if (!media.audio) analysis.rmsDb.fill(0);
     const wavBuf = readFileSync(previewWavPath);
@@ -134,20 +134,11 @@ export class MediaSession {
     // Filmstrip thumbnails in the background: instant low-res scrub preview
     // regardless of whether the <video> element can keep up.
     if (media.video && onThumbsReady) {
-      const thumbsDir = join(this.tempDir, "thumbs");
-      mkdirSync(thumbsDir);
-      void extractThumbnails(path, thumbsDir, { durationSec: media.durationSec })
-        .then(({ intervalSec, count }) => {
-          if (token !== this.proxyToken) return;
-          const images: ArrayBuffer[] = [];
-          for (let i = 1; i <= count; i++) {
-            const buf = readFileSync(join(thumbsDir, `thumb_${String(i).padStart(5, "0")}.jpg`));
-            images.push(
-              buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer,
-            );
-          }
-          onThumbsReady({ intervalSec, images });
-        })
+      void trackOverview(path,"detail").then(({frames,interval})=>{
+        if(token!==this.proxyToken)return;
+        const images=frames.map(buf=>buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength) as ArrayBuffer);
+        onThumbsReady({intervalSec:interval,images});
+      })
         .catch((err) => {
           if(token===this.proxyToken) console.error("thumbnail extraction failed:", err);
         });

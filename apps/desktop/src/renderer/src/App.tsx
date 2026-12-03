@@ -8,13 +8,12 @@ import { useStore } from "./store";
 import { TopBar } from "./components/TopBar";
 
 import { TrimWorkspace } from "./components/TrimWorkspace";
-import { Timeline } from "./components/Timeline";
+
 import { ExportDialog } from "./components/ExportDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 
 export function App() {
   const multi=batch(s=>s.selection);
-  const selected=project(p=>p.selected);
   const [dragAssets,setDragAssets]=useState<string[]>([]);
   const hasAssets=project(p=>!!p.assets.length);
   const session = useStore((s) => s.session);
@@ -25,13 +24,16 @@ export function App() {
   const settingsOpen = useStore((s) => s.settingsOpen);
 
   useEffect(() => {
-    const offProxy = window.roughcut.onProxyReady((url) => {
+    const offProxy = window.roughcut.onProxyReady((url,path) => {
+      if(useStore.getState().session?.media.path!==path)return;
       useStore.getState().proxyReady(url);
     });
-    const offProgress = window.roughcut.onProxyProgress((ratio) => {
+    const offProgress = window.roughcut.onProxyProgress((ratio,path) => {
+      if(useStore.getState().session?.media.path!==path)return;
       useStore.getState().setProxyProgress(ratio);
     });
-    const offThumbs = window.roughcut.onThumbsReady((thumbs) => {
+    const offThumbs = window.roughcut.onThumbsReady((thumbs,path) => {
+      if(useStore.getState().session?.media.path!==path)return;
       void useStore.getState().thumbsReady(thumbs);
     });
     const offAsr = window.roughcut.onAsrProgress((ratio) => {
@@ -100,11 +102,11 @@ export function App() {
       {loading && <div className="banner loading">{loading}</div>}
       <div className="project-workspace">
         <ProjectLibrary onDragAssets={setDragAssets}/>
-        {multi ? <BatchPanel ids={multi}/> : session ? <TrimWorkspace key={selected}/> : hasAssets
+        {session ? <TrimWorkspace multi={multi}/> : multi ? <BatchPanel ids={multi}/> : hasAssets
           ? <div className="empty-state">从素材库拖入片段，选择轨道片段开始剪辑</div>
           : <EmptyState/>}
       </div>
-      {!multi && session && <Timeline key={selected}/>}
+
       <ProjectTrack dragAssets={dragAssets}/>
       {exportOpen && <ExportDialog />}
       {settingsOpen && <SettingsDialog />}

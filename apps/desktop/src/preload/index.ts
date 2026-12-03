@@ -3,7 +3,7 @@ import { contextBridge, ipcRenderer, webUtils } from "electron";
 
 export interface RoughcutApi {
   /** Resolve the on-disk path of a dropped File (File.path was removed in Electron 32). */
-  confirmStage(plan:import("@roughcut/core").CutPlan, revision:number, clipId?:string): Promise<ReturnType<typeof import("../main/stages").editStages>>;
+  confirmStage(plan:import("@roughcut/core").CutPlan, revision:number, clipId?:string, base?:import("@roughcut/core").CutPlan): Promise<ReturnType<typeof import("../main/stages").editStages>>;
   stages(media: string, revision?: number, plan?: import("@roughcut/core").CutPlan, target?: number, name?: string, cutGroup?: "pause" | "segment", clipId?:string, inheritLegacy?:boolean): Promise<ReturnType<typeof import("../main/stages").editStages>>;
   subtitleFont(id: string): Promise<ArrayBuffer>;
   getPathForFile(file: File): string;
@@ -15,11 +15,13 @@ export interface RoughcutApi {
       selectAssets(): Promise<string[] | null>;
       recomputeClip(plan:import("@roughcut/core").CutPlan, params:import("@roughcut/core").AnalysisParams): Promise<import("@roughcut/core").CutPlan>;
       prepareClip(path:string,size:number,params:import("@roughcut/core").AnalysisParams):Promise<import("@roughcut/core").CutPlan>;
-      trackOverview(path:string):Promise<import("../main/track-overview").TrackOverview>;
+      trackOverview(path:string,level:"wave"|"coarse"|"detail"):Promise<import("../main/track-overview").TrackOverview>;
+      retainSources(paths:string[]):Promise<void>;
+      activateSource(path:string,needThumbs:boolean):Promise<{proxy?:string;thumbs?:import("../main/session").ThumbsPayload}|null>;
       probeAsset(path:string):Promise<import("@roughcut/core").MediaInfo>;
       renderTrack(clips:import("../main/project-render").RenderClip[],output?:string):Promise<string>;
   selectSavePath(defaultPath: string): Promise<string | null>;
-  openVideo(path: string): Promise<unknown>;
+  openVideo(path: string,warm?:boolean): Promise<unknown>;
   exportCut(plan: unknown, opts: unknown): Promise<unknown>;
   savePlan(plan: unknown, defaultPath: string): Promise<string | null>;
   reveal(path: string): Promise<void>;
@@ -31,9 +33,9 @@ export interface RoughcutApi {
   onReviewProgress(cb: (id: string, stage: string, done: number, total: number) => void): () => void;
   onAsrProgress(cb: (ratio: number) => void): () => void;
   onExportProgress(cb: (ratio: number) => void): () => void;
-  onProxyReady(cb: (url: string) => void): () => void;
-  onProxyProgress(cb: (ratio: number) => void): () => void;
-  onThumbsReady(cb: (thumbs: { intervalSec: number; images: ArrayBuffer[] }) => void): () => void;
+  onProxyReady(cb: (url: string,path:string) => void): () => void;
+  onProxyProgress(cb: (ratio: number,path:string) => void): () => void;
+  onThumbsReady(cb: (thumbs: { intervalSec: number; images: ArrayBuffer[] },path:string) => void): () => void;
   onSmokeOpen(cb: (path: string, review: boolean) => void): () => void;
   onSmokePlay(cb: () => void): () => void;
   smokeDone(): Promise<void>;
@@ -51,12 +53,14 @@ const api: RoughcutApi = {
   selectAssets: () => ipcRenderer.invoke("dialog:selectVideo",true),
   recomputeClip:(...args)=>ipcRenderer.invoke("project:recompute",...args),
   prepareClip: (path,size,params) => ipcRenderer.invoke("project:prepareClip",path,size,params),
-  trackOverview:path=>ipcRenderer.invoke("project:overview",path),
+  trackOverview:(path,level)=>ipcRenderer.invoke("project:overview",path,level),
+  retainSources:paths=>ipcRenderer.invoke("project:retain",paths),
+  activateSource:(path,needThumbs)=>ipcRenderer.invoke("session:activate",path,needThumbs),
   probeAsset: path => ipcRenderer.invoke("project:probe",path),
   renderTrack: (clips,output) => ipcRenderer.invoke("project:render",clips,output),
   selectVideo: () => ipcRenderer.invoke("dialog:selectVideo"),
   selectSavePath: (defaultPath) => ipcRenderer.invoke("dialog:selectSave", defaultPath),
-  openVideo: (path) => ipcRenderer.invoke("session:open", path),
+  openVideo: (path,warm) => ipcRenderer.invoke("session:open", path,warm),
   exportCut: (plan, opts) => ipcRenderer.invoke("session:export", plan, opts),
   savePlan: (plan, defaultPath) => ipcRenderer.invoke("plan:save", plan, defaultPath),
   reveal: (path) => ipcRenderer.invoke("shell:reveal", path),
@@ -81,18 +85,18 @@ const api: RoughcutApi = {
     return () => ipcRenderer.removeListener("export:progress", listener);
   },
   onProxyReady: (cb) => {
-    const listener = (_e: unknown, url: string) => cb(url);
+    const listener = (_e: unknown, url: string,path:string) => cb(url,path);
     ipcRenderer.on("session:proxy-ready", listener);
     return () => ipcRenderer.removeListener("session:proxy-ready", listener);
   },
   onProxyProgress: (cb) => {
-    const listener = (_e: unknown, ratio: number) => cb(ratio);
+    const listener = (_e: unknown, ratio: number,path:string) => cb(ratio,path);
     ipcRenderer.on("session:proxy-progress", listener);
     return () => ipcRenderer.removeListener("session:proxy-progress", listener);
   },
   onThumbsReady: (cb) => {
-    const listener = (_e: unknown, thumbs: { intervalSec: number; images: ArrayBuffer[] }) =>
-      cb(thumbs);
+    const listener = (_e: unknown, thumbs: { intervalSec: number; images: ArrayBuffer[] },path:string) =>
+      cb(thumbs,path);
     ipcRenderer.on("session:thumbs-ready", listener);
     return () => ipcRenderer.removeListener("session:thumbs-ready", listener);
   },

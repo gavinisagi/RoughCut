@@ -37,7 +37,7 @@ module.exports=async function checkBatch({js,wait,button,shot,saved,dir,sleep}){
   const save=async()=>{
     const file=path.join(dir,"project.json");
     if(fs.existsSync(file))fs.unlinkSync(file);
-    await button("保存计划");
+    await button("保存项目");
     for(let i=0;i<100&&!fs.existsSync(file);i++)await sleep(50);
     return JSON.parse(fs.readFileSync(file,"utf8"));
   };
@@ -61,14 +61,22 @@ module.exports=async function checkBatch({js,wait,button,shot,saved,dir,sleep}){
     const selectCount=()=>js("document.querySelectorAll('.track-item[aria-pressed=true]').length");
     assert.equal(await selectCount(),2);
     await shot("batch-selected");
+    const beforeRough=await save();
     await button("粗剪（2 段）");await finished();
     assert.equal(await js("document.querySelectorAll('.batch-results>div').length"),2);
     assert.ok(await js("document.querySelector('.batch-results').innerText.includes('剪后')"));
+    await shot("rough-batch-results");
+    const pending=await save();
+    assert.deepEqual(pending.clips.map(c=>c.plan),beforeRough.clips.map(c=>c.plan));
+    assert.ok(await js("document.querySelectorAll('.rough-band').length>=2"));
+    await button("确认粗剪");await button("取消");assert.deepEqual((await save()).clips.map(c=>c.plan),pending.clips.map(c=>c.plan));
+    await button("确认粗剪");await button("应用到主轨");
     const rough=await save();
     for(const i of [0,2]){
       assert.deepEqual(rough.clips[i].plan.sourceRange,saved.clips[i].plan.sourceRange);
       assert.ok(rough.clips[i].plan.stats.outputDuration<saved.clips[i].plan.stats.outputDuration-.3);
     }
+    await pick(0);await shot("rough-review");await pick(2,"metaKey");
     await button("精剪（2 段）");await finished();
     assert.equal(requests,2);
     assert.ok(await js("document.querySelector('.batch-results').innerText.includes('失败')"));
@@ -84,9 +92,10 @@ module.exports=async function checkBatch({js,wait,button,shot,saved,dir,sleep}){
     }
     await js("document.querySelectorAll('.batch-results>div button')[1].click()");
     await wait("!document.querySelector('.banner.loading') && !!document.querySelector('.review-stages')");
-    await button("3 语义精剪");
-    await js("document.querySelector('[data-seg=\"2\"] input').click()");
-    await button("保存语义阶段");
+    await button("审查");await shot("fine-review");
+    await button("一键采纳（1）");
+    await js("document.querySelector('.stage-menu summary').click()");
+    await button("保存当前语义阶段");
     await wait("!document.querySelector('.banner.loading')");
     const applied=await save();
     assert.ok(applied.clips[2].history.revision>0);
@@ -97,7 +106,7 @@ module.exports=async function checkBatch({js,wait,button,shot,saved,dir,sleep}){
     assert.equal(applied.clips[2].plan.transcript.segments[1].dropped,true);
     assert.deepEqual(applied.clips[0].plan,reviewed.clips[0].plan);
     await open(applied);
-    await button("整轨预览");await wait("!!document.querySelector('.modal video')?.src");
+    await js("document.querySelector('.track-item').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true}))");await button("整轨预览");await wait("!!document.querySelector('.modal video')?.src");
     await js("document.querySelector('.modal button').click()");
     const output=path.join(dir,"result.mp4");
     fs.unlinkSync(output);await button("导出成片");
@@ -116,7 +125,7 @@ module.exports=async function checkBatch({js,wait,button,shot,saved,dir,sleep}){
     await button("精剪（2 段）");
     for(let i=0;i<100&&typeof release!=="function";i++)await sleep(50);
     assert.equal(typeof release,"function");
-    await pick(2);await button("移除片段");await wait("document.querySelectorAll('.track-item').length===2 && !document.querySelector('.banner.loading')");
+    await pick(2);await js("document.querySelectorAll('.track-item')[2].dispatchEvent(new MouseEvent('contextmenu',{bubbles:true}))");await button("移除片段");await wait("document.querySelectorAll('.track-item').length===2 && !document.querySelector('.banner.loading')");
     const unblock=release;release=undefined;unblock();
     await finished();
     assert.ok(await js("document.querySelector('.batch-results').innerText.includes('跳过')"));

@@ -28,7 +28,10 @@ export function selectTranscriptRange(rows: SpeechSegment[]) {
   const first = boundary(range.startContainer,range.startOffset,rows,false);
   const last = boundary(range.endContainer,range.endOffset,rows,true);
   if (!first || !last || first.time >= last.time) return;
+  const bounds=useStore.getState().plan?.sourceRange;
+  const start=Math.max(bounds?.[0]??0,first.time),end=Math.min(bounds?.[1]??Infinity,last.time);
+  if(start>=end)return;
   useStore.getState().stopPlayback();
-  useStore.setState({manualMode:true,playhead:first.time,
-    selection:{start:first.time,end:last.time,confirm:!first.exact || !last.exact}});
+  useStore.setState({manualMode:true,playhead:start,
+    selection:{start,end,confirm:start!==first.time || end!==last.time || !first.exact || !last.exact}});
 }

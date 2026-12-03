@@ -1,3 +1,6 @@
+import {engine} from "../audio/PreviewEngine";
+import {project} from "../project";
+import {useDismissDetails} from "./useDismissDetails";
 import { clipEnd, type VisualClip } from "@roughcut/core/pure";
 import { PresenterCanvas } from "./PresenterCanvas";
 import { outputTime, sourceTime } from "../stage-time";
@@ -29,6 +32,21 @@ export function VideoPane() {
   const playhead = useStore((s) => s.playhead);
   const playMode = useStore((s) => s.playMode);
   const plan = useStore((s) => s.plan);
+  const tools=useDismissDetails();
+  const {clips,selected}=project();
+  const currentIndex=clips.findIndex(clip=>clip.id===selected);
+  const duration=(clip:typeof clips[number])=>clip.plan?.stats.outputDuration??0;
+  const sourceClock=playMode==="raw"||currentIndex<0;
+  const currentTime=sourceClock?playhead:clips.slice(0,currentIndex).reduce((sum,clip)=>sum+duration(clip),0)+outputTime(plan?.keepSegments??[],playhead);
+  const totalTime=sourceClock?session?.media.durationSec??0:clips.reduce((sum,clip)=>sum+duration(clip),0);
+  const [volume,setVolume]=useState(engine.volume);
+  const lastVolume=useRef(1);
+  function changeVolume(value:number){
+    if(value>0)lastVolume.current=value;
+    engine.setVolume(value);setVolume(value);
+    const composed=frameRef.current?.querySelector<HTMLVideoElement>("video[data-composed-preview]");
+    if(composed)composed.volume=value;
+  }
   const mediaTime = plan?.confirmedStage ? sourceTime(plan.confirmedStage.sourceKeep,playhead) : playhead;
   const playCompact = useStore((s) => s.playCompact);
   const playRaw = useStore((s) => s.playRaw);
@@ -39,6 +57,15 @@ export function VideoPane() {
   const thumbCanvasRef = useRef<HTMLCanvasElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
 
+  useEffect(()=>{
+    const exitFull=(e:KeyboardEvent)=>{
+      if(e.key==="Escape"&&document.fullscreenElement){
+        e.preventDefault();e.stopImmediatePropagation();void document.exitFullscreen();
+      }
+    };
+    document.addEventListener("keydown",exitFull,true);
+    return ()=>document.removeEventListener("keydown",exitFull,true);
+  },[]);
   const subtitleSettings = useSubtitleStyle();
   const [subtitles, setSubtitles] = useState(true);
   const setActiveTab = useStore(s => s.setActiveTab);
@@ -170,10 +197,9 @@ export function VideoPane() {
         selection={selection} source={videoUrl ?? session!.originalVideoUrl!}
         close={() => useStore.setState({presenterOpen:false})}/>}
       <div className="transport">
-        {hasVideoTrack && plan && <button className="btn small" onClick={() => { stopPlayback(); useStore.setState({presenterOpen:true}); }}>画面编排</button>}
-        <div className="timecode">
-          {fmtTime(playhead)}
-          <span className="timecode-dim"> / {fmtTime(session?.media.durationSec ?? 0)}</span>
+        <div className="timecode" title={sourceClock?"原片时间":"项目时间"}>
+          {sourceClock?"原片 ":""}{fmtTime(currentTime)}
+          <span className="timecode-dim"> / {fmtTime(totalTime)}</span>
         </div>
         <div className="transport-buttons">
           <button className="btn icon" title="上一切点 (Alt+←)" onClick={() => jumpCut(-1)}>
@@ -198,7 +224,12 @@ export function VideoPane() {
           </button>
         </div>
         <div className="transport-right">
+          <button className="btn small" aria-label="静音" aria-pressed={volume===0} onClick={()=>changeVolume(volume?0:lastVolume.current)}><svg aria-hidden="true" width="17" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M3 9h4l5-4v14l-5-4H3z"/>{volume?<path d="M15 8a6 6 0 010 8m3-11a10 10 0 010 14"/>:<path d="m16 9 6 6m0-6-6 6"/>}</svg></button>
+          <input type="range" min="0" max="1" step=".01" aria-label="预览音量" value={volume} onChange={e=>changeVolume(Number(e.target.value))}/>
+          <button className="btn small" aria-label="全屏监看" onClick={()=>{if(document.fullscreenElement)void document.exitFullscreen();else void frameRef.current?.parentElement?.requestFullscreen();}} title="全屏监看">⛶</button>
           <SubtitleStyleMenu settings={subtitleSettings} />
+          <details ref={tools} className="monitor-options stage-menu"><summary className="btn small">更多</summary><div>
+        {hasVideoTrack && plan && <button className="btn small" onClick={() => { stopPlayback(); useStore.setState({presenterOpen:true}); }}>画面编排</button>}
           <button className="btn small" aria-pressed={subtitles} disabled={!plan}
             title={plan?.transcript ? "显示或隐藏预览字幕" : "先在语义修剪中开始转录"}
             onClick={() => {
@@ -220,7 +251,7 @@ export function VideoPane() {
                 : playMode === "raw"
                   ? "原片播放中"
                   : "就绪"}
-          </span>
+          </span></div></details>
         </div>
       </div>
     </section>

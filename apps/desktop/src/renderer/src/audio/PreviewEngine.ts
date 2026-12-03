@@ -13,6 +13,12 @@ export interface PlayCallbacks {
 
 export class PreviewEngine {
   private ctx: AudioContext | null = null;
+  private gain:GainNode|null=null;
+  volume=1;
+  setVolume(value:number){
+    this.volume=value;
+    if(this.gain)this.gain.gain.value=value;
+  }
   private buffer: AudioBuffer | null = null;
   private sources: AudioBufferSourceNode[] = [];
   private raf = 0;
@@ -26,12 +32,17 @@ export class PreviewEngine {
     return this.buffer !== null;
   }
 
-  async load(data: ArrayBuffer): Promise<void> {
-    this.stop();
-    this.ctx ??= new AudioContext();
-    // decodeAudioData detaches the buffer; copy so the caller's data survives.
-    this.buffer = await this.ctx.decodeAudioData(data.slice(0));
+  private decoded=new WeakMap<ArrayBuffer,Promise<AudioBuffer>>();
+  prepare(data:ArrayBuffer):Promise<AudioBuffer>{
+    const cached=this.decoded.get(data);if(cached)return cached;
+    this.ctx??=new AudioContext();
+    if(!this.gain){this.gain=this.ctx.createGain();this.gain.connect(this.ctx.destination);this.gain.gain.value=this.volume;}
+    const pending=this.ctx.decodeAudioData(data.slice(0));
+    this.decoded.set(data,pending);
+    pending.catch(()=>this.decoded.delete(data));
+    return pending;
   }
+  useBuffer(buffer:AudioBuffer){this.buffer=buffer;}
 
   unload(): void {
     this.stop();
@@ -71,7 +82,7 @@ export class PreviewEngine {
       const [s, e] = clean[i];
       const src = ctx.createBufferSource();
       src.buffer = this.buffer;
-      src.connect(ctx.destination);
+      src.connect(this.gain!);
       src.start(t0 + compactStart[i], s, e - s);
       this.sources.push(src);
     }

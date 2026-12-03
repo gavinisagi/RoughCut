@@ -1,3 +1,5 @@
+import {sourceData,sourceKey,sourceAudio,releaseAnalysis} from "./source-analysis";
+import type {SessionPayload,ThumbsPayload} from "./session";
 import {trackOverview} from "./track-overview";
 import {renderProject,type RenderClip} from "./project-render";
 import { proofread } from "./proofread";
@@ -45,7 +47,9 @@ const subtitleFiles = new Map([
   ["notoserifsc", "NotoSerifSC[wght].ttf"],
   ["mashanzheng", "MaShanZheng-Regular.ttf"],
 ]);
-const session = new MediaSession();
+let session = new MediaSession();
+const prepared=new Map<string,{key:string;owner:MediaSession;payload:Promise<SessionPayload>;proxy?:string;thumbs?:ThumbsPayload}>();
+
 
 const smokeIndex = process.argv.indexOf("--smoke");
 const SMOKE = smokeIndex >= 0;
@@ -65,6 +69,7 @@ protocol.registerSchemesAsPrivileged([
 
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
+    show: !process.env.ROUGHCUT_HIDDEN_TEST,
     width: 1480,
     height: 940,
     minWidth: 1100,
@@ -79,6 +84,15 @@ function createWindow(): BrowserWindow {
     },
   });
 
+  win.webContents.setWindowOpenHandler(({url,frameName}) =>
+    url === "about:blank" && frameName === "roughcut-inspector"
+      ? {action:"allow", overrideBrowserWindowOptions:{minWidth:360,minHeight:360,
+          show:!process.env.ROUGHCUT_HIDDEN_TEST, backgroundColor:"#191c23",autoHideMenuBar:true}}
+      : {action:"deny"});
+  win.webContents.on("did-create-window",child=>{
+    child.webContents.on("will-navigate",e=>e.preventDefault());
+    child.webContents.setWindowOpenHandler(()=>({action:"deny"}));
+  });
   if (process.env.ELECTRON_RENDERER_URL) {
     void win.loadURL(process.env.ELECTRON_RENDERER_URL);
   } else {
@@ -218,16 +232,17 @@ void app.whenReady().then(() => {
   });
 
   ipcMain.handle("project:prepareClip", async (_event, path:string, size:number, params:AnalysisParams) => {
-    const media = await probeMedia(path);
+    const media = await sourceData(path).media;
     if (media.sizeBytes !== size) throw Error("素材文件已变化");
     const saved=editStages(join(app.getPath("userData"),"edit-stages"),path).plan;
     if(saved?.confirmedStage) return saved;
     // Video without audio has no speech pauses to detect.
-    const analysis = media.audio ? await analyzeAudio(path) : {
+    const analysis = media.audio ? await sourceAudio(path) : {
       sampleRate:16000, hopSec:.01, windowSec:.02, durationSec:media.durationSec,
       rmsDb:new Float32Array(), peaks:new Float32Array()
     };
-    return buildPlan(media,analysis,params,"roughcut-gui@0.2.0");
+    const initial=buildPlan(media,analysis,params,"roughcut-gui@0.2.0");
+    return normalizePlan({...initial,cuts:initial.cuts.filter(c=>c.kind!=="pause")});
   });
   ipcMain.handle("project:recompute", async (_event, previous:CutPlan, params:AnalysisParams)=>{
     const plan=assertPlan(previous);
@@ -235,12 +250,12 @@ void app.whenReady().then(() => {
     const media=await probeMedia(source.path);
     if(media.sizeBytes!==source.sizeBytes) throw Error("素材文件已变化");
     if(!media.audio) throw Error("片段没有音轨");
-    const raw=await analyzeAudio(media.path);
+    const raw=await sourceAudio(media.path);
     const analysis=plan.confirmedStage ? stageAnalysis(raw,plan.input.durationSec,plan.confirmedStage.sourceKeep) : raw;
     return recomputeInstance(plan.input,analysis,params,plan);
   });
-  ipcMain.handle("project:overview", (_e,path:string)=>trackOverview(path));
-  ipcMain.handle("project:probe", (_e,path:string)=>probeMedia(path));
+  ipcMain.handle("project:overview", (_e,path:string,level:"wave"|"coarse"|"detail")=>trackOverview(path,level));
+  ipcMain.handle("project:probe", (_e,path:string)=>sourceData(path).media);
   ipcMain.handle("project:render", async (_e, clips:RenderClip[], output?:string)=>{
     const dest=output ?? session.previewPath();
     try {await renderProject(clips,dest,r=>win.webContents.send("export:progress",r));}
@@ -277,13 +292,13 @@ void app.whenReady().then(() => {
   });
 
   const stageDirectory=join(app.getPath("userData"),"edit-stages");
-  ipcMain.handle("plan:confirm",async (_e, plan:CutPlan,revision:number,clipId?:string)=>{
+  ipcMain.handle("plan:confirm",async (_e, plan:CutPlan,revision:number,clipId?:string,base?:CutPlan)=>{
     if ((plan.confirmedStage?.original ?? plan.input.path)!==session.currentPath) throw Error("当前素材已切换");
     const {count,duration}=roughStagePreview(plan);
     if (!count || !duration) throw Error("请至少保留一段可播放内容并选择要移除的静音");
     const original=plan.confirmedStage?.original??plan.input.path;
     const child = roughStageChild(plan, plan.confirmedStage?.originalMedia ?? plan.input);
-    return editStages(stageDirectory,original,revision,plan,undefined,"粗剪前","pause",child,clipId);
+    return editStages(stageDirectory,original,revision,base??plan,undefined,"粗剪前","pause",child,clipId);
   });
   ipcMain.handle("plan:stages", (_event, media: string, revision?: number, plan?: CutPlan, target?: number, name?: string, cutGroup?: "pause" | "segment", clipId?:string, inheritLegacy?:boolean) => {
     if (plan && (plan.confirmedStage?.original ?? plan.input.path) !== session.currentPath) throw new Error("素材已切换");
@@ -291,21 +306,39 @@ void app.whenReady().then(() => {
   });
   let checkpoint: { key: string; batches: Map<number, VerdictItem[]> } | undefined;
 
-  ipcMain.handle("session:open", async (_e, path: string) => {
-
-    checkpoint = undefined;
-    return session.open(
-      path,
-      (url) => {
-        if (!win.isDestroyed()) win.webContents.send("session:proxy-ready", url);
-      },
-      (ratio) => {
-        if (!win.isDestroyed()) win.webContents.send("session:proxy-progress", ratio);
-      },
-      (thumbs) => {
-        if (!win.isDestroyed()) win.webContents.send("session:thumbs-ready", thumbs);
-      },
-    );
+  ipcMain.handle("project:retain",(_e,paths:string[])=>{
+    const keep=new Set(paths);releaseAnalysis(keep);
+    for(const [path,item] of prepared)if(!keep.has(path)){
+      if(session===item.owner)session=new MediaSession();
+      prepared.delete(path);void item.payload.finally(()=>item.owner.dispose()).catch(()=>{});
+    }
+  });
+  ipcMain.handle("session:activate",(_e,path:string,needThumbs:boolean)=>{
+    const item=prepared.get(path);
+    if(!item||item.key!==sourceKey(path))return null;
+    session=item.owner;checkpoint=undefined;
+    return {proxy:item.proxy,thumbs:needThumbs?item.thumbs:undefined};
+  });
+  ipcMain.handle("session:open",async (_e,path:string,warm=false)=>{
+    const key=sourceKey(path);
+    let item=prepared.get(path);
+    if(!item||item.key!==key){
+      if(item)item.owner.dispose();
+      const owner=new MediaSession();
+      const active=()=>session===owner&&!win.isDestroyed();
+      const payload=owner.open(path,url=>{
+        if(item)item.proxy=url;
+        if(active())win.webContents.send("session:proxy-ready",url,path);
+      },ratio=>{if(active())win.webContents.send("session:proxy-progress",ratio,path);},thumbs=>{
+        if(item)item.thumbs=thumbs;
+        if(active())win.webContents.send("session:thumbs-ready",thumbs,path);
+      });
+      item={key,owner,payload};prepared.set(path,item);
+      payload.catch(()=>{if(prepared.get(path)===item)prepared.delete(path);owner.dispose();});
+    }
+    if(!warm){checkpoint=undefined;session=item.owner;}
+    const source=await item.payload;
+    return item.proxy?{...source,videoUrl:item.proxy,proxyPending:false}:source;
   });
 
   ipcMain.handle("session:export", async (_e, planJson: unknown, opts: {
@@ -372,14 +405,14 @@ void app.whenReady().then(() => {
     ) => {
       const path = session.currentPath;
       if (!path) throw new Error("没有打开的媒体");
-      const sessionId=session.generation;
+      const sessionId=session;
       const asr = await transcribeAudio(path, {
         phraseTiming: true, sourceKeep: opts.sourceKeep,
         binary: opts.whisperCli || undefined,
         model: opts.whisperModel || undefined,
         language: opts.language || "auto",
         onProgress: (ratio) => {
-          if (!win.isDestroyed() && sessionId===session.generation) win.webContents.send("asr:progress", ratio);
+          if (!win.isDestroyed() && sessionId===session) win.webContents.send("asr:progress", ratio);
         },
       });
       return { engine: asr.engine, segments: (asr.alignedRows ?? timedWhisperRows(asr.segments, opts.duration)).map(row => row.end > opts.duration ? { ...row, timingUnavailable: true } : row) };
@@ -494,6 +527,7 @@ void app.whenReady().then(() => {
 });
 
 app.on("window-all-closed", () => {
-  session.dispose();
+  for(const item of prepared.values())item.owner.dispose();
+  prepared.clear();session.dispose();
   app.quit();
 });

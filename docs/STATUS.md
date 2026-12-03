@@ -56,6 +56,8 @@
 
 ## Backlog
 
+- [x] D016 单主轨编辑、素材库和粗精剪检查器改版（redesign-edit-workspace），已完成隔离 App 验收。
+
 
 
 - [ ] v0.2 真实素材验证：用户拿真口播跑转录审查流，回填识别质量与 LLM（DeepSeek 等）审查效果 `v0.2.0`
@@ -77,3 +79,9 @@
 - Confirmed rough-cut stages persist their source mapping and expose compact playback, editing and stage recovery in the silence panel.
 
 已实现（confirm-roughcut-stage）：确认与回滚仅保存 JSON，复用原片会话；隔离桌面测试覆盖旧缓存缺失、两阶段合成、原片完整性及媒体进程调用次数。
+
+- [x] D016 后续补丁 align-editor-components：全窗逐组件还原与操作验收，隔离验收版已构建，实机对照已归档。
+
+- [x] 长素材主轨渐进显示、源会话与解码缓冲复用（reuse-source-media），已通过五分钟样片及独立桌面回归。
+
+精剪深度、字幕入口、模型设置、画面编排和粗剪预览已接入桌面实测。

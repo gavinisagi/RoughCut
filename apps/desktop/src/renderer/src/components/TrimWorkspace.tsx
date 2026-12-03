@@ -1,3 +1,6 @@
+import {InspectorDock} from "./InspectorDock";
+import {project} from "../project";
+import {BatchPanel} from "./BatchPanel";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ParamsPanel } from "./ParamsPanel";
 import { VideoPane } from "./VideoPane";
@@ -5,9 +8,11 @@ import { VideoPane } from "./VideoPane";
 const key = "roughcut.trimPanelPercent";
 const clamp = (n: number) => Math.min(60, Math.max(26, n));
 
-export function TrimWorkspace() {
+export function TrimWorkspace({multi}:{multi:string[]|null}) {
+  const [floating,setFloating]=useState(false);
+  const selected=project(s=>s.selected);
   const [percent, setPercent] = useState(() => {
-    try { return clamp(Number(localStorage.getItem(key)) || 36); } catch { return 36; }
+    try { return clamp(Number(localStorage.getItem(key)) || 40); } catch { return 40; }
   });
   function resize(value: number) {
     const next = clamp(value);
@@ -34,12 +39,12 @@ export function TrimWorkspace() {
       window.removeEventListener("blur", stop);
     };
   }, []);
-  return <div ref={container} className="main-row trim-workspace" style={{ "--tool-width": percent + "%" } as CSSProperties}>
+  return <div ref={container} className={"main-row trim-workspace"+(floating?" detached":"")} style={{ "--tool-width": percent + "%" } as CSSProperties}>
     <VideoPane />
     <div role="separator" aria-label="调整修剪面板宽度" aria-orientation="vertical" aria-valuemin={26}
       aria-valuemax={60} aria-valuenow={Math.round(percent)} tabIndex={0} className="trim-divider"
       title="拖动调整宽度，双击恢复默认"
-      onDoubleClick={() => resize(36)}
+      onDoubleClick={() => resize(40)}
       onPointerDown={e => { if (e.button === 0) dragging.current = e.pointerId; }}
       onKeyDown={e => {
         if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
@@ -47,6 +52,6 @@ export function TrimWorkspace() {
         resize(percent + (e.key === "ArrowLeft" ? 2 : -2));
       }}
     />
-    <ParamsPanel />
+    <InspectorDock onFloat={setFloating}>{multi?<BatchPanel ids={multi}/>:<ParamsPanel key={selected}/>}<div id="task-results"/></InspectorDock>
   </div>;
 }

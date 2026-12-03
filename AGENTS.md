@@ -14,6 +14,7 @@ Use a dedicated worktree and branch based on dev for each independent change.
 - 清理失效登记时，先用 `git worktree list` 查看 `prunable` 条目，再用 `git worktree prune --dry-run --verbose` 预览。确认目录已永久移除，并排除挂载盘临时离线后，才运行 `git worktree prune --verbose`，最后用 `git worktree list` 复核。
 - 正式发布须取得维护者单独授权。发布前核对版本号、目标提交和发布内容，确保产物来自已验证的提交。
 - 各 session 可以在自己的 worktree 或专属临时目录并行构建和打包 RoughCut Mac App。测试时按包的实际路径启动，使用独立的 Electron 用户数据目录。每个 session 只清理自己生成的临时包；自动或人工验收结束即可清理，worktree 仍按上面的合并后流程回收。
+- 调试、自动化 UI 验收和截图必须保留用户当前屏幕的焦点。优先使用离屏渲染或隐藏窗口，将输入直接发给测试窗口；需要可见窗口、原生对话框或全屏时，使用与用户输入焦点隔离的虚拟桌面或独立图形会话。普通副屏和同一登录会话的其他 macOS 空间仍共享焦点。验收包默认只交付路径；只有 Gavin 明确要求在当前桌面演示或打开时才激活窗口。缺少隔离环境时，先完成后台可测项，再询问是否允许前台验证。
 - 合并前试用使用隔离测试包。`spec apply`、打测试包和推送分支仅授权对应操作。日常安装的固定路径为 `~/Applications/RoughCut.app`。
 
 ### `merge` / `spec merge` 完整交付流程
