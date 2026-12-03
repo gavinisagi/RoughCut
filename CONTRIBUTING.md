@@ -112,7 +112,9 @@ npm run spec -- status --change <change-id>
 3. Run `npm run spec -- validate <change-id> --strict` and the build, typecheck,
    unit and end-to-end tests. Once the change is complete, run
    `npm run spec -- archive <change-id>`, review the resulting capability specs
-   and archive, then run `npm run spec -- validate --all --strict`.
+   and archive, then run `npm run spec -- validate --all --strict`. Before each
+   authorized merge from `dev` into `main`, batch-archive any remaining completed
+   and verified changes on `dev` following [the repository merge workflow](AGENTS.md).
 4. Include the specs, implementation and verification in the same PR. Recheck
    the latest candidate after any update. The initial baseline covers interior
    pause tightening and vetoed cuts. Extend coverage as other capabilities change.
