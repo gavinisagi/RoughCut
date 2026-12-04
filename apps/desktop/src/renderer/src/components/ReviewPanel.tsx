@@ -74,7 +74,7 @@ export function ReviewPanel() {
   const done=!!plan?.transcript&&(!model||!!plan.transcript.reviewedBy);
   return <div className="fine-inspector">
     <section className="pipeline-card" data-done={done}><header><h3>AI 剪辑</h3><button className="btn small" disabled={running} onClick={()=>setSettingsOpen(true)}>模型设置</button></header>
-      {!model&&<p>未配置语义模型，本次仅生成转录。</p>}
+      {!model&&<p>本次仅生成字幕。配置模型后，可校对字幕并审查重复表达。</p>}
       {asrError&&<div role="alert" className="pipeline-failure"><strong>{asrError.startsWith("模型预检失败")?"模型预检":stage==="cuts"?"语义审查":stage==="proof"?"字幕校对":"转录"}失败</strong><span>{asrError.replace(/^模型预检失败 · |^Error: /,"")}</span></div>}
       <button className="btn primary wide" disabled={(done&&!asrError)||running||!!asrBusy||(!plan?.transcript&&whisperOk===false)} onClick={()=>void run()}>{checking?"正在测试模型连接…":asrBusy==="transcribe"?"正在转录 "+Math.round(asrProgress*100)+"%":asrBusy==="proofread"?"正在校对":asrBusy==="review"?"正在审查":asrError?"从未完成步骤重试":done?"已完成":model?"开始 AI 剪辑":"仅生成转录"}</button>
       {whisperOk===false&&!plan?.transcript&&<p>请在模型设置中选择本地 Whisper。</p>}
@@ -171,7 +171,7 @@ function SegmentReview({stage,setStage,run,locked,configured}:{stage:Stage;setSt
     <div className="review-panel">
       {(configured||transcript.proofread)&&<StageNav stage={active} choose={value=>{if(!locked&&!asrError)setStage(value)}} transcribed proofread={!!transcript.proofread}/>}
       <div hidden={active!=="proof"} className="proof-pane">
-        <header className="proof-heading"><strong>字幕校对</strong><span>{transcript.proofread ? count+" 处建议" : segments.length+" 段转录"}</span>{transcript.proofread && <button className="btn small bulk-adopt" title="待确认项保留供逐条复核" disabled={!pendingFixes || !!asrBusy} onClick={()=>useStore.getState().acceptCaptionFixes(segments.map(s=>s.id))}>一键采用（{pendingFixes}）</button>}</header>
+        <header className="proof-heading"><strong>字幕校对</strong><span>{transcript.proofread ? count+" 处建议" : segments.length+" 段转录"}</span>{transcript.proofread && <button className="btn small bulk-adopt" title="待确认项保留供逐条复核" disabled={!pendingFixes || !!asrBusy} onClick={()=>useStore.getState().acceptCaptionFixes(segments.map(s=>s.id))}>采用文字修正（{pendingFixes}）</button>}</header>
         {!transcript.proofread ? <button className="btn primary wide" disabled={locked||!!asrBusy} onClick={run}>{asrBusy==="proofread" ? "正在核对全文…" : "检查语音歧义"}</button> :
           <div className="proof-list">{!count && !transcript.boundaries?.length && <p className="param-note">校对完成，没有修改建议。</p>}
           {transcript.boundaries?.map(m=>{
@@ -208,7 +208,7 @@ function SegmentReview({stage,setStage,run,locked,configured}:{stage:Stage;setSt
         </details>
         {transcript.reviewedBy && <>
           <header className="adoption-head"><div><strong>审查结果</strong><small>{candidates.length} 处候选 · 已采纳 {applied.length} 处</small></div>
-            <button className="btn primary" disabled={!recommendedCuts.length||!!asrBusy} onClick={()=>useStore.getState().setCandidatesDropped(recommendedCuts.map(s=>s.id),true)}>{recommendedCuts.length?"一键采纳（"+recommendedCuts.length+"）":"无可批量采纳项"}</button></header>
+            <button className="btn primary" disabled={!recommendedCuts.length||!!asrBusy} onClick={()=>useStore.getState().setCandidatesDropped(recommendedCuts.map(s=>s.id),true)}>{recommendedCuts.length?"采纳剪辑建议（"+recommendedCuts.length+"）":"无可批量采纳项"}</button></header>
           <button className="btn small inspect-toggle" aria-expanded={inspect} onClick={()=>setInspect(v=>!v)}>{inspect?"收起候选":"逐条查看"}（{candidates.length}）</button>
           {candidates.length>eligible.length && <small className="param-note">{candidates.length-eligible.length} 处需单独核对切点</small>}
         </>}

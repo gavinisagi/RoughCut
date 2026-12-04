@@ -63,7 +63,7 @@ export function ExportDialog() {
                 <label className="field inline">
                   <span>音频格式</span>
                   <select value={ext} onChange={(e) => setExt(e.target.value)} disabled={running}>
-                    <option value=".wav">WAV 无损（剪映友好）</option>
+                    <option value=".wav">WAV 无损音频</option>
                     <option value=".flac">FLAC 无损压缩</option>
                     <option value=".m4a">M4A 体积最小</option>
                   </select>
@@ -132,7 +132,7 @@ export function ExportDialog() {
                 {done.audioOutput && <li className="mono">{basename(done.audioOutput)}</li>}
                 {done.reportPath && <li className="mono dim">{basename(done.reportPath)}（剪辑报告）</li>}
               </ul>
-              <p className="dim">可直接把成片导入剪映进行二次创作。</p>
+              <p className="dim">成片已导出，可打开文件查看。</p>
             </div>
             <div className="modal-actions">
               <button

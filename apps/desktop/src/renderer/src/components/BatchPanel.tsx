@@ -43,7 +43,7 @@ export function BatchPanel({ids}:{ids:string[]}) {
     <RoughFields params={params} setParam={(key,value)=>{setChanged(true);setConfirm(false);setParams(p=>({...p,[key]:value}));}}/>
     <div className="batch-actions">{(["粗剪","精剪"] as const).map(action=>
       <button key={action} className="btn primary" disabled={running||busy}
-        onClick={()=>void runBatch(ids,action,params)}>{action}（{ids.length} 段）</button>)}</div>
+        onClick={()=>void runBatch(ids,action,params)}>{action==="精剪"?"AI 剪辑":action}（{ids.length} 段）</button>)}</div>
     {!!ready.length&&<div className="rough-confirm">{confirm?<><p>将已预览的停顿从 {ready.length} 段主轨中移除？</p><button className="btn" onClick={()=>setConfirm(false)}>取消</button><button className="btn primary" onClick={apply}>应用到主轨</button></>:<button className="btn primary" onClick={()=>setConfirm(true)}>确认粗剪</button>}</div>}
   </section>;
 }

@@ -77,7 +77,7 @@ module.exports=async function checkBatch({js,wait,button,shot,saved,dir,sleep}){
       assert.ok(rough.clips[i].plan.stats.outputDuration<saved.clips[i].plan.stats.outputDuration-.3);
     }
     await pick(0);await shot("rough-review");await pick(2,"metaKey");
-    await button("精剪（2 段）");await finished();
+    await button("AI 剪辑（2 段）");await finished();
     assert.equal(requests,2);
     assert.ok(await js("document.querySelector('.batch-results').innerText.includes('失败')"));
     failRight=false;
@@ -93,7 +93,7 @@ module.exports=async function checkBatch({js,wait,button,shot,saved,dir,sleep}){
     await js("document.querySelectorAll('.batch-results>div button')[1].click()");
     await wait("!document.querySelector('.banner.loading') && !!document.querySelector('.review-stages')");
     await button("审查");await shot("fine-review");
-    await button("一键采纳（1）");
+    await button("采纳剪辑建议（1）");
     await js("document.querySelector('.stage-menu summary').click()");
     await button("保存当前语义阶段");
     await wait("!document.querySelector('.banner.loading')");
@@ -118,11 +118,11 @@ module.exports=async function checkBatch({js,wait,button,shot,saved,dir,sleep}){
     assert.equal(await js("!!document.querySelector('.batch-actions')"),false);
     delete applied.clips[2].plan.transcript;
     await open(applied);await pick(0);await pick(2,"metaKey");
-    await button("精剪（2 段）");await finished();
+    await button("AI 剪辑（2 段）");await finished();
     assert.ok(await js("document.querySelector('.batch-results').innerText.includes('请先转写')"));
     // Hold A's response while changing selection and removing C.
     release=true;
-    await button("精剪（2 段）");
+    await button("AI 剪辑（2 段）");
     for(let i=0;i<100&&typeof release!=="function";i++)await sleep(50);
     assert.equal(typeof release,"function");
     await pick(2);await js("document.querySelectorAll('.track-item')[2].dispatchEvent(new MouseEvent('contextmenu',{bubbles:true}))");await button("移除片段");await wait("document.querySelectorAll('.track-item').length===2 && !document.querySelector('.banner.loading')");

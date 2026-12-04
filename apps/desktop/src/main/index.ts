@@ -69,6 +69,8 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 function createWindow(): BrowserWindow {
+  const icon = join(import.meta.dirname, "../renderer/scissors.png");
+  if (existsSync(icon) && !process.env.ROUGHCUT_HIDDEN_TEST) app.dock?.setIcon(icon);
   const win = new BrowserWindow({
     show: !process.env.ROUGHCUT_HIDDEN_TEST,
     width: 1480,
@@ -77,6 +79,7 @@ function createWindow(): BrowserWindow {
     minHeight: 700,
     backgroundColor: "#131313",
     title: "RoughCut",
+    icon,
     autoHideMenuBar: true,
     webPreferences: {
       preload: join(import.meta.dirname, "../preload/index.mjs"),

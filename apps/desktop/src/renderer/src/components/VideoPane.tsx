@@ -231,7 +231,7 @@ export function VideoPane() {
           <details ref={tools} className="monitor-options stage-menu"><summary className="btn small">更多</summary><div>
         {hasVideoTrack && plan && <button className="btn small" onClick={() => { stopPlayback(); useStore.setState({presenterOpen:true}); }}>画面编排</button>}
           <button className="btn small" aria-pressed={subtitles} disabled={!plan}
-            title={plan?.transcript ? "显示或隐藏预览字幕" : "先在语义修剪中开始转录"}
+            title={plan?.transcript ? "显示或隐藏预览字幕" : "先在 AI 剪辑中生成字幕"}
             onClick={() => {
               if (!plan?.transcript) { setActiveTab("review"); return; }
               setSubtitles(!subtitles);

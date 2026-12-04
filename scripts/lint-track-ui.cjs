@@ -50,6 +50,7 @@ async function inspect(win){
   };
   const rect=selector=>js("document.querySelector("+JSON.stringify(selector)+").getBoundingClientRect().toJSON()");
   await wait("document.querySelector('.track-clips')?.clientWidth>innerWidth*.85 && document.querySelector('.track-sheet').clientWidth>innerWidth*.85");
+  await wait("document.querySelector('.logo img')?.naturalWidth>0");await shot("brand-empty");
   await button("添加素材");
   await wait("document.querySelectorAll('.asset-card').length===2");
   assert.ok(await js("!!document.querySelector('.track-hint') && !document.querySelector('.track-item')"));

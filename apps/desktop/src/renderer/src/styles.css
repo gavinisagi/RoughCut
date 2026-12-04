@@ -1490,3 +1490,17 @@ select:focus {
 .candidate-layout.wide .candidate-detail {display:block;min-width:0;padding:12px;overflow:auto;border-left:1px solid var(--border);color:var(--text-dim)}
 .candidate-detail .seg-detail {display:grid;gap:8px}
 .inspect-toggle {align-self:flex-start}
+
+.topbar .logo {font-size:21px;gap:7px;flex-shrink:0}
+.project-name::after {content:"⌄";margin-left:7px}
+.empty-card h1.empty-logo {font-size:clamp(24px,2.4vw,32px);letter-spacing:normal;margin:0}
+.save-group {display:inline-flex;align-items:stretch}
+.save-group>.btn {border-radius:5px 0 0 5px}
+.save-menu>summary {height:100%;display:grid;place-items:center;box-sizing:border-box;border-left:0;border-radius:0 5px 5px 0}
+.save-menu>div {top:calc(100% + 6px);width:230px;padding:7px;box-shadow:0 8px 24px #0005}
+.save-menu section {border-top:1px solid var(--border);max-height:34vh;overflow:auto}
+.save-menu h3,.save-menu p {margin:8px;font-size:12px;color:var(--text-dim)}
+.history-item {display:flex;align-items:center;justify-content:space-between;width:100%;padding:7px 8px;gap:8px;background:transparent;color:inherit;border:0;text-align:left;border-radius:4px}
+.history-item small {white-space:nowrap;color:var(--text-dim)}
+.history-item[aria-current=step] {background:#29384f;color:#c5dcff;opacity:1}
+.history-item:not(:disabled):hover {background:#313641}
