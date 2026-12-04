@@ -1492,7 +1492,15 @@ select:focus {
 .inspect-toggle {align-self:flex-start}
 
 .topbar .logo {font-size:21px;gap:7px;flex-shrink:0}
-.project-name::after {content:"⌄";margin-left:7px}
+.topbar-actions {align-items:center;min-width:0}
+.file-menu {position:relative;padding-left:13px}
+.file-menu::before {content:"";position:absolute;left:0;top:50%;height:18px;border-left:1px solid var(--border-bright);transform:translateY(-50%)}
+.file-menu .project-name {display:flex;align-items:center;gap:7px;width:fit-content;max-width:min(32vw,360px);height:30px;box-sizing:border-box;padding:0 8px;border:0;border-radius:5px;color:#d4d9e2;font-size:14px;font-weight:500;line-height:20px}
+.project-name span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.project-name svg {flex:none;color:#9da9b9}
+.project-name:hover,.file-menu[open] .project-name {background:#2b303a}
+.file-menu[open] .project-name svg {transform:rotate(180deg)}
+.project-name:focus-visible {outline:2px solid var(--accent);outline-offset:1px}
 .empty-card h1.empty-logo {font-size:clamp(24px,2.4vw,32px);letter-spacing:normal;margin:0}
 .save-group {display:inline-flex;align-items:stretch}
 .save-group>.btn {border-radius:5px 0 0 5px}
@@ -1504,3 +1512,12 @@ select:focus {
 .history-item small {white-space:nowrap;color:var(--text-dim)}
 .history-item[aria-current=step] {background:#29384f;color:#c5dcff;opacity:1}
 .history-item:not(:disabled):hover {background:#313641}
+
+.pipeline-run {position:relative;overflow:hidden;isolation:isolate}
+.pipeline-run:disabled:has(.pipeline-meter) {background:#253e66;color:white;opacity:1}
+.pipeline-label {position:relative;z-index:1}
+.pipeline-meter {position:absolute;inset:0;pointer-events:none}
+.pipeline-meter i {display:block;height:100%;background:#3267ae;transition:width .25s ease-out}
+.pipeline-meter .sweeping {width:40%;animation:pipeline-wait 1.8s ease-in-out infinite alternate}
+@keyframes pipeline-wait {to {transform:translateX(150%)}}
+@media (prefers-reduced-motion:reduce) {.pipeline-meter .sweeping {animation:none;background:repeating-linear-gradient(45deg,#3267ae 0 5px,#2a578e 5px 10px);width:100%}}

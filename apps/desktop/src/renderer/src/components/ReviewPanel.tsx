@@ -72,11 +72,31 @@ export function ReviewPanel() {
     }finally{setChecking(false);setRunning(false);}
   }
   const done=!!plan?.transcript&&(!model||!!plan.transcript.reviewedBy);
+  const reviewProgress=useStore(s=>s.reviewProgress);
+  const phase=checking?"预检":asrBusy==="transcribe"?"转录":asrBusy==="proofread"?"校对":asrBusy==="review"?"审查":null;
+  const [seconds,setSeconds]=useState(0);
+  useEffect(()=>{
+    setSeconds(0);
+    if(!phase)return;
+    const start=Date.now();
+    const timer=window.setInterval(()=>setSeconds(Math.floor((Date.now()-start)/1000)),1000);
+    return ()=>window.clearInterval(timer);
+  },[phase]);
+  const percent=phase==="转录" && asrProgress>0 ? Math.min(100,Math.round(asrProgress*100))
+    : phase==="审查" && reviewProgress && reviewProgress.total>0 && reviewProgress.done>0
+      ? Math.min(100,Math.round(100*reviewProgress.done/reviewProgress.total)) : undefined;
+  const status=phase==="审查" && reviewProgress ? `${reviewProgress.stage} ${reviewProgress.done}/${reviewProgress.total}`
+    : `正在${phase}${percent!==undefined?" "+percent+"%":""}`;
   return <div className="fine-inspector">
-    <section className="pipeline-card" data-done={done}><header><h3>AI 剪辑</h3><button className="btn small" disabled={running} onClick={()=>setSettingsOpen(true)}>模型设置</button></header>
+    <section className="pipeline-card" data-done={done&&!phase}><header><h3>AI 剪辑</h3><button className="btn small" disabled={running} onClick={()=>setSettingsOpen(true)}>模型设置</button></header>
       {!model&&<p>本次仅生成字幕。配置模型后，可校对字幕并审查重复表达。</p>}
       {asrError&&<div role="alert" className="pipeline-failure"><strong>{asrError.startsWith("模型预检失败")?"模型预检":stage==="cuts"?"语义审查":stage==="proof"?"字幕校对":"转录"}失败</strong><span>{asrError.replace(/^模型预检失败 · |^Error: /,"")}</span></div>}
-      <button className="btn primary wide" disabled={(done&&!asrError)||running||!!asrBusy||(!plan?.transcript&&whisperOk===false)} onClick={()=>void run()}>{checking?"正在测试模型连接…":asrBusy==="transcribe"?"正在转录 "+Math.round(asrProgress*100)+"%":asrBusy==="proofread"?"正在校对":asrBusy==="review"?"正在审查":asrError?"从未完成步骤重试":done?"已完成":model?"开始 AI 剪辑":"仅生成转录"}</button>
+      <button className="btn primary wide pipeline-run" disabled={(done&&!asrError)||running||!!asrBusy||(!plan?.transcript&&whisperOk===false)} onClick={()=>void run()}>
+        {phase && <span className="pipeline-meter" role="progressbar" aria-label={phase+"进度"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+          <i className={percent===undefined?"sweeping":undefined} style={percent===undefined?undefined:{width:percent+"%"}}/>
+        </span>}
+        <span className="pipeline-label">{phase?`${status} · ${seconds} 秒`:asrError?"从未完成步骤重试":done?"已完成":model?"开始 AI 剪辑":"仅生成转录"}</span>
+      </button>
       {whisperOk===false&&!plan?.transcript&&<p>请在模型设置中选择本地 Whisper。</p>}
 
     </section>
@@ -152,7 +172,7 @@ function SegmentReview({stage,setStage,run,locked,configured}:{stage:Stage;setSt
   const visible = active==="transcript" ? segments : candidates;
   const count = segments.reduce((n,s)=>n+(s.captionFixes?.length ?? 0),0);
 
-  const pendingFixes = segments.reduce((n,s)=>n+(s.captionFixes?.filter(f=>!f.accepted && !f.uncertain).length ?? 0),0);
+  const pendingFixes = segments.reduce((n,s)=>n+(s.captionFixes?.filter(f=>!f.accepted).length ?? 0),0);
   const recommendedCuts = eligible.filter(s=>!s.dropped);
   const playingId =
     playMode !== "idle"
@@ -171,7 +191,7 @@ function SegmentReview({stage,setStage,run,locked,configured}:{stage:Stage;setSt
     <div className="review-panel">
       {(configured||transcript.proofread)&&<StageNav stage={active} choose={value=>{if(!locked&&!asrError)setStage(value)}} transcribed proofread={!!transcript.proofread}/>}
       <div hidden={active!=="proof"} className="proof-pane">
-        <header className="proof-heading"><strong>字幕校对</strong><span>{transcript.proofread ? count+" 处建议" : segments.length+" 段转录"}</span>{transcript.proofread && <button className="btn small bulk-adopt" title="待确认项保留供逐条复核" disabled={!pendingFixes || !!asrBusy} onClick={()=>useStore.getState().acceptCaptionFixes(segments.map(s=>s.id))}>采用文字修正（{pendingFixes}）</button>}</header>
+        <header className="proof-heading"><strong>字幕校对</strong><span>{transcript.proofread ? count+" 处建议" : segments.length+" 段转录"}</span>{transcript.proofread && <button className="btn small primary bulk-adopt" title="采用当前片段所有待处理的文字修正，含待确认项" disabled={!pendingFixes || !!asrBusy} onClick={()=>useStore.getState().acceptCaptionFixes(segments.map(s=>s.id))}>{pendingFixes?`一键采纳（${pendingFixes}）`:count?"已全部采纳":"暂无文字修正"}</button>}</header>
         {!transcript.proofread ? <button className="btn primary wide" disabled={locked||!!asrBusy} onClick={run}>{asrBusy==="proofread" ? "正在核对全文…" : "检查语音歧义"}</button> :
           <div className="proof-list">{!count && !transcript.boundaries?.length && <p className="param-note">校对完成，没有修改建议。</p>}
           {transcript.boundaries?.map(m=>{

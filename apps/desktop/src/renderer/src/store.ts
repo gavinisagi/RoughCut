@@ -783,7 +783,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
     if (!plan?.transcript || asrBusy) return;
     const selected = new Set(ids);
     const segments = plan.transcript.segments.map(row => selected.has(row.id) && row.captionFixes
-      ? {...row, captionFixes: row.captionFixes.map(f => f.uncertain || f.accepted ? f : {...f, accepted:true})}
+      ? {...row, captionFixes: row.captionFixes.map(f => f.accepted ? f : {...f, accepted:true})}
       : row);
     set({plan:{...plan, transcript:{...plan.transcript, segments}}});
   },

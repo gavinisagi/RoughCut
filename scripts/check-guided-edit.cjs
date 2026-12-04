@@ -10,12 +10,12 @@ dialog.showSaveDialog=async()=>({canceled:false,filePath:saved});
 const calls=[];
 let fail=false, badConfig=false;
 const handle=ipcMain.handle.bind(ipcMain);
-ipcMain.handle=(channel,callback)=>handle(channel,(event,...args)=>{
+ipcMain.handle=(channel,callback)=>handle(channel,async(event,...args)=>{
   if(channel==="asr:test-llm"){calls.push(0);return badConfig?{ok:false,message:"测试凭据无效"}:{ok:true};}
   if(channel==="asr:available")return true;
-  if(channel==="asr:transcribe"){calls.push(1);return {engine:"fixture",segments:[{id:1,start:.1,end:.8,text:"hack hack",dropped:false},{id:2,start:1,end:1.5,text:"其他",words:[{text:"其",start:1,end:1.2},{text:"他",start:1.2,end:1.5}],dropped:false}]};}
-  if(channel==="asr:proofread"){calls.push(2);return {boundaries:[{previous:1,next:2,prefix:"其",accepted:false}],fixes:{1:[{start:0,end:1,original:"早",replacement:"晚",accepted:false,reason:"合成测试"}]}};}
-  if(channel==="asr:llm-review"){calls.push(3);if(fail)throw Error("测试审查失败");return [{id:1,verdict:"keep"}];}
+  if(channel==="asr:transcribe"){calls.push(1);event.sender.send("asr:progress",.42);await sleep(450);return {engine:"fixture",segments:[{id:1,start:.1,end:.8,text:"hack hack",dropped:false},{id:2,start:1,end:1.5,text:"其他",words:[{text:"其",start:1,end:1.2},{text:"他",start:1.2,end:1.5}],dropped:false}]};}
+  if(channel==="asr:proofread"){calls.push(2);await sleep(450);return {boundaries:[{previous:1,next:2,prefix:"其",accepted:false}],fixes:{1:[{start:0,end:1,original:"hack hack",replacement:"hack hack!",uncertain:true,accepted:false,reason:"合成测试"}]}};}
+  if(channel==="asr:llm-review"){calls.push(3);event.sender.send("asr:review-progress",args[4],"模型分析",1,2);await sleep(450);if(fail)throw Error("测试审查失败");return [{id:1,verdict:"keep"}];}
   return callback(event,...args);
 });
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -58,6 +58,10 @@ async function run(win){
     await wait("!!document.querySelector('.inspector-anchor .pipeline-card')");
     badConfig=true;await click("开始 AI 剪辑");await wait("document.querySelector('[role=alert]')?.textContent.includes('测试凭据无效')");
     assert.deepEqual(calls,[0]);badConfig=false;await click("从未完成步骤重试");
+    await wait("document.querySelector('.pipeline-meter')?.getAttribute('aria-valuenow')==='42'");
+    await wait("document.querySelector('.pipeline-meter')?.getAttribute('aria-label')==='校对进度'");
+    await shot("proof-progress");
+    await wait("document.querySelector('.pipeline-meter')?.getAttribute('aria-valuenow')==='50'");
   }
   if(depth===3){
     fail=true;await click("开始 AI 剪辑");await wait("document.querySelector('[role=alert]')?.textContent.includes('测试审查失败')");
@@ -67,7 +71,7 @@ async function run(win){
   await wait("document.querySelector('.pipeline-card .wide').textContent==='已完成'");
   assert.deepEqual(calls,depth===1?[1]:depth===2?[0,0,1,2,3]:[0,1,2,3,0,3]);
   if(depth===2){
-    await click("校对");await click("确认断句");await click("字幕");
+    await click("校对");await click("一键采纳（1）");await wait("document.querySelector('.proof-heading button').textContent==='已全部采纳'");await click("撤销修改");await click("确认断句");await click("字幕");
     await wait("Array.from(document.querySelectorAll('.caption-row input')).some(el=>el.value==='hack hack其')");
     await click("AI 剪辑");await click("校对");await click("撤销归并");
   }

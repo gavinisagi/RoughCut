@@ -28,7 +28,10 @@ export function TopBar() {
         <img src="./scissors.svg" width="34" height="34" alt=""/> RoughCut
       </div>
       <div className="topbar-actions">
-        <details ref={fileMenu} className="stage-menu file-menu"><summary className="project-name" title={name} aria-label={`项目菜单，${name||"未命名项目"}`}>{name||"未命名项目"}</summary><div onClick={()=>{if(fileMenu.current)fileMenu.current.open=false;}}>
+        <details ref={fileMenu} className="stage-menu file-menu"><summary className="project-name" title={name} aria-label={`项目菜单，${name||"未命名项目"}`}>
+          <span>{name||"未命名项目"}</span>
+          <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="m3 4.5 3 3 3-3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+        </summary><div onClick={()=>{if(fileMenu.current)fileMenu.current.open=false;}}>
         <button className="btn" title="设置" onClick={() => setSettingsOpen(true)}>
           设置
         </button>
