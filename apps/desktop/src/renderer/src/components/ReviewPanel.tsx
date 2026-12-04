@@ -8,7 +8,7 @@ import { fmtTime } from "../util";
 
 import policy from "../../../../../../docs/policies/semantic-edit-v1.md?raw";
 
-import {captionText} from "@roughcut/core/pure";
+import {captionText,mergeBoundary} from "@roughcut/core/pure";
 
 type Filter = "all" | "candidates";
 
@@ -173,7 +173,22 @@ function SegmentReview({stage,setStage,run,locked,configured}:{stage:Stage;setSt
       <div hidden={active!=="proof"} className="proof-pane">
         <header className="proof-heading"><strong>字幕校对</strong><span>{transcript.proofread ? count+" 处建议" : segments.length+" 段转录"}</span>{transcript.proofread && <button className="btn small bulk-adopt" title="待确认项保留供逐条复核" disabled={!pendingFixes || !!asrBusy} onClick={()=>useStore.getState().acceptCaptionFixes(segments.map(s=>s.id))}>一键采用（{pendingFixes}）</button>}</header>
         {!transcript.proofread ? <button className="btn primary wide" disabled={locked||!!asrBusy} onClick={run}>{asrBusy==="proofread" ? "正在核对全文…" : "检查语音歧义"}</button> :
-          <div className="proof-list">{!count && <p className="param-note">校对完成，没有修改建议。</p>}
+          <div className="proof-list">{!count && !transcript.boundaries?.length && <p className="param-note">校对完成，没有修改建议。</p>}
+          {transcript.boundaries?.map(m=>{
+            const left=segments.find(s=>s.id===m.previous),right=segments.find(s=>s.id===m.next);
+            if(!left||!right)return null;
+            const exact=mergeBoundary(right,m.prefix);
+            const at=exact??(m.accepted?m.at:playhead);
+            const valid=at!==undefined && at>right.start && (exact!==undefined||at<right.end) && at<=right.end && captionText(right).startsWith(m.prefix);
+            return <article className="proof-row" key={"boundary-"+m.next}><strong>将“{m.prefix}”归入上一句</strong>
+              <button className="btn small" onClick={()=>playSegment(right.id)}>试听原句</button>
+              {exact===undefined&&<small>试听后在主轨定位到句尾，使用播放头确认断句。</small>}
+              <button className="btn small" disabled={!!asrBusy||(!valid&&!m.accepted)} onClick={()=>{
+                const current=useStore.getState().plan;
+                if(current?.transcript!==transcript)return;
+                useStore.setState({plan:{...current,transcript:{...transcript,boundaries:transcript.boundaries!.map(item=>item===m?{...m,at,accepted:!m.accepted}:item)}}});
+              }}>{m.accepted?"撤销归并":"确认断句"}</button></article>;
+          })}
           {segments.flatMap(s=>(s.captionFixes ?? []).map(f=><article key={s.id+"-"+f.start} className="proof-row">
             <div className="proof-diff"><span>{f.original}</span><span aria-label="改为">→</span><strong>{f.replacement}</strong></div>
             <div className="proof-actions"><button className="btn small" disabled={s.timingUnavailable} onClick={()=>playSegment(s.id)}>试听 {fmtTime(s.start)}</button>

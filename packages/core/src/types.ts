@@ -3,7 +3,7 @@
  * All times are seconds (float). Bump SCHEMA_VERSION on breaking changes.
  */
 
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 export interface VideoStreamInfo {
   codec: string;
@@ -129,6 +129,8 @@ export interface SpeechSegment {
 }
 
 export interface Transcript {
+  boundaries?: {previous:number;next:number;prefix:string;accepted:boolean;at?:number}[];
+  cueEdits?: Record<string,string>;
   proofread?: boolean;
   timingSource?: "whisper";
   /** e.g. "whisper-cli/ggml-large-v3-turbo.bin" */

@@ -1,3 +1,4 @@
+import {project} from "../project";
 import {useEffect,useState} from "react";
 import {useRoughDraft,previewRough} from "../rough-draft";
 import {withCutEnabled} from "@roughcut/core/pure";
@@ -11,7 +12,8 @@ export function ParamsPanel() {
   const tab = useStore((s) => s.activeTab);
   const setActiveTab = useStore((s) => s.setActiveTab);
   const plan = useStore((s) => s.plan);
-  const activeTab=tab==="captions"&&!plan?.transcript?"review":tab;
+  const hasCaptions=project(p=>p.clips.some(c=>!!c.plan?.transcript))||!!plan?.transcript;
+  const activeTab=tab==="captions"&&!hasCaptions?"review":tab;
   const recommendCount =
     plan?.transcript?.segments.filter((s) => s.verdict === "drop" && !s.dropped).length ?? 0;
 
@@ -31,10 +33,10 @@ export function ParamsPanel() {
           AI 剪辑
           {recommendCount > 0 && <span className="tab-badge">{recommendCount}</span>}
         </button>
-        {activeTab!=="params" && plan?.transcript && <button className={`side-tab ${activeTab === "captions" ? "active" : ""}`}
+        {activeTab!=="params" && hasCaptions && <button className={`side-tab ${activeTab === "captions" ? "active" : ""}`}
           onClick={() => setActiveTab("captions")}>字幕</button>}
       </div>
-      {activeTab === "captions" ? <CaptionEditor key={plan?.input.path}/> : activeTab === "params" ? <ParamsTab /> : <ReviewPanel />}
+      {activeTab === "captions" ? <CaptionEditor/> : activeTab === "params" ? <ParamsTab /> : <ReviewPanel />}
     </aside>
   );
 }

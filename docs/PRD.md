@@ -169,3 +169,5 @@ roughcut cut <input.mp4> -o out.mp4 --plan plan.json  # 按（人工改过的）
 D016 全窗组件对齐以[逐区目标与验收表](../openspec/changes/archive/2026-12-03-align-editor-components/design.md)为准。
 
 粗剪调参仅预览红色候选，二次确认才提交。精剪支持一次执行至转录、校对或审查，生成转写后可编辑字幕。
+
+主轨字幕随实际保留的内容和轨序更新。完整主轨预览连续跨段；句尾归并位于字幕校对阶段，使用原始词级对齐或人工确认的边界。

@@ -160,6 +160,7 @@ interface RoughcutState {
   stopPlayback(): void;
   /** Return to idle, applying any proxy that arrived mid-playback. */
   settlePlayback(): void;
+  finishCompact(): void;
   jumpCut(direction: 1 | -1): void;
   proxyReady(url: string): void;
   setProxyProgress(ratio: number): void;
@@ -205,6 +206,7 @@ export function prepareSource(media:SessionPayload["media"]){
 }
 let activeMedia:SessionPayload["media"]|undefined;
 let openTicket=0;
+let playbackGeneration=0;
 let installedClipId:string|undefined;
 const thumbCache=new WeakMap<SessionPayload,Thumbs>();
 const checkedHistories=new WeakMap<SessionPayload["media"],Set<string>>();
@@ -506,6 +508,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
   },
 
   seek(t) {
+    playbackGeneration++;
     set({ playhead: t });
     if (get().playMode !== "idle") {
       // Restart current playback style from the new position.
@@ -525,11 +528,11 @@ export const useStore = create<RoughcutState>((set, get) => ({
       set(s => ({playhead:start,playMode:"compact",compactRequest:s.compactRequest+1}));
       return;
     }
+    set({ playMode: "compact" });
     playStage(rangesFrom(plan.keepSegments, start), {
       onTime: (t) => set({ playhead: t }),
-      onEnd: () => get().settlePlayback(),
+      onEnd: () => get().finishCompact(),
     });
-    set({ playMode: "compact" });
   },
 
   playCut(id,preview) {
@@ -562,8 +565,26 @@ export const useStore = create<RoughcutState>((set, get) => ({
   },
 
   stopPlayback() {
+    playbackGeneration++;
     engine.stop();
     get().settlePlayback();
+  },
+
+  finishCompact() {
+    const p=project.getState(),index=p.clips.findIndex(c=>c.id===p.selected);
+    const next=index>=0?p.clips.slice(index+1).find(c=>c.plan?.keepSegments.length):undefined;
+    get().settlePlayback();
+    if(!next)return;
+    const asset=p.assets.find(a=>a.id===next.asset);
+    if(!asset||asset.missing){set({error:"无法继续播放，请重新定位素材："+(asset?.media.path??next.asset)});return;}
+    set({playMode:"compact"});
+    flushCutParams();
+    project.setState({selected:next.id});
+    const token=++playbackGeneration;
+    void get().openPath(asset.media.path).then(()=>{
+      if(token===playbackGeneration && selectedClip()?.id===next.id && !get().error)
+        get().playCompact(next.plan!.keepSegments[0][0]);
+    });
   },
 
   settlePlayback() {
@@ -742,12 +763,18 @@ export const useStore = create<RoughcutState>((set, get) => ({
     const finish=startAnalysis(plan!);
     set({asrBusy:"proofread",asrError:null});
     try {
-      const fixes = await window.roughcut.proofread(session.media.path,transcript.segments);
+      const retained=transcript.segments.filter(row=>!row.dropped && plan!.keepSegments.some(([a,b])=>row.start<b && row.end>a));
+      const response=await window.roughcut.proofread(session.media.path,retained);
+      const fixes=response.fixes;
+      const boundaries=response.boundaries.filter(m=>{
+        const i=transcript.segments.findIndex(r=>r.id===m.previous),left=transcript.segments[i],right=transcript.segments[i+1];
+        return left && right?.id===m.next && plan!.keepSegments.some(([a,b])=>a<=left.start && right.end<=b);
+      });
       const current = get().plan;
 
       const segments = transcript.segments.map(row=>({...row,captionFixes:fixes[row.id] ?? []}));
-      if (get().session===session && selectedClip()?.id===owner && current?.transcript===transcript) set({plan:{...current,transcript:{...transcript,proofread:true,segments}}});
-      else finish({...plan!,transcript:{...transcript,proofread:true,segments}});
+      if (get().session===session && selectedClip()?.id===owner && current?.transcript===transcript) set({plan:{...current,transcript:{...transcript,proofread:true,segments,boundaries}}});
+      else finish({...plan!,transcript:{...transcript,proofread:true,segments,boundaries}});
     } catch(e) { if (get().session===session && selectedClip()?.id===owner) set({asrError:String(e)}); }
     finally { if (get().session===session && selectedClip()?.id===owner) set({asrBusy:null}); }
   },

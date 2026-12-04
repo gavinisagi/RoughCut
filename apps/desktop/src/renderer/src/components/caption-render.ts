@@ -1,4 +1,4 @@
-import {captionText,type CutPlan,type CaptionImage} from "@roughcut/core/pure";
+import {timelineCues,type CutPlan,type CaptionImage} from "@roughcut/core/pure";
 
 // Page breaks affect display only. The enclosing ASR interval remains the
 // timing authority; proportional sub-pages are not word timestamps.
@@ -46,18 +46,15 @@ export function captureCaptions(plan: CutPlan): CaptionImage[] {
   const ctx=canvas.getContext("2d")!;
   ctx.scale(scale,scale);
   const output: CaptionImage[]=[];
-  let elapsed=0;
-  for (const [a,b] of plan.keepSegments) {
-    for (const row of plan.transcript.segments) {
-      if (row.dropped || row.timingUnavailable || row.end<=a || row.start>=b) continue;
-      const pages=pagesFor(captionText(row,[a,b]),w*.86,font);
+  for (const row of timelineCues(plan)) {
+      const pages=pagesFor(row.text,w*.86,font);
       const length=pages.reduce((n,page)=>n+page.length,0);
       let offset=0;
       for (const page of pages) {
         const from=row.start+(row.end-row.start)*offset/length;
         offset+=page.length;
         const to=row.start+(row.end-row.start)*offset/length;
-        const start=elapsed+Math.max(a,from)-a, end=elapsed+Math.min(b,to)-a;
+        const start=row.outputStart+from-row.start, end=row.outputStart+to-row.start;
         if (end<=start) continue;
         ctx.clearRect(0,0,w,canvas.height/scale);
         ctx.font=font;ctx.textAlign="center";ctx.textBaseline="middle";
@@ -76,8 +73,7 @@ export function captureCaptions(plan: CutPlan): CaptionImage[] {
         });
         output.push({start,end,png:canvas.toDataURL("image/png").split(",")[1]});
       }
-    }
-    elapsed+=b-a;
+
   }
   return output;
 }

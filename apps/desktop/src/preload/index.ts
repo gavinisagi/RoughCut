@@ -27,7 +27,7 @@ export interface RoughcutApi {
   reveal(path: string): Promise<void>;
   asrAvailable(override?: string): Promise<boolean>;
   transcribe(opts: unknown): Promise<unknown>;
-  proofread(path:string, rows:import("@roughcut/core").SpeechSegment[]): Promise<Record<number,import("@roughcut/core").CaptionFix[]>>;
+  proofread(path:string, rows:import("@roughcut/core").SpeechSegment[]): Promise<{fixes:Record<number,import("@roughcut/core").CaptionFix[]>;boundaries:NonNullable<import("@roughcut/core").Transcript["boundaries"]>}>;
   testLlm(config: LlmConfig | "codex"): Promise<ReviewTestResult>;
   llmReviewRun(segments: unknown, config: unknown, plan: unknown, opts: unknown, requestId: string, batch?:boolean): Promise<unknown>;
   onReviewProgress(cb: (id: string, stage: string, done: number, total: number) => void): () => void;

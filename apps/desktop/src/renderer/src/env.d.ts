@@ -54,7 +54,7 @@ declare global {
         whisperModel?: string;
         language?: string;
       }): Promise<{ engine: string; segments: SpeechSegment[] }>;
-      proofread(path:string, rows:import("@roughcut/core").SpeechSegment[]): Promise<Record<number,import("@roughcut/core").CaptionFix[]>>;
+      proofread(path:string, rows:import("@roughcut/core").SpeechSegment[]): Promise<{fixes:Record<number,import("@roughcut/core").CaptionFix[]>;boundaries:NonNullable<import("@roughcut/core").Transcript["boundaries"]>}>;
       testLlm(config: LlmConfig | "codex"): Promise<ReviewTestResult>;
       llmReviewRun(segments: SpeechSegment[], config: LlmConfig | "codex", plan: import("@roughcut/core/pure").CutPlan, opts: {binary?: string; model?: string; language?: string}, requestId: string, batch?:boolean): Promise<VerdictItem[]>;
       onReviewProgress(cb: (id: string, stage: string, done: number, total: number) => void): () => void;

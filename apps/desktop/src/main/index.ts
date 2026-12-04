@@ -1,3 +1,4 @@
+import {timelineCues} from "@roughcut/core/pure";
 import {sourceData,sourceKey,sourceAudio,releaseAnalysis} from "./source-analysis";
 import type {SessionPayload,ThumbsPayload} from "./session";
 import {trackOverview} from "./track-overview";
@@ -437,7 +438,9 @@ void app.whenReady().then(() => {
       const source = assertPlan(plan);
       const path = batch ? (source.confirmedStage?.original ?? source.input.path) : session.currentPath;
       if (!path || path !== (plan.confirmedStage?.original ?? plan.input.path)) throw new Error("素材已切换");
-      const instructions = semanticPolicy + "\n按提供的时间段作为最小编辑单元。跨段短语可连续标记，不能安全分开的保留。逐条返回 JSON 数组，每项含 id、verdict、reason。keep 表示保留，drop 表示候选删除，review 仅用于有明确删减价值但需试听的候选。keep 的 reason 返回空字符串；drop 和 review 用一句短语说明理由。";
+      const adjusted=source.transcript?.boundaries?.some(m=>m.accepted)||Object.keys(source.transcript?.cueEdits??{}).length;
+      const captionContext=adjusted?"\n以下为当前保留字幕，仅用于理解断句。删除决定仍必须按原始段号及原音范围核对："+JSON.stringify(timelineCues(source).map(c=>[c.id,c.text])):"";
+      const instructions = semanticPolicy + captionContext + "\n按提供的时间段作为最小编辑单元。跨段短语可连续标记，不能安全分开的保留。逐条返回 JSON 数组，每项含 id、verdict、reason。keep 表示保留，drop 表示候选删除，review 仅用于有明确删减价值但需试听的候选。keep 的 reason 返回空字符串；drop 和 review 用一句短语说明理由。";
 
       const current = () => !event.sender.isDestroyed();
       const report = (stage: string, done: number, total: number) => {
@@ -446,7 +449,7 @@ void app.whenReady().then(() => {
       };
       if (config === "codex") {
         report("模型分析",0,1);
-        const prompt = semanticPolicy + '\n通读全文，已有时间段是最小编辑单元。只返回有明确删减价值的候选，其余默认保留。纯 JSON 对象 {"last":最后段号,"edits":[{"id":段号,"verdict":"drop或review","anchor":"逐字原文","reason":"简短原因"}]}。每个段号只输出一次。完整可删段用drop，需试听用review。';
+        const prompt = semanticPolicy + captionContext + '\n通读全文，已有时间段是最小编辑单元。只返回有明确删减价值的候选，其余默认保留。纯 JSON 对象 {"last":最后段号,"edits":[{"id":段号,"verdict":"drop或review","anchor":"逐字原文","reason":"简短原因"}]}。每个段号只输出一次。完整可删段用drop，需试听用review。';
         const verdicts = await desktopCodex(segments,prompt,true);
         report("模型分析",1,1);
         return verifySemantic(path,plan,verdicts,opts,current,(done,count)=>report("切口复核",done,count));

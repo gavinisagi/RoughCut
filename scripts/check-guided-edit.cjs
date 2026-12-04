@@ -13,8 +13,8 @@ const handle=ipcMain.handle.bind(ipcMain);
 ipcMain.handle=(channel,callback)=>handle(channel,(event,...args)=>{
   if(channel==="asr:test-llm"){calls.push(0);return badConfig?{ok:false,message:"测试凭据无效"}:{ok:true};}
   if(channel==="asr:available")return true;
-  if(channel==="asr:transcribe"){calls.push(1);return {engine:"fixture",segments:[{id:1,start:.1,end:.8,text:"hack hack",dropped:false},{id:2,start:1,end:1.5,text:"其他",dropped:false}]};}
-  if(channel==="asr:proofread"){calls.push(2);return {1:[{start:0,end:1,original:"早",replacement:"晚",accepted:false,reason:"合成测试"}]};}
+  if(channel==="asr:transcribe"){calls.push(1);return {engine:"fixture",segments:[{id:1,start:.1,end:.8,text:"hack hack",dropped:false},{id:2,start:1,end:1.5,text:"其他",words:[{text:"其",start:1,end:1.2},{text:"他",start:1.2,end:1.5}],dropped:false}]};}
+  if(channel==="asr:proofread"){calls.push(2);return {boundaries:[{previous:1,next:2,prefix:"其",accepted:false}],fixes:{1:[{start:0,end:1,original:"早",replacement:"晚",accepted:false,reason:"合成测试"}]}};}
   if(channel==="asr:llm-review"){calls.push(3);if(fail)throw Error("测试审查失败");return [{id:1,verdict:"keep"}];}
   return callback(event,...args);
 });
@@ -66,13 +66,46 @@ async function run(win){
   }
   await wait("document.querySelector('.pipeline-card .wide').textContent==='已完成'");
   assert.deepEqual(calls,depth===1?[1]:depth===2?[0,0,1,2,3]:[0,1,2,3,0,3]);
+  if(depth===2){
+    await click("校对");await click("确认断句");await click("字幕");
+    await wait("Array.from(document.querySelectorAll('.caption-row input')).some(el=>el.value==='hack hack其')");
+    await click("AI 剪辑");await click("校对");await click("撤销归并");
+  }
   await click("字幕");await wait("!!document.querySelector('.caption-editor')");
   await js("let field=document.querySelector('.caption-search input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,'hack');field.dispatchEvent(new Event('input',{bubbles:true}))".replace("let field","var field"));
-  await wait("document.querySelectorAll('.caption-row').length===1 && document.querySelector('.caption-count').textContent.includes('2 处')");
+  await wait("document.querySelectorAll('.caption-row').length===" + depth + " && document.querySelector('.caption-count').textContent.includes('" + (depth*2) + " 处')");
   await click("全部替换");await wait("!document.querySelector('.caption-row')");await click("撤销替换");
-  await wait("document.querySelectorAll('.caption-row').length===1");
+  await wait("document.querySelectorAll('.caption-row').length==="+depth);
 
  }
+ // Use the real transport across a same-source split and a second asset.
+ const other=path.join(dir,"second.mp4");
+ fs.copyFileSync(input,other);
+ dialog.showOpenDialog=async()=>({canceled:false,filePaths:[other]});
+ await js("document.querySelector('.project-library header button').click()");
+ await wait("document.querySelectorAll('.asset-card').length===2 && !document.querySelector('.banner.loading')");
+ await js("document.querySelectorAll('.asset-card')[1].dispatchEvent(new MouseEvent('contextmenu',{bubbles:true}))");
+ await js("document.querySelector('.asset-menu button').click()");
+ await wait("document.querySelectorAll('.track-item').length===4 && !document.querySelector('.banner.loading')");
+ const locate=(index,ratio)=>js(`{const el=document.querySelectorAll('.track-item')[${index}],r=el.getBoundingClientRect();el.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1,clientX:r.left+r.width*${ratio}}))}`);
+ await locate(2,.8);await wait("!Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('分割片段')).disabled");
+ await click("分割片段");
+ await wait("document.querySelectorAll('.track-item').length===5 && !document.querySelector('.banner.loading')");
+ await locate(2,.90);await wait("document.querySelectorAll('.track-item')[2].getAttribute('aria-pressed')==='true'");
+ win.webContents.setBackgroundThrottling(false);
+ await win.webContents.executeJavaScript("document.querySelector('.transport-buttons .accent').click()",true);
+ await wait("document.querySelectorAll('.track-item')[3].getAttribute('aria-pressed')==='true'");
+ await wait("document.querySelectorAll('.track-item')[4].getAttribute('aria-pressed')==='true'");
+ await wait("!!document.querySelector('button[title^=停止]')");
+ await wait("!!document.querySelector('button[title^=紧凑预览]')");
+ await locate(2,.5);
+ await js("document.querySelectorAll('.track-item')[2].dispatchEvent(new MouseEvent('contextmenu',{bubbles:true}))");
+ await click("移除片段");
+ await wait("document.querySelectorAll('.track-item').length===4");
+ await click("字幕");
+ await wait("Array.from(document.querySelectorAll('.caption-row input')).filter(el=>el.value==='hack hack').length===2");
+ await shot("retained-track-captions");
+ console.log("PASS real playback crossed split and different-file seams and ended on last clip");
  console.log("PASS rough draft/cancel/commit, model preflight, transcript fallback, review retry, scoped caption filter/replace/undo");
 }
 app.once("browser-window-created",(_,win)=>win.webContents.once("did-finish-load",()=>run(win).then(()=>app.exit(0),e=>{console.error(e);app.exit(1);})));

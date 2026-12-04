@@ -1,4 +1,4 @@
-import { captionText } from "@roughcut/core/pure";
+import { timelineCues } from "@roughcut/core/pure";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "../store";
 
@@ -14,7 +14,6 @@ export function SubtitleOverlay({ settings }: { settings: ReturnType<typeof useS
   const media = useStore(s => s.session?.media.video);
   const plan = useStore(s => s.plan);
   const time = useStore(s => s.playhead);
-  const compact = useStore(s => s.playMode === "compact");
   useLayoutEffect(() => {
     const observer = new ResizeObserver(([entry]) => {
       setWidth(entry.contentRect.width);
@@ -29,12 +28,9 @@ export function SubtitleOverlay({ settings }: { settings: ReturnType<typeof useS
   const size = Math.max(10, Math.min(34, w * 0.06, h * 0.065)) * style.scale;
   const font = `${weight} ${size}px ${family}`;
   // The audio engine reports source time even when compact playback skips a cut.
-  const cue = plan?.transcript?.segments.find(s => !s.timingUnavailable && s.start <= time && time < s.end);
-  const visible = cue && (!compact || (!cue.dropped && plan?.keepSegments.some(
-    ([a, b]) => a <= time && time < b
-  )));
-  const kept = compact && plan?.keepSegments.find(([a,b]) => a <= time && time < b);
-  const text = visible ? captionText(cue,kept || undefined) : "";
+  const cues=useMemo(()=>plan?timelineCues(plan):[],[plan]);
+  const cue=cues.find(c=>c.start<=time && time<c.end);
+  const text=cue?.text??"";
   const pages = useMemo(() => w ? pagesFor(text, w * 0.86, font) : [], [text, w, font]);
   const fraction = cue ? (time - cue.start) / (cue.end - cue.start) : 0;
   let offset = fraction * pages.reduce((n, p) => n + p.length, 0);
