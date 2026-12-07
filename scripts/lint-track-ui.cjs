@@ -12,7 +12,16 @@ const frames=process.env.ROUGHCUT_UI_EVIDENCE;
 app.setPath("userData",path.join(dir,"profile"));
 app.on("quit",()=>fs.rmSync(dir,{recursive:true,force:true}));
 const sources=[path.join(dir,"A.mp4"),path.join(dir,"B.mp4")];
-dialog.showSaveDialog=async(_,opts)=>({canceled:false,filePath:path.join(dir,opts.defaultPath.endsWith(".json")?"project.json":"result.mp4")});
+let subtitleDialogCount=0;
+dialog.showSaveDialog=async(_,opts)=>{
+  if(opts.defaultPath.endsWith(".srt")){
+    subtitleDialogCount++;
+    if(subtitleDialogCount===1)return {canceled:true};
+    const folder=subtitleDialogCount===2?path.join(dir,"missing-folder"):dir;
+    return {canceled:false,filePath:path.join(folder,"timeline.srt")};
+  }
+  return {canceled:false,filePath:path.join(dir,opts.defaultPath.endsWith(".json")?"project.json":"result.mp4")};
+};
 shell.showItemInFolder=()=>{};
 dialog.showOpenDialog=async()=>({canceled:false,filePaths:sources});
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -77,7 +86,9 @@ async function inspect(win){
   assert.deepEqual(labels.slice(0,5),["00:00","00:05","00:10","00:15","00:20"]);
   await shot("empty");
   await drag(0);await drop(1);
-  await button("导出成片");await wait("!!document.querySelector('.modal')");await shot("export");await button("取消");
+  await button("导出成片");await wait("!!document.querySelector('.modal')");await shot("export");await button("仅字幕");
+  assert.ok(await js("document.querySelector('.modal').innerText.includes('当前主轨道没有可导出的字幕')"));
+  await button("取消");
   await js("document.querySelector('.monitor-options summary').click()");await button("画面编排");
   await wait("!!document.querySelector('.bg-monitor-tools')");await shot("presenter");await button("取消");
   await js("document.querySelector('[aria-label=静音]').click()");
@@ -149,7 +160,7 @@ async function inspect(win){
   assert.ok(Math.abs(left.sourceRange[1]-4)<.06);
   assert.equal(left.sourceRange[1],right.sourceRange[0]);
   assert.ok(Math.abs(left.stats.outputDuration+middle.stats.outputDuration+right.stats.outputDuration-15)<.01);
-  await button("导出成片");
+  await button("导出成片");await button("开始导出");
   const output=path.join(dir,"result.mp4");
   for(let i=0;i<300&&!fs.existsSync(output);i++)await sleep(50);
   const {ffmpegPath}=await import("@roughcut/core");

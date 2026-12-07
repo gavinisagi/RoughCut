@@ -20,6 +20,7 @@ export interface RoughcutApi {
       activateSource(path:string,needThumbs:boolean):Promise<{proxy?:string;thumbs?:import("../main/session").ThumbsPayload}|null>;
       probeAsset(path:string):Promise<import("@roughcut/core").MediaInfo>;
       renderTrack(clips:import("../main/project-render").RenderClip[],output?:string):Promise<string>;
+  writeSubtitles(path:string,text:string): Promise<void>;
   selectSavePath(defaultPath: string): Promise<string | null>;
   openVideo(path: string,warm?:boolean): Promise<unknown>;
   exportCut(plan: unknown, opts: unknown): Promise<unknown>;
@@ -60,6 +61,7 @@ const api: RoughcutApi = {
   probeAsset: path => ipcRenderer.invoke("project:probe",path),
   renderTrack: (clips,output) => ipcRenderer.invoke("project:render",clips,output),
   selectVideo: () => ipcRenderer.invoke("dialog:selectVideo"),
+  writeSubtitles: (path,text) => ipcRenderer.invoke("subtitles:write",path,text),
   selectSavePath: (defaultPath) => ipcRenderer.invoke("dialog:selectSave", defaultPath),
   openVideo: (path,warm) => ipcRenderer.invoke("session:open", path,warm),
   exportCut: (plan, opts) => ipcRenderer.invoke("session:export", plan, opts),
