@@ -1,7 +1,7 @@
 import {batch} from "../batch-edit";
 import {useDismissDetails} from "./useDismissDetails";
 import {project} from "../project";
-import {addAssets,perform,renderTrack,restoreProject,saveProject} from "../project-actions";
+import {addAssets,perform,restoreProject,saveProject} from "../project-actions";
 import { useRef } from "react";
 import { useStore } from "../store";
 
@@ -60,7 +60,7 @@ export function TopBar() {
         <button
           className="btn primary"
           disabled={!!loading || (!plan && !clips.length) || (clips.length>0 && clips.every(c=>!c.plan?.keepSegments.length))}
-          onClick={() => (clips.length>1 || (clips.length && !media?.audio)) ? perform(renderTrack(false).then(async path=>{if(path)await window.roughcut.reveal(path);})) : setExportState({ open: true, done: null, error: null, ratio: 0 })}
+          onClick={() => setExportState({ open: true, done: null, error: null, ratio: 0 })}
         >
           {clips.length<=1 && media && !media.video ? "导出音频" : "导出成片"}
         </button>

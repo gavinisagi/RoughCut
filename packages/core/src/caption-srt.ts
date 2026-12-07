@@ -3,12 +3,28 @@ import type { CutPlan } from "./types.js";
 
 function stamp(seconds: number) {
   const ms = Math.round(seconds * 1000);
-  return new Date(ms).toISOString().slice(11,23).replace(".",",");
+  const hours = Math.floor(ms / 3_600_000);
+  const minutes = Math.floor(ms / 60_000) % 60;
+  const wholeSeconds = Math.floor(ms / 1000) % 60;
+  return [hours, minutes, wholeSeconds].map(n => String(n).padStart(2, "0")).join(":")
+    + "," + String(ms % 1000).padStart(3, "0");
 }
 
-/** Subtitle cue boundaries follow the same kept source ranges as the audio. */
+/** Keep cue numbering and output time continuous across clip instances. */
+export function projectSubtitles(plans: readonly CutPlan[]) {
+  const blocks: string[] = [];
+  let offset = 0;
+  for (const plan of plans) {
+    for (const cue of timelineCues(plan)) {
+      const text = cue.text.trim().replace(/\s*\n\s*/g, " ");
+      if (!text) continue;
+      blocks.push(`${blocks.length + 1}\n${stamp(offset + cue.outputStart)} --> ${stamp(offset + cue.outputEnd)}\n${text}\n`);
+    }
+    offset += plan.stats.outputDuration;
+  }
+  return {count: blocks.length, text: blocks.join("\n")};
+}
+
 export function renderCaptionSrt(plan: CutPlan) {
-  return timelineCues(plan).filter(c=>c.text.trim()).map((c,i)=>
-    `${i+1}\n${stamp(c.outputStart)} --> ${stamp(c.outputEnd)}\n${c.text.trim().replace(/\s*\n\s*/g," ")}\n`
-  ).join("\n");
+  return projectSubtitles([plan]).text;
 }

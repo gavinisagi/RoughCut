@@ -1630,3 +1630,5 @@ select:focus {
 .provider-list>div{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 10px;border-bottom:1px solid #38404c}
 .provider-list small{display:block;color:#aab5c5;overflow-wrap:anywhere}
 .provider-list [data-state=failed] small{color:#ff8885}.provider-list [data-state=ok] small{color:#71df95}
+
+.export-modes{display:flex;gap:4px;margin:12px 0 16px}.export-modes .btn{flex:1}

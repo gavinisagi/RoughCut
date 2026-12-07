@@ -6,13 +6,14 @@ import {renderProject,type RenderClip} from "./project-render";
 import { proofread } from "./proofread";
 import { editStages } from "./stages";
 import { reviewBatches } from "./review-batches";
-import { createHash } from "node:crypto";
+import {writeFile,rename,rm} from "node:fs/promises";
+import { randomUUID,createHash } from "node:crypto";
 import type { VerdictItem } from "@roughcut/core";
 import semanticPolicy from "../../../../docs/policies/semantic-edit-v1.md?raw";
 import { verifySemantic } from "./verify-semantic";
 import type { CutPlan, TranscribeOptions } from "@roughcut/core";
 import { accessSync, constants, existsSync, createReadStream, statSync, writeFileSync } from "node:fs";
-import { delimiter, extname, join, resolve } from "node:path";
+import { dirname,delimiter, extname, join, resolve } from "node:path";
 import { Readable } from "node:stream";
 import {
   BrowserWindow,
@@ -278,14 +279,26 @@ void app.whenReady().then(() => {
     return multiple ? res.filePaths : file;
   });
 
+  let subtitleDestination: string | undefined;
+  ipcMain.handle("subtitles:write", async (_event, path:string, text:string) => {
+    if (path !== subtitleDestination || extname(path).toLowerCase() !== ".srt" || !text.trim()) throw Error("请选择字幕保存位置");
+    const temporary=join(dirname(path),randomUUID()+".tmp");
+    try {
+      await writeFile(temporary,text,{encoding:"utf8",flag:"wx"});
+      await rename(temporary,path);
+      subtitleDestination=undefined;
+    } finally {await rm(temporary,{force:true});}
+  });
   ipcMain.handle("dialog:selectSave", async (_e, defaultPath: string) => {
+    const subtitles=extname(defaultPath).toLowerCase()===".srt";
     const res = await dialog.showSaveDialog(win, {
-      title: isAudioOnlyPath(defaultPath) ? "导出音频" : "导出成片",
+      title: subtitles ? "导出字幕" : isAudioOnlyPath(defaultPath) ? "导出音频" : "导出成片",
       defaultPath,
-      filters: isAudioOnlyPath(defaultPath)
+      filters: subtitles ? [{name:"SubRip 字幕",extensions:["srt"]}] : isAudioOnlyPath(defaultPath)
         ? [{ name: "音频文件", extensions: ["wav", "flac", "m4a", "mp3"] }]
         : [{ name: "MP4 视频", extensions: ["mp4"] }],
     });
+    if(subtitles && !res.canceled)subtitleDestination=res.filePath;
     return res.canceled ? null : res.filePath;
   });
 

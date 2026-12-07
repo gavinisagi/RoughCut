@@ -34,3 +34,11 @@ it("moves only a confirmed adjoining prefix and preserves the source rows",()=>{
   expect(right.text).toBe("乙丙");
   expect(timelineCues({...plan,keepSegments:[[0,1],[2,4]]}).map(c=>c.text)).toEqual(["甲","乙丙"]);
 });
+
+import {projectSubtitles} from "../src/caption-srt.js";
+it("exports edited text for each retained instance including gaps and reordered clips",()=>{
+  const clip={keepSegments:[[1,2]],stats:{outputDuration:1},transcript:{segments:[row],cueEdits:{"1/1/2":"修订"}}} as unknown as CutPlan;
+  const gap={...clip,transcript:undefined,stats:{...clip.stats,outputDuration:2}};
+  expect(projectSubtitles([clip,gap,clip]).text).toBe("1\n00:00:00,000 --> 00:00:01,000\n修订\n\n2\n00:00:03,000 --> 00:00:04,000\n修订\n");
+  expect(projectSubtitles([gap,clip]).text).toContain("00:00:02,000 --> 00:00:03,000");
+});
