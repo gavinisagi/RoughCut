@@ -1,5 +1,5 @@
 import {batch} from "./batch-edit";
-import {BatchPanel} from "./components/BatchPanel";
+import {SpokenCard} from "./components/ParamsPanel";
 import {ProjectTrack,ProjectLibrary} from "./components/ProjectTrack";
 import {project} from "./project";
 import {addAssets,perform} from "./project-actions";
@@ -71,7 +71,7 @@ export function App() {
   // Keyboard: space = compact preview / stop, arrows = cut navigation.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (document.querySelector(".presenter-editor")) return;
+      if (document.querySelector(".presenter-editor,.bg-monitor-tools")) return;
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       const st = useStore.getState();
@@ -102,7 +102,7 @@ export function App() {
       {loading && <div className="banner loading">{loading}</div>}
       <div className="project-workspace">
         <ProjectLibrary onDragAssets={setDragAssets}/>
-        {session ? <TrimWorkspace multi={multi}/> : multi ? <BatchPanel ids={multi}/> : hasAssets
+        {session ? <TrimWorkspace multi={multi}/> : multi ? <SpokenCard/> : hasAssets
           ? <div className="empty-state">从素材库拖入片段，选择轨道片段开始剪辑</div>
           : <EmptyState/>}
       </div>

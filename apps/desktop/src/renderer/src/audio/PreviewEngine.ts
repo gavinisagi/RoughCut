@@ -5,7 +5,9 @@
  * back to back with sample accuracy.
  */
 
+import {scheduleGain,type Envelope} from "../seams";
 export interface PlayCallbacks {
+  curves?:{a:number;b:number;curve:Envelope}[];
   /** Called every animation frame with the current position in ORIGINAL time. */
   onTime?: (originalSec: number) => void;
   onEnd?: () => void;
@@ -82,7 +84,12 @@ export class PreviewEngine {
       const [s, e] = clean[i];
       const src = ctx.createBufferSource();
       src.buffer = this.buffer;
-      src.connect(this.gain!);
+      const curve=cbs.curves?.find(p=>s>=p.a-.0005&&e<=p.b+.0005)?.curve;
+      if(curve?.length){
+        const gain=ctx.createGain();src.connect(gain);gain.connect(this.gain!);
+        scheduleGain(gain.gain,curve,s,e,t0+compactStart[i]);
+        src.onended=()=>gain.disconnect();
+      }else src.connect(this.gain!);
       src.start(t0 + compactStart[i], s, e - s);
       this.sources.push(src);
     }

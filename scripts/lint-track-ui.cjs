@@ -7,6 +7,7 @@ const {pathToFileURL}=require("node:url");
 const assert=require("node:assert/strict");
 const dir=fs.mkdtempSync(path.join(tmpdir(),"roughcut-track-lint-"));
 app.disableHardwareAcceleration();
+process.env.ROUGHCUT_CODEX=path.join(dir,"absent-codex");
 const frames=process.env.ROUGHCUT_UI_EVIDENCE;
 app.setPath("userData",path.join(dir,"profile"));
 app.on("quit",()=>fs.rmSync(dir,{recursive:true,force:true}));
@@ -78,7 +79,7 @@ async function inspect(win){
   await drag(0);await drop(1);
   await button("导出成片");await wait("!!document.querySelector('.modal')");await shot("export");await button("取消");
   await js("document.querySelector('.monitor-options summary').click()");await button("画面编排");
-  await wait("!!document.querySelector('.presenter-editor')");await shot("presenter");await button("取消");
+  await wait("!!document.querySelector('.bg-monitor-tools')");await shot("presenter");await button("取消");
   await js("document.querySelector('[aria-label=静音]').click()");
   await wait("document.querySelector('[aria-label=预览音量]').value==='0'");
   await js("document.querySelector('[aria-label=静音]').click()");
@@ -86,7 +87,7 @@ async function inspect(win){
   assert.ok((await rect(".track-item")).width>(await rect(".track-clips")).width*.95);
   const clipMenu=i=>js("document.querySelectorAll('.track-item')["+i+"].dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:40,clientY:120}))");
   await clipMenu(0);await button("实际比例");
-  await button("编排片段");await wait("!!document.querySelector('.composition-title')");await shot("arrange");await button("取消");
+  await button("＋ 背景");await wait("!!document.querySelector('.bg-monitor-tools')");await shot("arrange");await button("取消");
   await js("document.querySelector('.subtitle-menu summary').click()");
   await js("document.querySelector('.subtitle-menu input[type=checkbox]').click()");
   await wait("document.querySelector('.subtitle-menu').open");
@@ -157,7 +158,9 @@ async function inspect(win){
     assert.ok(rgb[channel]>200);
   }
 
+  win.setContentSize(1100,700);
   await require("./check-batch-edits.cjs")({js,wait,button,shot,saved,dir,sleep});
+  win.setContentSize(1440,900);
   if(process.env.ROUGHCUT_VISUAL_REFERENCE){
     const fixture=fs.mkdtempSync(path.join(dir,"landscape-"));
     const names=["01_漓江晨景","02_山峰云海","03_江湾远景"];
@@ -180,7 +183,7 @@ async function inspect(win){
       {id:2,start:3,end:4.5,text:"嗯，前面就是山峰。",reason:"停顿和语气词",verdict:"review",dropped:false}]};
     await js(`{const input=document.querySelector('.topbar input[type=file]'),d=new DataTransfer();d.items.add(new File([${JSON.stringify(JSON.stringify(data))}],'山水旅行粗剪.roughcut.json'));input.files=d.files;input.dispatchEvent(new Event('change',{bubbles:true}));}`);
     await wait("document.querySelector('.project-name').textContent.includes('山水旅行') && !document.querySelector('.banner.loading')");
-    await js("document.querySelector('.asset-card').click();Array.from(document.querySelectorAll('.side-tab')).find(b=>b.textContent.includes('AI 剪辑')).click()");
+    await js("document.querySelector('.asset-card').click();document.querySelector('.spoken-card>.spoken-disclosure').click();document.querySelectorAll('.spoken-options>.spoken-disclosure')[1].click()");
     await wait("document.querySelectorAll('.track-item canvas[data-ready]').length===3");await shot("workspace-landscape");
     await context(0);await shot("library-landscape-menu");await js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
     win.setContentSize(1100,700);await shot("workspace-minimum");

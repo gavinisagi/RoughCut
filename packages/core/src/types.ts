@@ -102,6 +102,7 @@ export interface CaptionFix {
   reason: string;
   uncertain: boolean;
   accepted: boolean;
+  skippedByUser?: boolean;
 }
 export interface SpeechSegment {
   captionFixes?: CaptionFix[];
@@ -171,6 +172,7 @@ export interface CutPlan {
 export interface CaptionImage { start:number; end:number; png:string }
 
 export interface ExportOptions {
+  seamCurves?: [number,number][][];
   captionImages?: CaptionImage[];
   presenter?: import("./presenter.js").PresenterLayout;
   /** Output video path (.mp4). Omit for audio-only export. */

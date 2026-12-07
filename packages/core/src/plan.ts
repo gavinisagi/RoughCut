@@ -263,6 +263,12 @@ function timedCuts(existing: Cut[], transcript: Transcript, duration: number): C
 }
 
 /** Full pipeline: analysis frames + params -> CutPlan. */
+export function uncutPlan(input:MediaInfo,params:AnalysisParams,generator="roughcut-gui@0.2.0"):CutPlan {
+  const keepSegments=computeKeepSegments([],input.durationSec);
+  return {schemaVersion:SCHEMA_VERSION,generator,createdAt:new Date().toISOString(),
+    input,params,cuts:[],keepSegments,stats:computeStats([],keepSegments,input.durationSec)};
+}
+
 export function buildPlan(
   input: MediaInfo,
   analysis: AudioAnalysis,

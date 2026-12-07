@@ -11,8 +11,8 @@ import type { VerdictItem } from "@roughcut/core";
 import semanticPolicy from "../../../../docs/policies/semantic-edit-v1.md?raw";
 import { verifySemantic } from "./verify-semantic";
 import type { CutPlan, TranscribeOptions } from "@roughcut/core";
-import { existsSync, createReadStream, statSync, writeFileSync } from "node:fs";
-import { extname, join, resolve } from "node:path";
+import { accessSync, constants, existsSync, createReadStream, statSync, writeFileSync } from "node:fs";
+import { delimiter, extname, join, resolve } from "node:path";
 import { Readable } from "node:stream";
 import {
   BrowserWindow,
@@ -23,7 +23,7 @@ import {
   shell,
 } from "electron";
 import {
-  roughStagePreview, roughStageChild, stageAnalysis, recomputeInstance, analyzeAudio, buildPlan, type AnalysisParams,
+  roughStagePreview, roughStageChild, stageAnalysis, recomputeInstance, analyzeAudio, uncutPlan, type AnalysisParams,
   timedWhisperRows,
   probeMedia, videoFrameTimes, type PresenterLayout,
   assertPlan,
@@ -224,10 +224,10 @@ void app.whenReady().then(() => {
     if (result.canceled) return null;
     return probeMedia(result.filePaths[0]);
   });
-  ipcMain.handle("layout:preview", async (_e, planJson: unknown, presenter: PresenterLayout) => {
+  ipcMain.handle("layout:preview", async (_e, planJson: unknown, presenter: PresenterLayout,seamCurves?:[number,number][][]) => {
     const output = session.previewPath();
     try {
-      await exportCut(normalizePlan(assertPlan(planJson)), { output, presenter, preset: "ultrafast" });
+      await exportCut(normalizePlan(assertPlan(planJson)), { output, presenter,seamCurves, preset: "ultrafast" });
       return toMediaUrl(output);
     } catch (error) {
       session.releasePreview(output);
@@ -240,13 +240,7 @@ void app.whenReady().then(() => {
     if (media.sizeBytes !== size) throw Error("素材文件已变化");
     const saved=editStages(join(app.getPath("userData"),"edit-stages"),path).plan;
     if(saved?.confirmedStage) return saved;
-    // Video without audio has no speech pauses to detect.
-    const analysis = media.audio ? await sourceAudio(path) : {
-      sampleRate:16000, hopSec:.01, windowSec:.02, durationSec:media.durationSec,
-      rmsDb:new Float32Array(), peaks:new Float32Array()
-    };
-    const initial=buildPlan(media,analysis,params,"roughcut-gui@0.2.0");
-    return normalizePlan({...initial,cuts:initial.cuts.filter(c=>c.kind!=="pause")});
+    return uncutPlan(media,params);
   });
   ipcMain.handle("project:recompute", async (_event, previous:CutPlan, params:AnalysisParams)=>{
     const plan=assertPlan(previous);
@@ -273,7 +267,7 @@ void app.whenReady().then(() => {
       ...(folder ? { defaultPath: folder } : {}),
       title: "选择口播视频",
       filters: [
-        { name: "媒体文件", extensions: ["mp4", "mov", "mkv", "m4v", "webm", "wav", "mp3", "m4a", "flac"] },
+        { name: "媒体文件", extensions: ["mp4", "mov", "mkv", "m4v", "webm", "wav", "mp3", "m4a", "flac","jpg","jpeg","png","webp"] },
         { name: "所有文件", extensions: ["*"] },
       ],
       properties: multiple ? ["openFile","multiSelections"] : ["openFile"],
@@ -346,6 +340,7 @@ void app.whenReady().then(() => {
   });
 
   ipcMain.handle("session:export", async (_e, planJson: unknown, opts: {
+    seamCurves?: [number,number][][];
     captionImages?: import("@roughcut/core").CaptionImage[];
     output?: string;
     audioOutput?: string;
@@ -356,7 +351,7 @@ void app.whenReady().then(() => {
   }) => {
     const plan = normalizePlan(assertPlan(planJson));
     const result = await exportCut(plan, {
-      captionImages: opts.captionImages,
+      seamCurves:opts.seamCurves, captionImages: opts.captionImages,
       presenter: opts.presenter,
       output: opts.output,
       audioOutput: opts.audioOutput,
@@ -426,8 +421,12 @@ void app.whenReady().then(() => {
   // LLM review runs in main: the renderer's CSP blocks external API calls.
   function codexExecutable() {
     const bundled = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex";
-    return process.env.ROUGHCUT_CODEX || (process.platform === "darwin" && existsSync(bundled) ? bundled : undefined);
+    const name=process.platform==="win32"?"codex.exe":"codex";
+    const candidates=process.env.ROUGHCUT_CODEX?[process.env.ROUGHCUT_CODEX]:[bundled,"/Applications/Codex.app/Contents/Resources/codex",...(process.env.PATH??"").split(delimiter).filter(Boolean).map(dir=>join(dir,name)), "/opt/homebrew/bin/codex","/usr/local/bin/codex"];
+    return candidates.find(path=>{try{accessSync(path,constants.X_OK);return statSync(path).isFile();}catch{return false;}});
+
   }
+  ipcMain.handle("asr:codex-available",()=>!!codexExecutable());
   ipcMain.handle("asr:proofread", (_event, path:string, rows:SpeechSegment[]) => {
     if (session.currentPath !== path) throw new Error("素材已切换");
     return proofread(rows,codexExecutable());

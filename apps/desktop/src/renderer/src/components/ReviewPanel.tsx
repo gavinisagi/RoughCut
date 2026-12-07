@@ -1,3 +1,6 @@
+import {checkedModel,modelHealth} from "../model-health";
+import {AiStatus,type Timing} from "./AiStatus";
+import {spoken} from "../spoken-edit";
 import {createPortal} from "react-dom";
 import {project} from "../project";
 import {sourceTime} from "../stage-time";
@@ -8,7 +11,7 @@ import { fmtTime } from "../util";
 
 import policy from "../../../../../../docs/policies/semantic-edit-v1.md?raw";
 
-import {captionText,mergeBoundary} from "@roughcut/core/pure";
+import {captionText,mergeBoundary,withTranscript,type CutPlan} from "@roughcut/core/pure";
 
 type Filter = "all" | "candidates";
 
@@ -24,15 +27,20 @@ function StageNav({stage,choose,transcribed,proofread}: {
   </nav>;
 }
 
+const timings=new Map<string,Timing>();
+
+const retries=new Map<string,{transcript:CutPlan["transcript"]; timing:Timing}>();
+
 export function ReviewPanel() {
   const plan = useStore((s) => s.plan);
   const asrBusy = useStore((s) => s.asrBusy);
-  const asrProgress = useStore((s) => s.asrProgress);
+  const shortcut=spoken();
   const asrError = useStore((s) => s.asrError);
   const settings = useStore((s) => s.settings);
-  const setSettingsOpen=useStore(s=>s.setSettingsOpen);
+  modelHealth();
   const model=llmConfigOf(settings);
   const [stage,setStage]=useState<Stage>(plan?.transcript?.reviewedBy || plan?.transcript?.proofread ? "cuts" : plan?.transcript && model ? "proof" : "transcript");
+  const [probe,setProbe]=useState("");
   const [checking,setChecking]=useState(false);
   const [running,setRunning]=useState(false);
   const [whisperOk,setWhisperOk]=useState<boolean|null>(null);
@@ -41,10 +49,39 @@ export function ReviewPanel() {
     void window.roughcut.asrAvailable(settings.whisperCli||undefined).then(ok=>{if(live)setWhisperOk(ok);});
     return ()=>{live=false;};
   },[settings.whisperCli]);
+  const control=useRef<AbortController|null>(null);
+  const clipId=project(s=>s.selected);
+  useEffect(()=>()=>{if(control.current){
+    control.current.abort();control.current=null;
+    useStore.setState({asrBusy:null,reviewProgress:undefined});
+  }},[clipId]);
+  useEffect(()=>{setRunning(false);setChecking(false);setStopped(false);},[clipId]);
+  const [stopped,setStopped]=useState(false);
+  function cancel(){
+    control.current?.abort();
+    control.current=null;
+    setStopped(true);
+    setRunning(false);
+    setChecking(false);
+    useStore.setState({asrBusy:null,reviewProgress:undefined});
+  }
   async function run(reanalyze=false){
     if(running||asrBusy)return;
     const id=project.getState().selected;
-    const current=()=>project.getState().selected===id;
+    const controller=new AbortController();
+    control.current=controller;
+    setStopped(false);
+    const started=performance.now();
+    const saved=id && asrError ? retries.get(id) : undefined;
+    const prior=saved && saved.transcript===plan?.transcript ? saved.timing : undefined;
+    const stages:Record<string,number>={...prior?.stages};
+    const elapsed=()=>({total:(prior?.total??0)+performance.now()-started,stages});
+    const timed=async(label:string, action:()=>Promise<void>)=>{
+      const start=performance.now();
+      try{await action();}finally{stages[label]=(stages[label]??0)+performance.now()-start;}
+    };
+    const current=()=>!controller.signal.aborted && project.getState().selected===id;
+    const complete=()=>{if(id && current()){timings.set(id,elapsed());retries.delete(id);}};
     const state=useStore.getState;
     useStore.setState({asrError:null});
     setRunning(true);
@@ -54,53 +91,42 @@ export function ReviewPanel() {
         setChecking(true);
         // Proofreading always uses Codex, even when semantic review uses HTTP.
         const checks = !plan?.transcript?.proofread && model!=="codex" ? ["codex" as const, model] : [model];
-        for(const config of checks){
-          const result=await window.roughcut.testLlm(config);
+        await timed("预检",async()=>{for(const config of checks){
+          setProbe("正在测试 "+(config==="codex"?"Codex":config.model)+" 连接…");
+          const result=await checkedModel(config);
           if(!current())return;
           if(!result.ok)throw Error(result.message);
         }
+        });
+        if(!current())return;
         setChecking(false);
       }
-      if(!state().plan?.transcript){setStage("transcript");await state().runTranscribe();}
-      if(!current()||!state().plan?.transcript||state().asrError||!model)return;
-      if(!state().plan?.transcript?.proofread){setStage("proof");await state().runProofread();}
+      if(!state().plan?.transcript){setStage("transcript");await timed("转录",()=>state().runTranscribe(controller.signal));}
+      if(!current()||!state().plan?.transcript||state().asrError)return;
+      if(!model){complete();return;}
+      if(!state().plan?.transcript?.proofread){setStage("proof");await timed("校对",()=>state().runProofread(controller.signal));}
       if(!current()||!state().plan?.transcript?.proofread||state().asrError)return;
       setStage("cuts");
-      if(reanalyze||!state().plan?.transcript?.reviewedBy)await state().runReview();
+      if(reanalyze||!state().plan?.transcript?.reviewedBy)await timed("审查",()=>state().runReview(controller.signal));
+      if(!state().asrError && state().plan?.transcript?.reviewedBy)complete();
     }catch(error){
       if(current())useStore.setState({asrError:"模型预检失败 · "+(error instanceof Error?error.message:String(error))});
-    }finally{setChecking(false);setRunning(false);}
+    }finally{if(id && current() && state().asrError)retries.set(id,{transcript:state().plan?.transcript,timing:elapsed()});
+      if(control.current===controller){control.current=null;setChecking(false);setRunning(false);}}
   }
   const done=!!plan?.transcript&&(!model||!!plan.transcript.reviewedBy);
-  const reviewProgress=useStore(s=>s.reviewProgress);
-  const phase=checking?"预检":asrBusy==="transcribe"?"转录":asrBusy==="proofread"?"校对":asrBusy==="review"?"审查":null;
-  const [seconds,setSeconds]=useState(0);
-  useEffect(()=>{
-    setSeconds(0);
-    if(!phase)return;
-    const start=Date.now();
-    const timer=window.setInterval(()=>setSeconds(Math.floor((Date.now()-start)/1000)),1000);
-    return ()=>window.clearInterval(timer);
-  },[phase]);
-  const percent=phase==="转录" && asrProgress>0 ? Math.min(100,Math.round(asrProgress*100))
-    : phase==="审查" && reviewProgress && reviewProgress.total>0 && reviewProgress.done>0
-      ? Math.min(100,Math.round(100*reviewProgress.done/reviewProgress.total)) : undefined;
-  const status=phase==="审查" && reviewProgress ? `${reviewProgress.stage} ${reviewProgress.done}/${reviewProgress.total}`
-    : `正在${phase}${percent!==undefined?" "+percent+"%":""}`;
+  const failedStep=asrError?.startsWith("模型预检失败")?"预检":stage==="cuts"?"审查":stage==="proof"?"校对":"转录";
+  const phase=checking?"preflight":asrBusy??(asrError?"failure":done?"complete":"ready");
+  const timing=timings.get(clipId??"")??(clipId&&shortcut.scope===JSON.stringify([clipId])&&shortcut.label.startsWith("已完成")?
+    {total:Object.values(shortcut.times).reduce((a,b)=>a+b,0),stages:shortcut.times}:undefined);
+  const transcript=plan?.transcript;
   return <div className="fine-inspector">
-    <section className="pipeline-card" data-done={done&&!phase}><header><h3>AI 剪辑</h3><button className="btn small" disabled={running} onClick={()=>setSettingsOpen(true)}>模型设置</button></header>
-      {!model&&<p>本次仅生成字幕。配置模型后，可校对字幕并审查重复表达。</p>}
-      {asrError&&<div role="alert" className="pipeline-failure"><strong>{asrError.startsWith("模型预检失败")?"模型预检":stage==="cuts"?"语义审查":stage==="proof"?"字幕校对":"转录"}失败</strong><span>{asrError.replace(/^模型预检失败 · |^Error: /,"")}</span></div>}
-      <button className="btn primary wide pipeline-run" disabled={(done&&!asrError)||running||!!asrBusy||(!plan?.transcript&&whisperOk===false)} onClick={()=>void run()}>
-        {phase && <span className="pipeline-meter" role="progressbar" aria-label={phase+"进度"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
-          <i className={percent===undefined?"sweeping":undefined} style={percent===undefined?undefined:{width:percent+"%"}}/>
-        </span>}
-        <span className="pipeline-label">{phase?`${status} · ${seconds} 秒`:asrError?"从未完成步骤重试":done?"已完成":model?"开始 AI 剪辑":"仅生成转录"}</span>
-      </button>
-      {whisperOk===false&&!plan?.transcript&&<p>请在模型设置中选择本地 Whisper。</p>}
-
-    </section>
-    {plan?.transcript&&<SegmentReview key={plan.input.path} stage={stage} setStage={setStage} run={()=>void run(true)} locked={running} configured={!!model}/>}
+    <AiStatus phase={phase} count={1} error={asrError?.replace(/^模型预检失败 · |^Error: /,"")} failedStep={failedStep}
+      retained={transcript?.proofread?"转录与校对已保留":transcript?"转录已保留":undefined}
+      timing={timing} preflight={probe} example={asrBusy==="proofread"||asrBusy==="review"?transcript?.segments.find(s=>!s.dropped)?.text??undefined:undefined}
+      model={!!model} stopped={stopped} disabled={running||(!transcript&&whisperOk===false)} start={()=>void run()} cancel={cancel}/>
+    {phase==="ready"&&whisperOk===false&&!transcript&&<small>请在模型设置中选择本地 Whisper。</small>}
+    {phase==="complete"&&transcript&&<SegmentReview key={plan!.input.path} stage={stage} setStage={setStage} run={()=>void run(true)} locked={running} configured={!!model}/>}
   </div>;
 }
 
@@ -172,8 +198,23 @@ function SegmentReview({stage,setStage,run,locked,configured}:{stage:Stage;setSt
   const visible = active==="transcript" ? segments : candidates;
   const count = segments.reduce((n,s)=>n+(s.captionFixes?.length ?? 0),0);
 
-  const pendingFixes = segments.reduce((n,s)=>n+(s.captionFixes?.filter(f=>!f.accepted).length ?? 0),0);
+  const pendingFixes = segments.reduce((n,s)=>n+(s.captionFixes?.filter(f=>!f.accepted&&!f.skippedByUser).length ?? 0),0);
   const recommendedCuts = eligible.filter(s=>!s.dropped);
+  const [confirmation,setConfirmation]=useState<CutPlan|null>(null);
+  const [undo,setUndo]=useState<{before:CutPlan;after:CutPlan;count:number}|null>(null);
+  const cuts=recommendedCuts.filter(s=>s.verdict==="drop"&&!s.restoredByUser);
+  const total=pendingFixes+cuts.length;
+  function adopted(){
+    const ids=new Set(segments.map(s=>s.id)), cutIds=new Set(cuts.map(s=>s.id));
+    return withTranscript(plan!,{...transcript,segments:transcript.segments.map(s=>ids.has(s.id)?
+      {...s,dropped:s.dropped||cutIds.has(s.id),captionFixes:s.captionFixes?.map(f=>f.skippedByUser?f:{...f,accepted:true})}:s)});
+  }
+  function applyAll(){
+    if(useStore.getState().plan!==plan||!total)return;
+    const after=adopted();
+    setUndo({before:plan!,after,count:total});setConfirmation(null);
+    useStore.setState({plan:after});
+  }
   const playingId =
     playMode !== "idle"
       ? segments.find((s) => !s.timingUnavailable && playhead >= s.start && playhead < s.end)?.id ?? null
@@ -189,6 +230,12 @@ function SegmentReview({stage,setStage,run,locked,configured}:{stage:Stage;setSt
 
   return (
     <div className="review-panel">
+      {transcript.reviewedBy&&!locked&&<section className="adopt-summary" aria-label="全部建议">
+        {undo?.after===plan&&undo?<><span>已采纳 {undo.count} 项</span><button className="btn small" onClick={()=>{useStore.setState({plan:undo.before});setUndo(null);}}>撤销本次采纳</button></>:
+          confirmation===plan&&plan?<><span>修正 {pendingFixes} 处字幕，剪除 {cuts.length} 段，共缩短 {Math.max(0,plan.stats.outputDuration-adopted().stats.outputDuration).toFixed(1)} 秒</span><button className="btn small" onClick={()=>setConfirmation(null)}>取消</button><button className="btn small primary" onClick={applyAll}>确认采纳</button></>:
+          <><span>{total?`${pendingFixes} 处字幕修正 · ${cuts.length} 处建议剪除`:"无待采纳建议"}</span>{total>0&&<button className="btn small primary" onClick={()=>cuts.length?setConfirmation(plan!):applyAll()}>采纳全部 {total} 项</button>}</>}
+      </section>}
+      <details className="ai-details"><summary>查看详情</summary>
       {(configured||transcript.proofread)&&<StageNav stage={active} choose={value=>{if(!locked&&!asrError)setStage(value)}} transcribed proofread={!!transcript.proofread}/>}
       <div hidden={active!=="proof"} className="proof-pane">
         <header className="proof-heading"><strong>字幕校对</strong><span>{transcript.proofread ? count+" 处建议" : segments.length+" 段转录"}</span>{transcript.proofread && <button className="btn small primary bulk-adopt" title="采用当前片段所有待处理的文字修正，含待确认项" disabled={!pendingFixes || !!asrBusy} onClick={()=>useStore.getState().acceptCaptionFixes(segments.map(s=>s.id))}>{pendingFixes?`一键采纳（${pendingFixes}）`:count?"已全部采纳":"暂无文字修正"}</button>}</header>
@@ -314,6 +361,7 @@ function SegmentReview({stage,setStage,run,locked,configured}:{stage:Stage;setSt
           语义模型设置…
         </button>
       )}
+      </details>
     </div>
   );
 }

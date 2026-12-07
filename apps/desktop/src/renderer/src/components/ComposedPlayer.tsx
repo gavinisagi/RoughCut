@@ -1,3 +1,5 @@
+import {clipEnvelopes} from "../seams";
+import {project} from "../project";
 import {engine} from "../audio/PreviewEngine";
 import { useEffect, useRef, useState } from "react";
 import type { CutPlan, PresenterLayout } from "@roughcut/core/pure";
@@ -24,7 +26,7 @@ export function ComposedPlayer({plan,layout,visible}: Props) {
       renderQueue = renderQueue.then(async () => {
         if (!current) return;
         try {
-          const result = await window.roughcut.layoutPreview(snapshot.plan,snapshot.layout);
+          const result = await window.roughcut.layoutPreview(snapshot.plan,snapshot.layout,await clipEnvelopes(project.getState().selected??undefined));
           if (!current) { await window.roughcut.releaseLayoutPreview(result); return; }
           ownedUrl = result;
           setUrl(result);

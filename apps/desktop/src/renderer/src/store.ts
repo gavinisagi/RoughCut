@@ -1,3 +1,4 @@
+import {clipEnvelopes,trackParts,envelopes} from "./seams";
 import {previewRough,roughDraft} from "./rough-draft";
 import { outputTime } from "./stage-time";
 import {project,selectedClip,updateClip} from "./project";
@@ -5,7 +6,7 @@ import {captureCaptions} from "./components/caption-render";
 import { sourceKeeps, loadLayout } from "./presenter-storage";
 import { create } from "zustand";
 import {
-  mapStageRanges, captionText,
+  uncutPlan,mapStageRanges, captionText,
   DEFAULT_PARAMS, addManualCut, manualCuts, normalizePlan,
   recomputeInstance, stageAnalysis,
   withCutEnabled,
@@ -67,9 +68,14 @@ function defaultSettings(): AppSettings {
   };
 }
 
+import {modelHealth} from "./model-health";
+
 export function llmConfigOf(s: AppSettings): LlmConfig | "codex" | null {
-  if (s.reviewProvider === "codex") return "codex";
-  return s.llmKey.trim() ? httpReviewConfig(s) : null;
+  const health=modelHealth.getState();
+  if(s.reviewProvider==="http" && s.llmKey.trim() && health.http.status==="ok")return httpReviewConfig(s);
+  if(health.codex.status==="ok")return "codex";
+  if(s.llmKey.trim() && health.http.status==="ok")return httpReviewConfig(s);
+  return null;
 }
 
 export interface ExportState {
@@ -134,6 +140,7 @@ interface RoughcutState {
   playhead: number;
   playMode: PlayMode;
   exportState: ExportState;
+  tabRequest:number;
   activeTab: SideTab;
   settings: AppSettings;
   settingsOpen: boolean;
@@ -175,11 +182,11 @@ interface RoughcutState {
   setActiveTab(tab: SideTab): void;
   setSettingsOpen(open: boolean): void;
   saveSettings(patch: Partial<AppSettings>): void;
-  runTranscribe(): Promise<void>;
-  runProofread(): Promise<void>;
+  runTranscribe(signal?: AbortSignal): Promise<void>;
+  runProofread(signal?: AbortSignal): Promise<void>;
   acceptCaptionFixes(ids:number[]): void;
   toggleFix(id:number,start:number): void;
-  runReview(): Promise<void>;
+  runReview(signal?: AbortSignal): Promise<void>;
   toggleSegmentDropped(id: number): void;
   setCandidatesDropped(ids: number[], dropped: boolean): void;
   playSegment(id: number, splice?: boolean): void;
@@ -227,6 +234,11 @@ function stageSession(source: SessionPayload, plan: CutPlan | null | undefined):
 
 function playStage(ranges: CutPlan["keepSegments"], callbacks: import("./audio/PreviewEngine").PlayCallbacks) {
   const keep = useStore.getState().plan?.confirmedStage?.sourceKeep;
+  const p=project.getState();
+  if(p.smoothSeams && useStore.getState().playMode==="compact"){
+    const parts=trackParts(p),curves=envelopes(parts,true);
+    callbacks={...callbacks,curves:parts.flatMap((part,i)=>part.clip===p.selected?[{a:part.a,b:part.b,curve:curves[i]}]:[])};
+  }
   if (!keep) return engine.play(ranges, callbacks);
   engine.play(mapStageRanges(keep,ranges), {...callbacks, onTime: t => callbacks.onTime?.(outputTime(keep,t))});
 }
@@ -284,7 +296,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
   playhead: 0,
   playMode: "idle",
   exportState: { open: false, running: false, ratio: 0, done: null, error: null },
-  activeTab: "params",
+  tabRequest:0,activeTab: "params",
   settings: loadSettings(),
   settingsOpen: false,
   asrBusy: null,
@@ -417,8 +429,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
         playMode: "idle",
       });
       if(activation?.thumbs)void get().thumbsReady(activation.thumbs);
-      // Analyze immediately with current params: instant feedback on import.
-      if (!restored) get().recompute();
+      if (!restored) set({plan:uncutPlan(session.media,get().params)});
 
     } catch (err) {
       if(ticket!==openTicket)return;
@@ -434,6 +445,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
 
   setParam(key, value) {
     set((s) => ({ params: { ...s.params, [key]: value } }));
+    if(!roughDraft(get().plan))return;
     if (recomputeTimer) clearTimeout(recomputeTimer);
     recomputeTimer = setTimeout(() => { recomputeTimer = null; get().recompute(); }, 250);
   },
@@ -446,7 +458,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
     const plan = recomputeInstance(session.media, analysisOf(session), params, base);
     if(base){previewRough(base,plan);return;}
     const committed = normalizePlan({...plan, cuts: plan.cuts.filter(c => c.kind !== "pause")});
-    previewRough(committed, plan);
+
     set({plan: committed, selectedCutId: null});
   },
 
@@ -522,12 +534,6 @@ export const useStore = create<RoughcutState>((set, get) => ({
     const { plan, session } = get();
     if (!plan || !session) return;
     const start = from ?? get().playhead;
-    const layout = loadLayout(plan);
-    if (session.media.video && layout.mode === "circle" && layout.clips.length) {
-      engine.stop();
-      set(s => ({playhead:start,playMode:"compact",compactRequest:s.compactRequest+1}));
-      return;
-    }
     set({ playMode: "compact" });
     playStage(rangesFrom(plan.keepSegments, start), {
       onTime: (t) => set({ playhead: t }),
@@ -664,10 +670,11 @@ export const useStore = create<RoughcutState>((set, get) => ({
       const audioOnly = !get().session?.media.video;
       const stripExt = (f: string) =>
         f.includes(".") ? f.slice(0, f.lastIndexOf(".")) : f;
+      const seamCurves=await clipEnvelopes(selectedClip()?.id);
       const result = audioOnly
-        ? await window.roughcut.exportCut(plan, { audioOutput: opts.output })
+        ? await window.roughcut.exportCut(plan, { seamCurves,audioOutput: opts.output })
         : await window.roughcut.exportCut(plan, {
-            presenter: loadLayout(plan),
+            seamCurves,presenter: loadLayout(plan),
             captionImages: captureCaptions(plan),
             output: opts.output,
             audioOutput: opts.alsoAudio ? stripExt(opts.output) + ".wav" : undefined,
@@ -705,7 +712,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
   },
 
   setActiveTab(tab) {
-    set({ activeTab: tab });
+    set(s=>({activeTab:tab,tabRequest:s.tabRequest+1}));
   },
 
   setSettingsOpen(open) {
@@ -724,7 +731,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
     });
   },
 
-  async runTranscribe() {
+  async runTranscribe(signal) {
     const { session, plan } = get();
     if (!session || !plan || get().asrBusy) return;
     const owner=selectedClip()?.id;
@@ -739,6 +746,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
         whisperModel: settings.whisperModel || undefined,
         language: settings.language || "auto",
       });
+      if(signal?.aborted)return;
       const transcript: Transcript = {
         engine: result.engine,
         timingSource: "whisper",
@@ -749,13 +757,13 @@ export const useStore = create<RoughcutState>((set, get) => ({
       const current = get();
       if (current.session === session && selectedClip()?.id===owner && current.plan) set({ plan: withTranscript(current.plan, transcript), activeTab: "review" });
       else finish(withTranscript(plan,transcript));
-      if (get().session === session && selectedClip()?.id===owner) set({ asrBusy: null });
+      if (!signal?.aborted && get().session === session && selectedClip()?.id===owner) set({ asrBusy: null });
     } catch (err) {
-      if (get().session === session && selectedClip()?.id===owner) set({ asrBusy: null, asrError: err instanceof Error ? err.message : String(err) });
+      if (!signal?.aborted && get().session === session && selectedClip()?.id===owner) set({ asrBusy: null, asrError: err instanceof Error ? err.message : String(err) });
     }
   },
 
-  async runProofread() {
+  async runProofread(signal) {
     const {plan,session,asrBusy} = get();
     const transcript = plan?.transcript;
     if (!session || !transcript || asrBusy) return;
@@ -765,6 +773,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
     try {
       const retained=transcript.segments.filter(row=>!row.dropped && plan!.keepSegments.some(([a,b])=>row.start<b && row.end>a));
       const response=await window.roughcut.proofread(session.media.path,retained);
+      if(signal?.aborted)return;
       const fixes=response.fixes;
       const boundaries=response.boundaries.filter(m=>{
         const i=transcript.segments.findIndex(r=>r.id===m.previous),left=transcript.segments[i],right=transcript.segments[i+1];
@@ -773,17 +782,17 @@ export const useStore = create<RoughcutState>((set, get) => ({
       const current = get().plan;
 
       const segments = transcript.segments.map(row=>({...row,captionFixes:fixes[row.id] ?? []}));
-      if (get().session===session && selectedClip()?.id===owner && current?.transcript===transcript) set({plan:{...current,transcript:{...transcript,proofread:true,segments,boundaries}}});
+      if (!signal?.aborted && get().session===session && selectedClip()?.id===owner && current?.transcript===transcript) set({plan:{...current,transcript:{...transcript,proofread:true,segments,boundaries}}});
       else finish({...plan!,transcript:{...transcript,proofread:true,segments,boundaries}});
-    } catch(e) { if (get().session===session && selectedClip()?.id===owner) set({asrError:String(e)}); }
-    finally { if (get().session===session && selectedClip()?.id===owner) set({asrBusy:null}); }
+    } catch(e) { if (!signal?.aborted && get().session===session && selectedClip()?.id===owner) set({asrError:String(e)}); }
+    finally { if (!signal?.aborted && get().session===session && selectedClip()?.id===owner) set({asrBusy:null}); }
   },
   acceptCaptionFixes(ids) {
     const {plan, asrBusy} = get();
     if (!plan?.transcript || asrBusy) return;
     const selected = new Set(ids);
     const segments = plan.transcript.segments.map(row => selected.has(row.id) && row.captionFixes
-      ? {...row, captionFixes: row.captionFixes.map(f => f.accepted ? f : {...f, accepted:true})}
+      ? {...row, captionFixes: row.captionFixes.map(f => f.accepted || f.skippedByUser ? f : {...f, accepted:true})}
       : row);
     set({plan:{...plan, transcript:{...plan.transcript, segments}}});
   },
@@ -791,10 +800,10 @@ export const useStore = create<RoughcutState>((set, get) => ({
     const {plan,asrBusy}=get();
     if (!plan?.transcript || asrBusy) return;
     const segments=plan.transcript.segments.map(row=>row.id!==id ? row : {...row,
-      captionFixes:row.captionFixes?.map(f=>f.start!==start ? f : {...f,accepted:!f.accepted})});
+      captionFixes:row.captionFixes?.map(f=>f.start!==start ? f : {...f,accepted:!f.accepted,skippedByUser:f.accepted})});
     set({plan:{...plan,transcript:{...plan.transcript,segments}}});
   },
-  async runReview() {
+  async runReview(signal) {
     const { plan, settings, session } = get();
     if (get().asrBusy) return;
     const transcript = plan?.transcript;
@@ -810,7 +819,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
     set({ asrBusy: "review", asrError: null, reviewProgress: undefined });
     const requestId = crypto.randomUUID();
     const unsubscribe = window.roughcut.onReviewProgress((id, stage, done, total) => {
-      if (id === requestId && get().session === session && selectedClip()?.id===owner) set({ reviewProgress: { stage, done, total, since: Date.now() } });
+      if (!signal?.aborted && id === requestId && get().session === session && selectedClip()?.id===owner) set({ reviewProgress: { stage, done, total, since: Date.now() } });
     });
     try {
       const llm = llmConfigOf(settings);
@@ -818,23 +827,23 @@ export const useStore = create<RoughcutState>((set, get) => ({
       const verdicts = await window.roughcut.llmReviewRun(withText, llm, plan, {
         binary: settings.whisperCli || undefined, model: settings.whisperModel || undefined, language: settings.language || "auto",
       }, requestId);
+      if(signal?.aborted)return;
       const byId = new Map(verdicts.map(v => [v.id,v]));
       const reviewed: Transcript = {
         ...transcript,
         reviewedBy: llm === "codex" ? "codex" : llm?.model ?? "similarity-rule",
         segments: transcript.segments.map(s => {
           const decision = byId.get(s.id);
-          const autoCut = decision?.verdict === "drop" && !s.restoredByUser && !s.timingUnavailable;
-          return { ...s, ...decision, dropped: s.dropped || autoCut };
+          return { ...s, ...decision, dropped: s.dropped };
         }),
       };
       const current = get().plan;
       if (current === plan) set({ plan: withTranscript(current, reviewed) });
       else if(get().session!==session) finish(withTranscript(plan,reviewed));
-      else if (get().session === session && selectedClip()?.id===owner) set({ asrError: "剪辑计划已变化，请重新分析。" });
-      if (get().session === session && selectedClip()?.id===owner) set({ asrBusy: null });
+      else if (!signal?.aborted && get().session === session && selectedClip()?.id===owner) set({ asrError: "剪辑计划已变化，请重新分析。" });
+      if (!signal?.aborted && get().session === session && selectedClip()?.id===owner) set({ asrBusy: null });
     } catch (err) {
-      if (get().session === session && selectedClip()?.id===owner) set({ asrBusy: null, asrError: String(err instanceof Error ? err.message : err).replace(/^.*?asr:llm-review.*?Error: /, "") });
+      if (!signal?.aborted && get().session === session && selectedClip()?.id===owner) set({ asrBusy: null, asrError: String(err instanceof Error ? err.message : err).replace(/^.*?asr:llm-review.*?Error: /, "") });
     } finally { unsubscribe(); }
   },
 

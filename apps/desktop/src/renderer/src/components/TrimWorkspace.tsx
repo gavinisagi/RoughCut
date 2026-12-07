@@ -1,8 +1,8 @@
 import {InspectorDock} from "./InspectorDock";
 import {project} from "../project";
-import {BatchPanel} from "./BatchPanel";
+
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { ParamsPanel } from "./ParamsPanel";
+import { ParamsPanel,SpokenCard } from "./ParamsPanel";
 import { VideoPane } from "./VideoPane";
 
 const key = "roughcut.trimPanelPercent";
@@ -52,6 +52,6 @@ export function TrimWorkspace({multi}:{multi:string[]|null}) {
         resize(percent + (e.key === "ArrowLeft" ? 2 : -2));
       }}
     />
-    <InspectorDock onFloat={setFloating}>{multi?<BatchPanel ids={multi}/>:<ParamsPanel key={selected}/>}<div id="task-results"/></InspectorDock>
+    <InspectorDock onFloat={setFloating}>{multi?<SpokenCard/>:<ParamsPanel key={selected}/>}<div id="task-results"/></InspectorDock>
   </div>;
 }

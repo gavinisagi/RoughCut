@@ -7,7 +7,7 @@ export interface Clip {
   id:string; asset:string; plan?:CutPlan; history?:History;
   layout?:{sourceCoordinates?:boolean;layout:PresenterLayout;keep:[number,number][]};
 }
-export interface Project {name?:string;assets:Asset[]; clips:Clip[]; selected:string|null}
+export interface Project {smoothSeams?:boolean;name?:string;assets:Asset[]; clips:Clip[]; selected:string|null}
 export const project=create<Project>(()=>({assets:[],clips:[],selected:null}));
 export function updateClip(id:string,patch:Partial<Clip>) {
   project.setState(p=>({clips:p.clips.map(c=>c.id===id?{...c,...patch}:c)}));
@@ -21,7 +21,7 @@ export function readProject(value:unknown):Project {
   if(data?.format!=="roughcut-project-v1") {
     const plan=normalizePlan(assertPlan(value));
     const asset=crypto.randomUUID(),id=crypto.randomUUID();
-    return {assets:[{id:asset,media:plan.confirmedStage?.originalMedia ?? plan.input}],clips:[{id,asset,plan}],selected:id};
+    return {smoothSeams:false,assets:[{id:asset,media:plan.confirmedStage?.originalMedia ?? plan.input}],clips:[{id,asset,plan}],selected:id};
   }
   if(!Array.isArray(data.assets)||!Array.isArray(data.clips)) throw Error("项目格式无效");
   const assets=new Map(data.assets.map(a=>[a.id,a]));
@@ -34,5 +34,5 @@ export function readProject(value:unknown):Project {
     if(plan && (plan.confirmedStage?.original??plan.input.path)!==a.media.path) throw Error("片段与素材不匹配");
     return {...c,plan};
   });
-  return {assets:data.assets,clips,selected:clips.find(c=>c.id===data.selected)?.id??clips[0]?.id??null};
+  return {smoothSeams:data.smoothSeams===true,assets:data.assets,clips,selected:clips.find(c=>c.id===data.selected)?.id??clips[0]?.id??null};
 }

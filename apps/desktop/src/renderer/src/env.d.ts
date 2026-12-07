@@ -4,6 +4,7 @@ import type { ReviewTestResult } from "@roughcut/core";
 import type { SessionPayload } from "../../main/session";
 
 export interface ExportOpts {
+  seamCurves?: [number,number][][];
     captionImages?: import("@roughcut/core").CaptionImage[];
   presenter?: import("@roughcut/core/pure").PresenterLayout;
   output?: string;
@@ -31,7 +32,7 @@ declare global {
       layoutFrames(path: string): Promise<number[]>;
       layoutAsset(): Promise<import("@roughcut/core/pure").MediaInfo | null>;
       releaseLayoutPreview(url: string): Promise<void>;
-  layoutPreview(plan: unknown, layout: import("@roughcut/core/pure").PresenterLayout): Promise<string>;
+  layoutPreview(plan: unknown, layout: import("@roughcut/core/pure").PresenterLayout,curves?:[number,number][][]): Promise<string>;
       selectVideo(): Promise<string | null>;
       selectAssets(): Promise<string[] | null>;
       recomputeClip(plan:import("@roughcut/core").CutPlan, params:import("@roughcut/core").AnalysisParams): Promise<import("@roughcut/core").CutPlan>;
@@ -55,6 +56,7 @@ declare global {
         language?: string;
       }): Promise<{ engine: string; segments: SpeechSegment[] }>;
       proofread(path:string, rows:import("@roughcut/core").SpeechSegment[]): Promise<{fixes:Record<number,import("@roughcut/core").CaptionFix[]>;boundaries:NonNullable<import("@roughcut/core").Transcript["boundaries"]>}>;
+      codexAvailable(): Promise<boolean>;
       testLlm(config: LlmConfig | "codex"): Promise<ReviewTestResult>;
       llmReviewRun(segments: SpeechSegment[], config: LlmConfig | "codex", plan: import("@roughcut/core/pure").CutPlan, opts: {binary?: string; model?: string; language?: string}, requestId: string, batch?:boolean): Promise<VerdictItem[]>;
       onReviewProgress(cb: (id: string, stage: string, done: number, total: number) => void): () => void;
