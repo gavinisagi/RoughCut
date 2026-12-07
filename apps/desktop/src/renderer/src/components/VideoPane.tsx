@@ -1,28 +1,18 @@
+import {blocks,insertBackground,bg} from "../background";
+import {perform} from "../project-actions";
+import {clipEnd} from "@roughcut/core/pure";
+import {BackgroundMonitor} from "./BackgroundMonitor";
 import {engine} from "../audio/PreviewEngine";
 import {project} from "../project";
 import {useDismissDetails} from "./useDismissDetails";
-import { clipEnd, type VisualClip } from "@roughcut/core/pure";
-import { PresenterCanvas } from "./PresenterCanvas";
 import { outputTime, sourceTime } from "../stage-time";
-import { ComposedPlayer } from "./ComposedPlayer";
-import { loadLayout } from "../presenter-storage";
 import { PresenterEditor } from "./PresenterEditor";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { thumbAt, useStore } from "../store";
 import { fmtTime } from "../util";
 
 import { SubtitleStyleMenu, useSubtitleStyle } from "./SubtitleStyle";
 import { SubtitleOverlay } from "./SubtitleOverlay";
-
-function backgroundTime(clip:VisualClip, output:number) {
-  let time = clip.from + output - clip.start + (clip.offset ?? 0);
-  for (const hold of [...clip.holds].sort((a,b)=>a.at-b.at)) {
-    if (time <= hold.at) break;
-    if (time < hold.at + hold.extra) return hold.at;
-    time -= hold.extra;
-  }
-  return Math.min(time,clip.to);
-}
 
 export function VideoPane() {
   const videoUrl = useStore((s) => s.videoUrl);
@@ -71,15 +61,7 @@ export function VideoPane() {
   const setActiveTab = useStore(s => s.setActiveTab);
   const editing = useStore(s => s.presenterOpen);
   const selection = useStore(s => s.selection);
-  const composition = useMemo(() => {
-    if (!plan?.input.video) return null;
-    const layout = loadLayout(plan);
-    if (layout.mode !== "circle" || !layout.clips.length) return null;
-    return {layout,key:JSON.stringify([plan.input.path,plan.confirmedStage?.sourceKeep,plan.keepSegments,layout])};
-  },[plan,editing,session]);
-  const showComposition = !!composition && playMode === "compact";
-  const output = plan && composition ? outputTime(plan.keepSegments,playhead) : 0;
-  const pausedClip = playMode === "idle" && composition?.layout.clips.find(c=>output>=c.start && output<clipEnd(c));
+  const showComposition=false;
   const playing = playMode !== "idle";
 
   // True only while the <video> is showing the frame we asked for. During
@@ -169,12 +151,7 @@ export function VideoPane() {
             }}
           />
         )}
-        {pausedClip && videoUrl && plan?.input.video && composition && <div style={{position:"absolute",inset:0}}>
-          <PresenterCanvas width={plan.input.video.width} height={plan.input.video.height} source={videoUrl}
-            time={mediaTime} background={pausedClip} backgroundTime={backgroundTime(pausedClip,output)}
-            circle={pausedClip.circle ?? composition.layout.circle}/>
-        </div>}
-        {showComposition && composition && plan && <ComposedPlayer key={composition.key} plan={plan} layout={composition.layout} visible={showComposition}/>}
+        {videoUrl&&plan?.input.video&&playMode!=="raw"&&<BackgroundMonitor plan={plan} source={videoUrl} time={mediaTime} output={currentTime} playing={playing}/>}
         {!showComposition && showPlaceholder && (
           <div className="video-placeholder">
             {hasVideoTrack ? (
@@ -229,9 +206,10 @@ export function VideoPane() {
           <button className="btn small" aria-label="全屏监看" onClick={()=>{if(document.fullscreenElement)void document.exitFullscreen();else void frameRef.current?.parentElement?.requestFullscreen();}} title="全屏监看">⛶</button>
           <SubtitleStyleMenu settings={subtitleSettings} />
           <details ref={tools} className="monitor-options stage-menu"><summary className="btn small">更多</summary><div>
-        {hasVideoTrack && plan && <button className="btn small" onClick={() => { stopPlayback(); useStore.setState({presenterOpen:true}); }}>画面编排</button>}
+        {hasVideoTrack && plan && <button className="btn small" onClick={()=>{stopPlayback();const b=blocks().find(v=>currentTime>=v.start&&currentTime<clipEnd(v));if(b)bg.setState({selected:b.id});else perform(insertBackground(currentTime));}}>画面编排</button>}
+        {hasVideoTrack && clips[currentIndex]?.layout?.layout.clips.length ? <button className="btn small" onClick={()=>{stopPlayback();useStore.setState({presenterOpen:true});}}>高级编排与定格</button>:null}
           <button className="btn small" aria-pressed={subtitles} disabled={!plan}
-            title={plan?.transcript ? "显示或隐藏预览字幕" : "先在语义修剪中开始转录"}
+            title={plan?.transcript ? "显示或隐藏预览字幕" : "先在 AI 剪辑中生成字幕"}
             onClick={() => {
               if (!plan?.transcript) { setActiveTab("review"); return; }
               setSubtitles(!subtitles);

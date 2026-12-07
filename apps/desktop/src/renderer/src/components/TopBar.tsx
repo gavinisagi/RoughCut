@@ -25,10 +25,13 @@ export function TopBar() {
   return (
     <header className="topbar">
       <div className="logo">
-        <span aria-hidden="true" className="brand-play"><svg width="20" height="22" viewBox="0 0 20 22" fill="currentColor"><path d="M2 2.4a1.5 1.5 0 0 1 2.3-1.2L18 9.6a1.7 1.7 0 0 1 0 2.8L6.8 19.2v-5l6-3.3L5.5 6.5v13L2 21z"/></svg></span> RoughCut <small>视频粗剪编辑器</small>
+        <img src="./scissors.svg" width="34" height="34" alt=""/> RoughCut
       </div>
       <div className="topbar-actions">
-        <details ref={fileMenu} className="stage-menu file-menu"><summary className="project-name" title={name}>项目：{name||"未命名项目"}</summary><div onClick={()=>{if(fileMenu.current)fileMenu.current.open=false;}}>
+        <details ref={fileMenu} className="stage-menu file-menu"><summary className="project-name" title={name} aria-label={`项目菜单，${name||"未命名项目"}`}>
+          <span>{name||"未命名项目"}</span>
+          <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="m3 4.5 3 3 3-3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+        </summary><div onClick={()=>{if(fileMenu.current)fileMenu.current.open=false;}}>
         <button className="btn" title="设置" onClick={() => setSettingsOpen(true)}>
           设置
         </button>
@@ -40,14 +43,20 @@ export function TopBar() {
         }}/>
         <button className="btn" disabled={!!loading} onClick={() => picker.current?.click()}>打开计划</button>
         </div></details>
-        <button className="btn" onClick={() => perform(assets.length||!plan?saveProject():savePlan())} disabled={!!loading}>
+        <div className="save-group"><button className="btn" onClick={() => perform(assets.length||!plan?saveProject():savePlan())} disabled={!!loading}>
           保存项目
         </button>
-        <details ref={menu} className="stage-menu"><summary className="btn" aria-label="保存与阶段历史">▾</summary><div>
+        <details ref={menu} className="stage-menu save-menu"><summary className="btn" aria-label="保存与阶段历史">▾</summary><div>
           <button className="btn" disabled={!!(multi||loading||asr||!plan?.transcript||!history)} onClick={()=>{menu.current!.open=false;void useStore.getState().saveCutStage("segment");}}>保存当前语义阶段</button>
-          <label>阶段历史 <select disabled={!!(multi||loading||asr||!history?.stages.length)} value={history?.head??0} onChange={e=>void useStore.getState().switchRoughStage(Number(e.target.value))}>
-            {!history?.stages.length&&<option value={0}>暂无阶段</option>}{history?.stages.map(s=><option key={s.id} value={s.id}>{s.id} · {s.name}</option>)}</select></label>
-        </div></details>
+          <section aria-label="阶段历史"><h3>阶段历史</h3>
+            {!history?.stages.length&&<p>暂无已保存的阶段</p>}
+            {history?.stages.slice().reverse().map(stage=><button type="button" className="history-item" key={stage.id}
+              aria-current={history.head===stage.id?"step":undefined} data-stage={stage.id}
+              disabled={!!(multi||loading||asr||history.head===stage.id)}
+              onClick={()=>{menu.current!.open=false;void useStore.getState().switchRoughStage(stage.id);}}>
+              <span>{stage.name}</span><small>{history.head===stage.id?"✓ 当前":`阶段 ${stage.id}`}</small>
+            </button>)}</section>
+        </div></details></div>
         <button
           className="btn primary"
           disabled={!!loading || (!plan && !clips.length) || (clips.length>0 && clips.every(c=>!c.plan?.keepSegments.length))}

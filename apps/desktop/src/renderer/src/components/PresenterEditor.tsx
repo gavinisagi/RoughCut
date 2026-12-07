@@ -45,16 +45,14 @@ function FramePicker({ clip, update }: { clip: VisualClip; update: (c: VisualCli
 type Range = {start:number;end:number};
 export function PresenterEditor({plan,selection,source,close}: {plan: CutPlan; selection:Range|null; source:string; close:()=>void}) {
   const [layout,setLayout]=useState(()=>loadLayout(plan));
-  const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
-  const [preview,setPreview]=useState("");
   const compact=(t:number)=>plan.keepSegments.reduce((sum,[a,b])=>sum+Math.max(0,Math.min(t,b)-a),0);
   const [anchor]=useState(()=>useStore.getState().playhead);
   const start=compact(selection?.start??anchor);
   const length=selection ? compact(selection.end)-start : Math.max(0,Math.min(1,plan.stats.outputDuration-start));
   const [selected,setSelected]=useState(()=>selection ? layout.clips.findIndex(c=>
-    Math.abs(c.start-start)<.002 && Math.abs(clipEnd(c)-start-length)<.002) : -1);
-  const [drawing,setDrawing]=useState(selected<0);
+    Math.abs(c.start-start)<.002 && Math.abs(clipEnd(c)-start-length)<.002) : Math.max(0,layout.clips.findIndex(c=>start>=c.start&&start<clipEnd(c))));
+  const [drawing,setDrawing]=useState(false);
   const [draft,setDraft]=useState({...layout.circle,cropSize:.4});
   const clip=layout.clips[selected];
   const circle=clip?.circle ?? (clip ? layout.circle : draft);
@@ -68,29 +66,8 @@ export function PresenterEditor({plan,selection,source,close}: {plan: CutPlan; s
   try { if(layout.mode==="circle") validateLayout(layout,plan.stats.outputDuration); }
   catch(e) {conflict=(e as Error).message;}
   const update=(c:VisualClip)=>setLayout({...layout,clips:layout.clips.map((v,i)=>i===selected?c:v)});
-  useEffect(()=>{setPreview("");},[layout,plan]);
-  async function add() {
-    try {
-      const media=await window.roughcut.layoutAsset();
-      if(!media)return;
-      const image=/\.(png|jpe?g|webp)$/i.test(media.path);
-      const span=clip?clipEnd(clip)-clip.start:length;
-      const c:VisualClip={path:media.path,kind:image?"image":"video",start:clip?.start ?? start,from:0,
-        to:image?span:Math.min(span,media.durationSec),visibleDuration:span,holds:[],
-        sourceDuration:image?undefined:media.durationSec,circle:{...circle}};
-      const clips=clip?layout.clips.map((v,i)=>i===selected?c:v):[...layout.clips,c];
-      validateLayout({...layout,mode:"circle",clips},plan.stats.outputDuration);
-      setLayout({...layout,mode:"circle",clips});setSelected(clip?selected:clips.length-1);
-      setDrawing(false);setError("");
-    } catch(e) {setError(String(e));}
-  }
-  async function render() {
-    setBusy(true);setError("");
-    try {setPreview(await window.roughcut.layoutPreview(plan,layout));}
-    catch(e){setError(String(e));} finally {setBusy(false);}
-  }
   return <div className="modal-backdrop"><section className="modal presenter-editor" role="dialog" aria-label="画面编排">
-    <header className="composition-title"><h3>编排片段</h3><span>{(clip?.start??start).toFixed(2)} – {(clip?clipEnd(clip):start+length).toFixed(2)} 秒</span></header><fieldset disabled={busy}>
+    <header className="composition-title"><h3>编排片段</h3><span>{(clip?.start??start).toFixed(2)} – {(clip?clipEnd(clip):start+length).toFixed(2)} 秒</span></header><fieldset>
       {clip || length>0 ? <>
         <div className="composition-body"><div className="composition-stage">
         <PresenterCanvas width={video.width} height={video.height} source={source} time={plan.confirmedStage ? sourceTime(plan.confirmedStage.sourceKeep,time) : time}
@@ -101,7 +78,6 @@ export function PresenterEditor({plan,selection,source,close}: {plan: CutPlan; s
         onClick={()=>{setSelected(i);setDrawing(false);}}>{c.start.toFixed(2)}–{clipEnd(c).toFixed(2)} 秒 · {basename(c.path)}</button>)}
         <label><input type="checkbox" checked={layout.mode==="circle"} onChange={e=>setLayout({...layout,mode:e.target.checked?"circle":"full"})}/>启用画面编排</label></div>}
         {clip && <button onClick={()=>setDrawing(!drawing)}>{drawing?"返回背景画布":"重新圈选人像"}</button>}
-        <button className="btn primary" onClick={()=>void add()}>{clip?"更换背景":"选择背景图片或视频"}</button>
         {clip?.kind==="video" && <details><summary>背景视频与定格</summary>
           <Seconds label="素材入点" value={clip.from} change={from=>update({...clip,from})}/>
           <Seconds label="素材出点" value={clip.to} change={to=>update({...clip,to})}/>
@@ -110,9 +86,7 @@ export function PresenterEditor({plan,selection,source,close}: {plan: CutPlan; s
         </aside></div>
       </> : <p>{selection?"所选时段已全部剪掉，请重选。":"请将播放头移至片段结束之前。"}</p>}
       {(conflict||error) && <p role="alert">{conflict||error}</p>}
-      {preview && <video src={preview} controls/>}
       <div className="modal-actions"><button onClick={close}>取消</button>
-        <button disabled={!!conflict} onClick={()=>void render()}>{busy?"正在生成预览…":"预览成片"}</button>
         <button disabled={!!conflict} onClick={()=>{try{saveLayout(plan,layout);close();}catch(e){setError(String(e));}}}>保存编排</button>
       </div>
     </fieldset></section></div>;

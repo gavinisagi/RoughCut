@@ -16,7 +16,8 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint:spec": "node scripts/lint-spec-visuals.mjs",
     "lint:track-ui": "npm run build && npm run build -w roughcut-desktop && electron scripts/lint-track-ui.cjs",
-    "spec": "node openspec/tooling/node_modules/@fission-ai/openspec/bin/openspec.js"
+    "spec": "node openspec/tooling/node_modules/@fission-ai/openspec/bin/openspec.js",
+    "lint:delivery": "node scripts/check-delivery-source.mjs"
   },
   "engines": {
     "node": ">=20"

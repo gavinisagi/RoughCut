@@ -1,3 +1,5 @@
+import {clipEnvelopes} from "../seams";
+import {project} from "../project";
 import {engine} from "../audio/PreviewEngine";
 import { useEffect, useRef, useState } from "react";
 import type { CutPlan, PresenterLayout } from "@roughcut/core/pure";
@@ -24,7 +26,7 @@ export function ComposedPlayer({plan,layout,visible}: Props) {
       renderQueue = renderQueue.then(async () => {
         if (!current) return;
         try {
-          const result = await window.roughcut.layoutPreview(snapshot.plan,snapshot.layout);
+          const result = await window.roughcut.layoutPreview(snapshot.plan,snapshot.layout,await clipEnvelopes(project.getState().selected??undefined));
           if (!current) { await window.roughcut.releaseLayoutPreview(result); return; }
           ownedUrl = result;
           setUrl(result);
@@ -67,7 +69,7 @@ export function ComposedPlayer({plan,layout,visible}: Props) {
       style={{visibility:visible && ready?"visible":"hidden"}}
       onLoadedMetadata={e=>{e.currentTarget.volume=engine.volume;for(const t of Array.from(e.currentTarget.textTracks))t.mode="disabled";}}
       onLoadedData={()=>setReady(true)} onError={()=>setError("无法解码编排预览")}
-      onEnded={()=>{if(visible && playing){useStore.setState({playhead:snapshot.plan.keepSegments.at(-1)?.[1] ?? 0});useStore.getState().settlePlayback();}}}/>}
+      onEnded={()=>{if(visible && playing){useStore.setState({playhead:snapshot.plan.keepSegments.at(-1)?.[1] ?? 0});useStore.getState().finishCompact();}}}/>}
     {visible && (!ready || error) && <div className="video-placeholder" role="status">{error?
       <><p>{error}</p><button className="btn" onClick={()=>{setError("");setReady(false);setUrl("");retry(n=>n+1);}}>重新生成预览</button></>:
       playing?"正在渲染画面编排，完成后播放…":"正在生成画面编排预览…"}</div>}

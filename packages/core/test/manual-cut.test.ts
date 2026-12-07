@@ -16,7 +16,7 @@ it("unions manual and automatic cuts and keeps independent undo after reload",()
   expect(withCutEnabled(loaded,-1,false).keepSegments).toEqual(base.keepSegments);
   expect(selectionStats(loaded,13,13.5).reason).toBeTruthy();
   expect(selectionStats(loaded,0,20).reason).toBeTruthy();
-  expect(assertPlan({...base,schemaVersion:4}).schemaVersion).toBe(7);
+  expect(assertPlan({...base,schemaVersion:4}).schemaVersion).toBe(8);
 });
 it("keeps the surviving words and moves caption, overlay and hold to output time",()=>{
   const base = withTranscript(plan,{engine:"test",reviewedBy:null,timingSource:"whisper",segments:[

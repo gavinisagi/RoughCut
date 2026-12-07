@@ -3,7 +3,7 @@
  * All times are seconds (float). Bump SCHEMA_VERSION on breaking changes.
  */
 
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 export interface VideoStreamInfo {
   codec: string;
@@ -102,6 +102,7 @@ export interface CaptionFix {
   reason: string;
   uncertain: boolean;
   accepted: boolean;
+  skippedByUser?: boolean;
 }
 export interface SpeechSegment {
   captionFixes?: CaptionFix[];
@@ -129,6 +130,8 @@ export interface SpeechSegment {
 }
 
 export interface Transcript {
+  boundaries?: {previous:number;next:number;prefix:string;accepted:boolean;at?:number}[];
+  cueEdits?: Record<string,string>;
   proofread?: boolean;
   timingSource?: "whisper";
   /** e.g. "whisper-cli/ggml-large-v3-turbo.bin" */
@@ -169,6 +172,7 @@ export interface CutPlan {
 export interface CaptionImage { start:number; end:number; png:string }
 
 export interface ExportOptions {
+  seamCurves?: [number,number][][];
   captionImages?: CaptionImage[];
   presenter?: import("./presenter.js").PresenterLayout;
   /** Output video path (.mp4). Omit for audio-only export. */

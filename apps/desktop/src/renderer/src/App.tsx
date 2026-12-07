@@ -1,5 +1,5 @@
 import {batch} from "./batch-edit";
-import {BatchPanel} from "./components/BatchPanel";
+import {SpokenCard} from "./components/ParamsPanel";
 import {ProjectTrack,ProjectLibrary} from "./components/ProjectTrack";
 import {project} from "./project";
 import {addAssets,perform} from "./project-actions";
@@ -71,7 +71,7 @@ export function App() {
   // Keyboard: space = compact preview / stop, arrows = cut navigation.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (document.querySelector(".presenter-editor")) return;
+      if (document.querySelector(".presenter-editor,.bg-monitor-tools")) return;
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       const st = useStore.getState();
@@ -102,7 +102,7 @@ export function App() {
       {loading && <div className="banner loading">{loading}</div>}
       <div className="project-workspace">
         <ProjectLibrary onDragAssets={setDragAssets}/>
-        {session ? <TrimWorkspace multi={multi}/> : multi ? <BatchPanel ids={multi}/> : hasAssets
+        {session ? <TrimWorkspace multi={multi}/> : multi ? <SpokenCard/> : hasAssets
           ? <div className="empty-state">从素材库拖入片段，选择轨道片段开始剪辑</div>
           : <EmptyState/>}
       </div>
@@ -126,18 +126,10 @@ function EmptyState() {
       }}
     >
       <div className="empty-card">
-        <div className="empty-logo">RoughCut</div>
-        <p className="empty-sub">口播视频一键粗剪 — 自动把停顿收紧到目标节奏</p>
-        <button className="btn primary big" onClick={() => perform(addAssets())} disabled={!!loading}>
-          导入素材
-        </button>
-        <p className="empty-hint">或将视频文件拖拽到此处 · 支持 mp4 / mov / mkv / 音频文件</p>
-        <ol className="empty-steps">
-          <li>导入 Pocket 拍摄的口播原片</li>
-          <li>调整目标间隔（默认 0.3 秒）</li>
-          <li>逐切点试听衔接，全片紧凑预览</li>
-          <li>导出成片进剪映二次创作</li>
-        </ol>
+        <h1 className="empty-logo">剪辑你的口播视频</h1>
+        <p className="empty-sub">看波形收紧停顿，让 AI 根据字幕找出重复表达。</p>
+        <button className="btn primary big" onClick={() => perform(addAssets())} disabled={!!loading}>导入口播素材</button>
+        <p className="empty-hint">也可以把视频或音频拖到这里</p>
       </div>
     </div>
   );

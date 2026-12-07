@@ -1,9 +1,10 @@
+import {roughStagePreview} from "@roughcut/core/pure";
 import {project,updateClip} from "../project";
 import {roughDraft,useDraftRevision,previewRough} from "../rough-draft";
 import {useEffect,useState} from "react";
 import {batch,runBatch} from "../batch-edit";
 import {useStore} from "../store";
-import {RoughFields} from "./ParamsPanel";
+import {RoughFields,RoughFooter} from "./ParamsPanel";
 export function BatchPanel({ids}:{ids:string[]}) {
   const [params,setParams]=useState(()=>useStore.getState().params);
   const running=batch(s=>s.running);
@@ -11,6 +12,7 @@ export function BatchPanel({ids}:{ids:string[]}) {
   useDraftRevision();
   const clips=project(p=>p.clips);
   const ready=clips.filter(c=>ids.includes(c.id)&&c.plan&&roughDraft(c.plan)&&JSON.stringify(roughDraft(c.plan)?.params)===JSON.stringify(params));
+  const seconds=ready.reduce((sum,c)=>sum+roughStagePreview(roughDraft(c.plan)!).removed,0);
   const [confirm,setConfirm]=useState(false);
   function apply(){
     for(const c of ready){
@@ -23,7 +25,7 @@ export function BatchPanel({ids}:{ids:string[]}) {
   }
   const [changed,setChanged]=useState(false);
   useEffect(()=>{
-    if(!changed)return;
+    if(!changed||!ids.some(id=>roughDraft(project.getState().clips.find(c=>c.id===id)?.plan)))return;
     let live=true;
     const timer=setTimeout(async()=>{
       for(const id of ids){
@@ -39,11 +41,13 @@ export function BatchPanel({ids}:{ids:string[]}) {
   },[ids,params,changed]);
   if(!ids.length)return <div className="empty-state">请选择主轨片段</div>;
   return <section className="batch-panel panel card">
-    <h3>已选 {ids.length} 个片段</h3>
+    <div className="rough-scroll"><h3>已选 {ids.length} 个片段</h3>
     <RoughFields params={params} setParam={(key,value)=>{setChanged(true);setConfirm(false);setParams(p=>({...p,[key]:value}));}}/>
-    <div className="batch-actions">{(["粗剪","精剪"] as const).map(action=>
+    </div><RoughFooter dock={!!ready.length}>
+    {!confirm&&<div className="batch-actions">{(["粗剪"] as const).map(action=>
       <button key={action} className="btn primary" disabled={running||busy}
-        onClick={()=>void runBatch(ids,action,params)}>{action}（{ids.length} 段）</button>)}</div>
-    {!!ready.length&&<div className="rough-confirm">{confirm?<><p>将已预览的停顿从 {ready.length} 段主轨中移除？</p><button className="btn" onClick={()=>setConfirm(false)}>取消</button><button className="btn primary" onClick={apply}>应用到主轨</button></>:<button className="btn primary" onClick={()=>setConfirm(true)}>确认粗剪</button>}</div>}
+        onClick={()=>void runBatch(ids,action,params)}>分析停顿</button>)}</div>}
+    {!!ready.length&&<div className="rough-confirm">{confirm?<><p>应用到 {ready.length} 段主轨，预计缩短 {seconds.toFixed(2)} 秒？</p><button className="btn" onClick={()=>setConfirm(false)}>取消</button><button className="btn primary" disabled={running||busy} onClick={apply}>应用到主轨</button></>:<><span>{ready.length} 段 · 预计缩短 {seconds.toFixed(2)} 秒</span><button className="btn primary" disabled={running||busy} onClick={()=>setConfirm(true)}>确认粗剪</button></>}</div>}
+    </RoughFooter>
   </section>;
 }

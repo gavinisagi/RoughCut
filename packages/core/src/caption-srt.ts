@@ -1,4 +1,4 @@
-import { captionText } from "./caption-text.js";
+import {timelineCues} from "./timeline-captions.js";
 import type { CutPlan } from "./types.js";
 
 function stamp(seconds: number) {
@@ -8,17 +8,7 @@ function stamp(seconds: number) {
 
 /** Subtitle cue boundaries follow the same kept source ranges as the audio. */
 export function renderCaptionSrt(plan: CutPlan) {
-  const cues: string[] = [];
-  let output = 0;
-  for (const [a,b] of plan.keepSegments) {
-    for (const row of plan.transcript?.segments ?? []) {
-      const start = Math.max(a,row.start), end = Math.min(b,row.end);
-      if (row.timingUnavailable || row.dropped || start >= end) continue;
-      const text = captionText(row,[start,end]);
-      if (!text?.trim()) continue;
-      cues.push(`${cues.length+1}\n${stamp(output+start-a)} --> ${stamp(output+end-a)}\n${text.trim().replace(/\s*\n\s*/g," ")}\n`);
-    }
-    output += b-a;
-  }
-  return cues.join("\n");
+  return timelineCues(plan).filter(c=>c.text.trim()).map((c,i)=>
+    `${i+1}\n${stamp(c.outputStart)} --> ${stamp(c.outputEnd)}\n${c.text.trim().replace(/\s*\n\s*/g," ")}\n`
+  ).join("\n");
 }

@@ -1,0 +1,41 @@
+import {useEffect,useMemo,useState} from "react";
+import {clipEnd,defaultLayout,type CutPlan} from "@roughcut/core/pure";
+import {bg,blocks,cancelBackground,commitBlock} from "../background";
+import {project} from "../project";
+import {perform} from "../project-actions";
+import {PresenterCanvas} from "./PresenterCanvas";
+
+export function BackgroundMonitor({plan,source,time,output,playing}:{plan:CutPlan;source:string;time:number;output:number;playing:boolean}){
+  const {pending,selected,draft,layer}=bg(),{clips}=project();
+  const [drawn,setDrawn]=useState(false);
+  useEffect(()=>{setDrawn(false);
+    if(!pending)return;
+    const escape=(e:KeyboardEvent)=>{if(e.key==="Escape"){e.preventDefault();perform(cancelBackground());}};
+    window.addEventListener("keydown",escape);return ()=>window.removeEventListener("keydown",escape);
+  },[pending?.block.id]);
+  const all=useMemo(()=>blocks(clips),[clips]),original=all.find(b=>b.id===selected&&output>=b.start&&output<clipEnd(b));
+  const visual=all.map(b=>draft?.id===b.id?draft:b).find(b=>output>=b.start&&output<clipEnd(b));
+  const block=pending?.block??visual;
+  const upcoming=all.find(b=>b.start>output)?.path;
+  useEffect(()=>{
+    if(!upcoming)return;
+    const element=/\.(png|jpe?g|webp)$/i.test(upcoming)?new Image():document.createElement("video");
+    if(element instanceof HTMLVideoElement){element.muted=true;element.preload="auto";}
+    element.src="rcmedia://media/"+encodeURIComponent(upcoming);
+    return ()=>{element.removeAttribute("src");if(element instanceof HTMLVideoElement)element.load();};
+  },[upcoming]);
+  if(!block||!plan.input.video)return null;
+  const circle=block.circle??defaultLayout().circle;
+  const edit=!playing&&!pending&&!!original;
+  let t=block.from+output-block.start+(block.offset??0);
+  for(const h of [...block.holds].sort((a,b)=>a.at-b.at)){if(t<=h.at)break;if(t<h.at+h.extra){t=h.at;break;}t-=h.extra;}
+  return <div className="bg-monitor"><PresenterCanvas width={plan.input.video.width} height={plan.input.video.height} source={source} time={time}
+    cropDrawn={drawn} playing={playing} background={pending?undefined:block} backgroundTime={Math.min(block.to,t)} circle={circle}
+    onChange={pending?c=>{setDrawn(true);bg.setState({pending:{...pending,block:{...block,circle:c}}});}:edit&&layer==="circle"?c=>bg.setState({draft:{...block,circle:c}}):undefined}
+    onFrameChange={edit&&layer==="background"?f=>bg.setState({draft:{...block,framing:f}}):undefined}
+    onFinish={()=>{const v=bg.getState().draft;if(v&&original)commitBlock(original,v);}}/>
+    {pending?<div className="bg-monitor-tools"><strong>圈选人像</strong><span>从脸部中心向外拖动</span>
+      <button onClick={()=>perform(cancelBackground())}>取消</button><button disabled={!drawn} onClick={()=>commitBlock(null,pending.block)}>确认人像</button></div>:
+    null}
+  </div>;
+}

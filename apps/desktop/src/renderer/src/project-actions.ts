@@ -4,6 +4,7 @@ import {project,readProject,type Clip} from "./project";
 import {useStore,flushCutParams,prepareSource,cancelSourceSwitch} from "./store";
 import {clipLayout} from "./presenter-storage";
 import {splitInstance} from "@roughcut/core/pure";
+import {clipEnvelopes} from "./seams";
 import {captureCaptions} from "./components/caption-render";
 
 export async function addAssets(paths?:string[]) {
@@ -15,11 +16,12 @@ export async function addAssets(paths?:string[]) {
     try {
       const media=await window.roughcut.probeAsset(path);
       if(existing && existing.media.sizeBytes!==media.sizeBytes) throw Error("素材文件已变化");
-      prepareOverview(media);
+      const still=/\.(png|jpe?g|webp)$/i.test(path);
+      if(!still)prepareOverview(media);
       project.setState(p=>({assets:p.assets.some(a=>a.media.path===path)
         ? p.assets.map(a=>a.media.path===path?{...a,hidden:false,missing:false}:a)
         : [...p.assets,{id:crypto.randomUUID(),media}]}));
-      await prepareSource(media);
+      if(!still)await prepareSource(media);
     } catch {failures.push(path);}
   }
   void window.roughcut.retainSources(project.getState().assets.map(a=>a.media.path));
@@ -40,13 +42,13 @@ export function clearEditor() {
   useStore.getState().stopPlayback();
   useStore.setState({plan:null,session:null,history:undefined,selection:null,presenterOpen:false,asrBusy:null,asrError:null});
 }
-export async function selectClip(id:string) {
+export async function selectClip(id:string,preserveSelection=false) {
   const p=project.getState(),clip=p.clips.find(c=>c.id===id);
   if(!clip||useStore.getState().loading) return;
   const asset=p.assets.find(a=>a.id===clip.asset)!;
   flushCutParams();useStore.getState().stopPlayback();
   if(asset.missing)clearEditor();
-  batch.setState({selection:null});
+  if(!preserveSelection)batch.setState({selection:null});
   project.setState({selected:id});
   if(!asset.missing) await useStore.getState().openPath(asset.media.path);
 }
@@ -57,6 +59,7 @@ export async function insertClips(ids:string[],before?:string) {
   const assets=project.getState().assets.filter(a=>requested.has(a.id));
   if(assets.length!==requested.size) throw Error("素材库已变化，请重新选择素材");
   flushCutParams();
+  if(assets.some(a=>/\.(png|jpe?g|webp)$/i.test(a.media.path)))throw Error("请将图片拖入背景轨");
   const added:Clip[]=[];
   useStore.setState({loading:"正在准备轨道片段…"});
   try {
@@ -125,6 +128,7 @@ export async function restoreProject(file:File) {
   void (async()=>{
     for(const asset of p.assets){
       if(asset.missing||!project.getState().assets.some(a=>a.media===asset.media))continue;
+      if(/\.(png|jpe?g|webp)$/i.test(asset.media.path))continue;
       prepareOverview(asset.media);
       try{await prepareSource(asset.media);}catch{/* Selection retries and surfaces the source error. */}
     }
@@ -152,10 +156,10 @@ export async function renderTrack(preview:boolean) {
   const output=preview?undefined:await window.roughcut.selectSavePath("轨道成片.mp4");
   if(output===null)return;
   if(p.assets.some(a=>a.media.path===output))throw Error("请选择与项目素材不同的输出文件");
-  const clips=p.clips.map(c=>{
+  const clips=await Promise.all(p.clips.map(async c=>{
     if(!c.plan || p.assets.find(a=>a.id===c.asset)?.missing) throw Error("请先定位或打开轨道上的缺失素材");
-    return {plan:c.plan,presenter:c.layout && clipLayout(c.layout,c.plan),captionImages:captureCaptions(c.plan)};
-  });
+    return {seamCurves:await clipEnvelopes(c.id,p),plan:c.plan,presenter:c.layout && clipLayout(c.layout,c.plan),captionImages:captureCaptions(c.plan)};
+  }));
   const state=useStore.getState();
   state.stopPlayback();
   useStore.setState({loading:"正在生成整轨"+(preview?"预览":"成片")+"…"});

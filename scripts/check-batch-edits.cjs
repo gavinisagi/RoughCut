@@ -11,6 +11,11 @@ module.exports=async function checkBatch({js,wait,button,shot,saved,dir,sleep}){
     for await(const part of req)body+=part;
     const prompt=JSON.parse(body).messages.at(-1).content;
     const right=prompt.includes("synthetic-right");
+    if(!right&&!prompt.includes("synthetic-left")){
+      res.setHeader("Content-Type","application/json");
+      res.end(JSON.stringify({choices:[{message:{content:JSON.stringify([1,2].map(id=>({id,verdict:"keep",reason:"fixture"})))}}]}));
+      return;
+    }
     requests++;
     assert.notEqual(right,prompt.includes("synthetic-left"));
     if(release)await new Promise(resolve=>{release=resolve;});
@@ -32,6 +37,10 @@ module.exports=async function checkBatch({js,wait,button,shot,saved,dir,sleep}){
   const pick=async (index,modifier="")=>{
     await js(`document.querySelectorAll('.track-item')[${index}].dispatchEvent(new MouseEvent('click',{bubbles:true,${modifier?modifier+":true":""}}))`);
     await wait("!document.querySelector('.banner.loading')");
+  };
+  const openAi=async()=>{
+    if(await js("!!document.querySelector('.spoken-tabs')")){await js("Array.from(document.querySelectorAll('.spoken-tabs button')).find(b=>b.textContent==='AI 剪辑').click()");}
+    else {await button("高级设置");await js("document.querySelectorAll('.spoken-options>.spoken-disclosure')[1].click()");}
   };
   const finished=async()=>await wait("!!document.querySelector('.batch-results') && !/等待|处理中/.test(document.querySelector('.batch-results').innerText)");
   const save=async()=>{
@@ -62,14 +71,17 @@ module.exports=async function checkBatch({js,wait,button,shot,saved,dir,sleep}){
     assert.equal(await selectCount(),2);
     await shot("batch-selected");
     const beforeRough=await save();
-    await button("粗剪（2 段）");await finished();
+    await button("高级设置");await js("document.querySelectorAll('.spoken-options>.spoken-disclosure')[0].click()");await button("分析停顿");await finished();
     assert.equal(await js("document.querySelectorAll('.batch-results>div').length"),2);
     assert.ok(await js("document.querySelector('.batch-results').innerText.includes('剪后')"));
+    assert.equal(await js("document.querySelectorAll('.batch-panel .slider-field input, .batch-panel .pad-row input').length"),5);
+    const visibleAction=label=>js(`{const b=Array.from(document.querySelectorAll('.rough-footer button')).find(el=>el.textContent===${JSON.stringify(label)});const r=b.getBoundingClientRect();b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}`);
+    assert.ok(await visibleAction("确认粗剪"));
     await shot("rough-batch-results");
     const pending=await save();
     assert.deepEqual(pending.clips.map(c=>c.plan),beforeRough.clips.map(c=>c.plan));
     assert.ok(await js("document.querySelectorAll('.rough-band').length>=2"));
-    await button("确认粗剪");await button("取消");assert.deepEqual((await save()).clips.map(c=>c.plan),pending.clips.map(c=>c.plan));
+    await button("确认粗剪");assert.ok(await visibleAction("应用到主轨"));await button("取消");assert.deepEqual((await save()).clips.map(c=>c.plan),pending.clips.map(c=>c.plan));
     await button("确认粗剪");await button("应用到主轨");
     const rough=await save();
     for(const i of [0,2]){
@@ -77,7 +89,7 @@ module.exports=async function checkBatch({js,wait,button,shot,saved,dir,sleep}){
       assert.ok(rough.clips[i].plan.stats.outputDuration<saved.clips[i].plan.stats.outputDuration-.3);
     }
     await pick(0);await shot("rough-review");await pick(2,"metaKey");
-    await button("精剪（2 段）");await finished();
+    await openAi();await button("重新审查");await finished();
     assert.equal(requests,2);
     assert.ok(await js("document.querySelector('.batch-results').innerText.includes('失败')"));
     failRight=false;
@@ -92,8 +104,8 @@ module.exports=async function checkBatch({js,wait,button,shot,saved,dir,sleep}){
     }
     await js("document.querySelectorAll('.batch-results>div button')[1].click()");
     await wait("!document.querySelector('.banner.loading') && !!document.querySelector('.review-stages')");
-    await button("审查");await shot("fine-review");
-    await button("一键采纳（1）");
+    await js("document.querySelector('.ai-details summary').click()");await button("审查");await shot("fine-review");
+    await button("采纳剪辑建议（1）");
     await js("document.querySelector('.stage-menu summary').click()");
     await button("保存当前语义阶段");
     await wait("!document.querySelector('.banner.loading')");
@@ -118,11 +130,11 @@ module.exports=async function checkBatch({js,wait,button,shot,saved,dir,sleep}){
     assert.equal(await js("!!document.querySelector('.batch-actions')"),false);
     delete applied.clips[2].plan.transcript;
     await open(applied);await pick(0);await pick(2,"metaKey");
-    await button("精剪（2 段）");await finished();
+    await openAi();await button("重新审查");await finished();
     assert.ok(await js("document.querySelector('.batch-results').innerText.includes('请先转写')"));
     // Hold A's response while changing selection and removing C.
     release=true;
-    await button("精剪（2 段）");
+    await openAi();await button("重新审查");
     for(let i=0;i<100&&typeof release!=="function";i++)await sleep(50);
     assert.equal(typeof release,"function");
     await pick(2);await js("document.querySelectorAll('.track-item')[2].dispatchEvent(new MouseEvent('contextmenu',{bubbles:true}))");await button("移除片段");await wait("document.querySelectorAll('.track-item').length===2 && !document.querySelector('.banner.loading')");
