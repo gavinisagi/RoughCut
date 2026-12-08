@@ -1,5 +1,7 @@
 # RoughCut
 
+[![CI](https://github.com/gavinisagi/RoughCut/actions/workflows/spec-visuals.yml/badge.svg)](https://github.com/gavinisagi/RoughCut/actions/workflows/spec-visuals.yml) [![Node.js 20+](https://img.shields.io/badge/Node.js-20%2B-417e38)](package.json) [![MIT License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 [简体中文](README.zh-CN.md) · [Cut for agents](#cut-for-agents) · [Desktop editing](#desktop-editing) · [Run from source](#run-from-source)
 
 RoughCut edits talking-head video and spoken audio. An agent can pass it a recording and get back a finished cut in one command. The desktop editor adds a timeline for reviewing cuts, correcting captions and arranging multiple clips.
@@ -7,12 +9,19 @@ RoughCut edits talking-head video and spoken audio. An agent can pass it a recor
 ## Cut for agents
 
 ```sh
-roughcut cut "input.mp4" -o "final.mp4" --result
+roughcut cut "docs/examples/Studio-take.mp4" -o "final.mp4" --result
 ```
 
-This detects pauses, shortens them to the target gap using room tone from the recording, and exports the cut. Set `--target-gap 0.5` for a half-second gap. For a standalone audio file, use `--audio final.wav`; you can also request both outputs in one call.
+![Source and export waveforms on a shared time scale](docs/images/studio-cut.png)
 
-Wait for the process to exit and parse stdout as one JSON document. On success (exit 0), return the file at `artifacts.output` for `-o`, or `artifacts.audio` for `--audio`. Example response:
+*Two spoken lines, one cut. RoughCut removed 1.290 s between the lines. The 5.379 s source exported to a 4.124 s MP4.*
+
+[Original take](docs/examples/Studio-take.mp4) · [Finished cut](docs/examples/Studio-cut.mp4)
+
+Parse stdout as one JSON document. On exit 0, return the file at `artifacts.output`. For audio alone, use `--audio final.wav` and read `artifacts.audio`.
+
+<details>
+<summary>Result format, errors and other CLI commands</summary>
 
 ```json
 {
@@ -23,7 +32,7 @@ Wait for the process to exit and parse stdout as one JSON document. On success (
     "audio": null,
     "report": "/work/final.mp4.report.json"
   },
-  "durationSec": 2.315
+  "durationSec": 4.124
 }
 ```
 
@@ -37,13 +46,17 @@ Artifact paths are absolute. The report records cut intervals and timing. Unrequ
 | Export an edited plan | `roughcut cut input.mp4 --plan plan.json -o final.mp4 --result` |
 | Transcribe and flag possible retakes for review | `roughcut transcribe input.mp4 --review -o reviewed.json --json` |
 
+</details>
+
 ## Desktop editing
 
-Launch the editor from a built checkout with `npm run dev:desktop`. Import your recordings into the library, then drag the takes you want onto the main track in speaking order. Split a clip to move part of a take, or select several clips to run the same editing pass on all of them.
+### Import the take
 
-![Desktop editor showing two source recordings, a caption list and four timeline clips](openspec/changes/archive/2026-12-08-follow-track-captions-and-playback/assets/retained.jpg)
+Run `npm run dev:desktop` from a built checkout. Choose **添加素材** in the library, open `docs/examples/Studio-take.mp4`, then drag its card onto the main track. Select the clip to inspect it. For several takes, arrange them in speaking order before reviewing the joins.
 
-*In this two-source project, the playhead is in the third clip. The inspector lists captions in the order they appear in the finished timeline.*
+![RoughCut showing Studio-take.mp4 in the library, the presenter in the preview and two phrases on the waveform](docs/images/studio-workspace.jpg)
+
+*The editor shows the same take as the CLI example. The flat stretch between phrases is the pause highlighted above. The clip uses a generated presenter still and synthesized narration.*
 
 ### Tighten the pauses
 

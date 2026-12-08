@@ -1,5 +1,7 @@
 # RoughCut · 粗剪
 
+[![CI](https://github.com/gavinisagi/RoughCut/actions/workflows/spec-visuals.yml/badge.svg)](https://github.com/gavinisagi/RoughCut/actions/workflows/spec-visuals.yml) [![Node.js 20+](https://img.shields.io/badge/Node.js-20%2B-417e38)](package.json) [![MIT License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 [English](README.md) · [Agent 剪辑](#cut-for-agents--让-agent-直接交付成片) · [桌面剪辑](#桌面剪辑) · [从源码运行](#从源码运行)
 
 RoughCut 用于剪辑口播视频和语音录音。Agent 传入素材，一条命令就能拿到成片。需要逐段试听、校正字幕或编排多段素材时，可以使用桌面编辑器。
@@ -7,12 +9,19 @@ RoughCut 用于剪辑口播视频和语音录音。Agent 传入素材，一条�
 ## Cut for agents · 让 Agent 直接交付成片
 
 ```sh
-roughcut cut "input.mp4" -o "final.mp4" --result
+roughcut cut "docs/examples/Studio-take.mp4" -o "final.mp4" --result
 ```
 
-这条命令会检测停顿，用原片底噪保留目标间隔，然后导出成片。想让每处剪过的停顿保留半秒，可加 `--target-gap 0.5`。只需音频时用 `--audio final.wav`，也可以一次同时导出视频和音频。
+![原片和成片在同一时间刻度上的波形，棕色标记被删停顿](docs/images/studio-cut.png)
 
-等待进程退出，将标准输出解析为一个 JSON 对象。成功时退出码为 0：用 `-o` 导出的文件从 `artifacts.output` 取，用 `--audio` 导出的文件从 `artifacts.audio` 取。以下是一次视频导出的返回示例。
+*两句口播，一处剪辑。RoughCut 从句间剪去 1.290 秒，5.379 秒原片导出为 4.124 秒 MP4。*
+
+[试听原片](docs/examples/Studio-take.mp4) · [试听成片](docs/examples/Studio-cut.mp4)
+
+将标准输出解析为一个 JSON 对象。退出码为 0 时，把 `artifacts.output` 指向的成片交给调用方。只需音频时用 `--audio final.wav`，路径在 `artifacts.audio`。
+
+<details>
+<summary>返回格式、失败处理与其他 CLI 命令</summary>
 
 ```json
 {
@@ -23,7 +32,7 @@ roughcut cut "input.mp4" -o "final.mp4" --result
     "audio": null,
     "report": "/work/final.mp4.report.json"
   },
-  "durationSec": 2.315
+  "durationSec": 4.124
 }
 ```
 
@@ -37,13 +46,17 @@ roughcut cut "input.mp4" -o "final.mp4" --result
 | 按修改后的计划导出 | `roughcut cut input.mp4 --plan plan.json -o final.mp4 --result` |
 | 转写并标出可能的重说片段，供复核 | `roughcut transcribe input.mp4 --review -o reviewed.json --json` |
 
+</details>
+
 ## 桌面剪辑
 
-从已构建的仓库运行 `npm run dev:desktop`。把录音或视频导入素材库，再按讲述顺序拖入主轨。需要调整某一句的位置时，可以拆分片段后调序；需要处理多段口播时，可以多选片段，一次发起粗剪或精剪。
+### 导入这段口播
 
-![桌面编辑器中，两份素材排成四个主轨片段，右侧显示主轨字幕](openspec/changes/archive/2026-12-08-follow-track-captions-and-playback/assets/retained.jpg)
+在已构建的仓库中运行 `npm run dev:desktop`。点击素材库的**添加素材**，打开 `docs/examples/Studio-take.mp4`，再将素材卡片拖到主轨。点选片段即可在右侧检查器操作。如果有多条录制素材，先按讲述顺序排列，再试听接点。
 
-*图中播放头位于第三个片段。右侧字幕按成片的播放顺序排列，同一份素材也可以在主轨上多次使用。*
+![实机编辑器已导入 Studio-take.mp4，预览区显示主持人，下方主轨波形分为两段语音](docs/images/studio-workspace.jpg)
+
+*这里打开的是上方 CLI 示例的原片。两段语音之间的平坦区域，对应前后对照图中标出的停顿。演示素材使用合成主持人静帧与语音合成旁白。*
 
 ### 先剪停顿，听一遍接点
 
