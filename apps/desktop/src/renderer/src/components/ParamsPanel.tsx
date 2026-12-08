@@ -1,3 +1,4 @@
+import {selectedClips,statusText,t} from "../interface-language";
 import {AiStatus,type AiPhase} from "./AiStatus";
 import {ModelConnection,ModelConfigButton} from "./ModelConnection";
 import {modelHealth} from "../model-health";
@@ -32,10 +33,10 @@ export function ParamsPanel() {
   if(original){
     const block=draft??original,f=block.framing??{x:.5,y:.5,scale:1};
     const finish=()=>{const v=bg.getState().draft;if(v)commitBlock(original,v);};
-    return <aside className="params-pane bg-inspector"><header><strong>{basename(block.path)}</strong><button className="btn small" onClick={()=>bg.setState({selected:null,draft:null})}>完成</button></header>
-      <div className="side-tabs">{(["circle","background"] as const).map(target=><button key={target} className={"side-tab "+(target===layer?"active":"")} onClick={()=>bg.setState({layer:target})}>{target==="circle"?"人物圆窗":"背景"}</button>)}</div>
-      {layer==="circle"?<p>拖动监视器中的人物圆窗调整位置，拖动右下角手柄调整大小。</p>:
-        (["x","y","scale"] as const).map((key,i)=><label key={key}>{["水平位置","垂直位置","大小"][i]} <output>{Math.round(f[key]*100)}%</output><input type="range" min={key==="scale"?.2:0} max={1} step=".01" value={f[key]}
+    return <aside className="params-pane bg-inspector"><header><strong>{basename(block.path)}</strong><button className="btn small" onClick={()=>bg.setState({selected:null,draft:null})}>{t("完成")}</button></header>
+      <div className="side-tabs">{(["circle","background"] as const).map(target=><button key={target} className={"side-tab "+(target===layer?"active":"")} onClick={()=>bg.setState({layer:target})}>{target==="circle"?t("人物圆窗"):t("背景")}</button>)}</div>
+      {layer==="circle"?<p>{t("拖动监视器中的人物圆窗调整位置，拖动右下角手柄调整大小。")}</p>:
+        (["x","y","scale"] as const).map((key,i)=><label key={key}>{[t("水平位置"),t("垂直位置"),t("大小")][i]} <output>{Math.round(f[key]*100)}%</output><input type="range" min={key==="scale"?.2:0} max={1} step=".01" value={f[key]}
           onChange={e=>bg.setState({draft:{...block,framing:{...f,[key]:+e.target.value}}})} onBlur={finish} onKeyUp={finish} onPointerUp={finish}/></label>)}
     </aside>;
   }
@@ -64,25 +65,25 @@ export function SpokenCard(){
   function show(next:"rough"|"ai"|null){setTabs(true);setSection(next);if(next==="ai")setVisitedAI(true);setCaptions(false);setAdvanced(false);}
   const [host,setHost]=useState<HTMLDivElement|null>(null);
   return <FooterHost.Provider value={host}><aside className="params-pane spoken-card" data-open={section??(advanced?"advanced":"closed")}>
-    {tabs&&<nav className="spoken-tabs" aria-label="口播剪辑工具">{([[null,"快捷"],["rough","粗剪"],["ai","AI 剪辑"]] as const).map(([key,label])=><button key={label} aria-pressed={section===key} onClick={()=>show(key)}>{label}</button>)}</nav>}
-    {section===null&&<><header><div className="model-heading"><h3>口播剪辑</h3><ModelConfigButton/></div><ModelConnection/><span>已选 {job.busy?job.count:ids.length} 个片段</span></header>
-    <button className="btn primary spoken-start" disabled={detecting||disabled||!ids.length} onClick={()=>{setSection(null);setCaptions(false);void runSpoken(ids);}}>{job.busy?job.label:"一键口播剪辑"}</button>
-    <small className="spoken-flow">波形粗剪 → AI 剪辑</small>
-    {job.busy?<button className="btn small" onClick={()=>job.controller?.abort()}>取消</button>:
-      showResult&&job.error?<p role="alert">{job.error}</p>:showResult&&job.label&&<small role="status">{job.label}<span className="spoken-timing">{Object.entries(job.times).map(([name,ms])=>name+" "+(ms/1000).toFixed(1)+" 秒").join(" · ")}</span> {plan?.transcript&&!multi&&<button className="btn small" onClick={()=>{show("ai");}}>查看结果</button>}</small>}
-    {!tabs&&<><button className="spoken-disclosure" aria-expanded={advanced} onClick={()=>setAdvanced(!advanced)}>高级设置</button>
+    {tabs&&<nav className="spoken-tabs" aria-label={t("口播剪辑工具")}>{([[null,t("快捷")],["rough",t("粗剪")],["ai",t("AI 剪辑")]] as const).map(([key,label])=><button key={label} aria-pressed={section===key} onClick={()=>show(key)}>{label}</button>)}</nav>}
+    {section===null&&<><header><div className="model-heading"><h3>{t("口播剪辑")}</h3><ModelConfigButton/></div><ModelConnection/><span>{selectedClips(job.busy?job.count:ids.length)}</span></header>
+    <button className="btn primary spoken-start" disabled={detecting||disabled||!ids.length} onClick={()=>{setSection(null);setCaptions(false);void runSpoken(ids);}}>{job.busy?statusText(job.label):t("一键口播剪辑")}</button>
+    <small className="spoken-flow">{t("波形粗剪 → AI 剪辑")}</small>
+    {job.busy?<button className="btn small" onClick={()=>job.controller?.abort()}>{t("取消")}</button>:
+      showResult&&job.error?<p role="alert">{statusText(job.error)}</p>:showResult&&job.label&&<small role="status">{statusText(job.label)}<span className="spoken-timing">{Object.entries(job.times).map(([name,ms])=>t(name)+" "+(ms/1000).toFixed(1)+t(" 秒")).join(" · ")}</span> {plan?.transcript&&!multi&&<button className="btn small" onClick={()=>{show("ai");}}>{t("查看结果")}</button>}</small>}
+    {!tabs&&<><button className="spoken-disclosure" aria-expanded={advanced} onClick={()=>setAdvanced(!advanced)}>{t("高级设置")}</button>
     <div hidden={!advanced} className="spoken-options">
-      <button className="spoken-disclosure" disabled={disabled} onClick={()=>show("rough")}>粗剪<small>按波形收紧停顿</small></button>
-      <button className="spoken-disclosure" disabled={disabled} onClick={()=>show("ai")}>AI 剪辑<small>转录、校对与语义审查</small></button>
+      <button className="spoken-disclosure" disabled={disabled} onClick={()=>show("rough")}>{t("粗剪")}<small>{t("按波形收紧停顿")}</small></button>
+      <button className="spoken-disclosure" disabled={disabled} onClick={()=>show("ai")}>{t("AI 剪辑")}<small>{t("转录、校对与语义审查")}</small></button>
     </div></>}</>}
     {section==="rough"&&<div className="spoken-options spoken-tool">{multi?<BatchPanel ids={multi}/>:<ParamsTab/>}</div>}
     <div className="spoken-options spoken-tool" hidden={section!=="ai"}>
       {visitedAI&&(multi?<><AiStatus phase={showResult?(job.busy?({预检:"preflight",转录:"transcribe",字幕校对:"proofread",语义审查:"review"}[job.phase] as AiPhase??"preflight"):job.error?"failure":job.label.startsWith("已完成")?"complete":"ready"):"ready"}
-        index={job.index} count={ids.length} model={configured} error={job.error} failedStep={job.phase} timing={{total:job.total,stages:job.times}}
+        index={job.index} count={ids.length} model={configured} error={statusText(job.error)} failedStep={job.phase} timing={{total:job.total,stages:job.times}}
         stopped={showResult&&job.label==="已取消"} disabled={disabled} start={()=>void runSpoken(ids,false)} cancel={()=>job.controller?.abort()}/>
-        {!job.busy&&showResult&&job.label.startsWith("已完成")&&clips.filter(c=>ids.includes(c.id)).map(c=><button className="btn small" key={c.id} onClick={()=>void selectClip(c.id).then(()=>useStore.getState().setActiveTab("review"))}>查看结果 · {basename(c.plan?.input.path??"")}</button>)}
-        {clips.some(c=>ids.includes(c.id)&&c.plan?.transcript?.proofread)&&!job.busy&&<button className="btn small" disabled={disabled} onClick={()=>void runBatch(ids,"精剪",useStore.getState().params)}>重新审查</button>}</>:
-        <>{captions?<CaptionEditor/>:<ReviewPanel/>}{plan?.transcript&&!asr&&<button className="btn small ai-caption-link" onClick={()=>setCaptions(!captions)}>{captions?"返回 AI 剪辑":"字幕"}</button>}</>)}
+        {!job.busy&&showResult&&job.label.startsWith("已完成")&&clips.filter(c=>ids.includes(c.id)).map(c=><button className="btn small" key={c.id} onClick={()=>void selectClip(c.id).then(()=>useStore.getState().setActiveTab("review"))}>{t("查看结果 · ")}{basename(c.plan?.input.path??"")}</button>)}
+        {clips.some(c=>ids.includes(c.id)&&c.plan?.transcript?.proofread)&&!job.busy&&<button className="btn small" disabled={disabled} onClick={()=>void runBatch(ids,"精剪",useStore.getState().params)}>{t("重新审查")}</button>}</>:
+        <>{captions?<CaptionEditor/>:<ReviewPanel/>}{plan?.transcript&&!asr&&<button className="btn small ai-caption-link" onClick={()=>setCaptions(!captions)}>{captions?t("返回 AI 剪辑"):t("字幕")}</button>}</>)}
     </div>
   </aside><div className="spoken-footer-dock" hidden={section!=="rough"} ref={setHost}/></FooterHost.Provider>;
 }
@@ -106,17 +107,17 @@ function ParamsTab() {
     <div className="rough-scroll" title={original}>
     <RoughFields params={params} setParam={setParam}/>
 
-    {draft&&<details className="rough-debug"><summary>检测详情</summary><div className="rough-candidates">{cuts.map((c,index)=><div key={c.id}>
-      <label><input type="checkbox" checked={c.enabled} onChange={()=>base&&plan&&previewRough(base,withCutEnabled(plan,c.id,!c.enabled))}/><span><strong>静音间隔 {index+1}</strong><small>{fmtTime(c.remove[0])} – {fmtTime(c.remove[1])}</small></span></label><span>{c.removedDuration.toFixed(2)} 秒</span>
-      <button className="btn small" onClick={()=>useStore.getState().playCut(c.id,plan??undefined)}>试听</button>
+    {draft&&<details className="rough-debug"><summary>{t("检测详情")}</summary><div className="rough-candidates">{cuts.map((c,index)=><div key={c.id}>
+      <label><input type="checkbox" checked={c.enabled} onChange={()=>base&&plan&&previewRough(base,withCutEnabled(plan,c.id,!c.enabled))}/><span><strong>{t("静音间隔 ")}{index+1}</strong><small>{fmtTime(c.remove[0])} – {fmtTime(c.remove[1])}</small></span></label><span>{c.removedDuration.toFixed(2)}{t(" 秒")}</span>
+      <button className="btn small" onClick={()=>useStore.getState().playCut(c.id,plan??undefined)}>{t("试听")}</button>
     </div>)}</div></details>}
     </div><RoughFooter dock={!!draft}>
     {!confirm && <>
-    {draft&&<div className="rough-summary">{cuts.length ? `已选 ${summary?.count??0} / ${cuts.length} 处 · 可缩短 ${summary?.removed.toFixed(2)} 秒` : "未发现可剪停顿，可调整检测参数"}</div>}
-    <div className="batch-actions"><button className="btn" disabled={busy} onClick={recompute}>分析停顿</button>
+    {draft&&<div className="rough-summary">{cuts.length ? (t("已选 ") + (summary?.count??0) + " / " + (cuts.length) + t(" 处 · 可缩短 ") + (summary?.removed.toFixed(2)) + t(" 秒")) : t("未发现可剪停顿，可调整检测参数")}</div>}
+    <div className="batch-actions"><button className="btn" disabled={busy} onClick={recompute}>{t("分析停顿")}</button>
       {cuts.length>0 && <button className="btn primary" disabled={busy||JSON.stringify(params)!==JSON.stringify(plan?.params)||!history||!summary?.count||!summary.duration}
-        onClick={()=>setConfirm(true)}>确认粗剪</button>}</div></>}
-    {confirm&&<div role="dialog" aria-label="确认应用粗剪" className="rough-confirm"><strong>从主轨移除 {summary?.count} 处停顿？</strong><p>成片将缩短 {summary?.removed.toFixed(2)} 秒。</p><button className="btn" onClick={()=>setConfirm(false)}>取消</button> <button className="btn primary" onClick={()=>{setConfirm(false);void useStore.getState().switchRoughStage();}}>应用到主轨</button></div>}
+        onClick={()=>setConfirm(true)}>{t("确认粗剪")}</button>}</div></>}
+    {confirm&&<div role="dialog" aria-label={t("确认应用粗剪")} className="rough-confirm"><strong>{t("从主轨移除 ")}{summary?.count}{t(" 处停顿？")}</strong><p>{t("成片将缩短 ")}{summary?.removed.toFixed(2)}{t(" 秒。")}</p><button className="btn" onClick={()=>setConfirm(false)}>{t("取消")}</button> <button className="btn primary" onClick={()=>{setConfirm(false);void useStore.getState().switchRoughStage();}}>{t("应用到主轨")}</button></div>}
     </RoughFooter>
   </section>;
 }
@@ -152,28 +153,28 @@ function Slider(props: {
 export function RoughFields({params,setParam}:{params:import("@roughcut/core/pure").AnalysisParams;setParam:(key:keyof import("@roughcut/core/pure").AnalysisParams,value:number)=>void}) {
   return <>
         <Slider
-          label="目标停顿"
-          hint="剪完后每处停顿的时长"
+          label={t("目标停顿")}
+          hint={t("剪完后每处停顿的时长")}
           value={params.targetGap}
           min={0.1}
           max={1.0}
           step={0.05}
-          fmt={(v) => `${v.toFixed(2)} 秒`}
+          fmt={(v) => ((v.toFixed(2)) + t(" 秒"))}
           onChange={(v) => setParam("targetGap", v)}
         />
         <Slider
-          label="最短停顿"
-          hint="短于此的停顿不动（呼吸/字间隙）"
+          label={t("最短停顿")}
+          hint={t("短于此的停顿不动（呼吸/字间隙）")}
           value={params.minSilence}
           min={0.2}
           max={2.0}
           step={0.05}
-          fmt={(v) => `${v.toFixed(2)} 秒`}
+          fmt={(v) => ((v.toFixed(2)) + t(" 秒"))}
           onChange={(v) => setParam("minSilence", v)}
         />
         <Slider
-          label="静音阈值"
-          hint="低于此音量视为静音"
+          label={t("静音阈值")}
+          hint={t("低于此音量视为静音")}
           value={params.thresholdDb}
           min={-60}
           max={-20}
@@ -183,7 +184,7 @@ export function RoughFields({params,setParam}:{params:import("@roughcut/core/pur
         />
         <div className="pad-row">
           <label className="pad-field">
-            <span>段尾保留 (ms)</span>
+            <span>{t("段尾保留 (ms)")}</span>
             <input
               type="number"
               min={0}
@@ -191,11 +192,11 @@ export function RoughFields({params,setParam}:{params:import("@roughcut/core/pur
               step={10}
               value={Math.round(params.padAfter * 1000)}
               onChange={(e) => setParam("padAfter", Number(e.target.value) / 1000)}
-              title="间隔中贴住上一句尾巴的最少留量，防止切掉字尾"
+              title={t("间隔中贴住上一句尾巴的最少留量，防止切掉字尾")}
             />
           </label>
           <label className="pad-field">
-            <span>段首保留 (ms)</span>
+            <span>{t("段首保留 (ms)")}</span>
             <input
               type="number"
               min={0}
@@ -203,7 +204,7 @@ export function RoughFields({params,setParam}:{params:import("@roughcut/core/pur
               step={10}
               value={Math.round(params.padBefore * 1000)}
               onChange={(e) => setParam("padBefore", Number(e.target.value) / 1000)}
-              title="间隔中贴住下一句开头的最少留量，防止切掉字头"
+              title={t("间隔中贴住下一句开头的最少留量，防止切掉字头")}
             />
           </label>
         </div>

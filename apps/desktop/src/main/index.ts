@@ -53,6 +53,11 @@ let session = new MediaSession();
 const prepared=new Map<string,{key:string;owner:MediaSession;payload:Promise<SessionPayload>;proxy?:string;thumbs?:ThumbsPayload}>();
 
 
+import {english} from "../shared/english";
+let interfaceEnglish = false;
+ipcMain.on("interface:language", (_event, language:unknown) => { interfaceEnglish = language === "en"; });
+const dialogLabel = (label:string) => interfaceEnglish ? english[label] ?? label : label;
+
 const smokeIndex = process.argv.indexOf("--smoke");
 const SMOKE = smokeIndex >= 0;
 const smokeVideo = SMOKE ? process.argv[smokeIndex + 1] : undefined;
@@ -220,7 +225,7 @@ void app.whenReady().then(() => {
   ipcMain.handle("layout:frames", (_e, path: string) => videoFrameTimes(path));
   ipcMain.handle("layout:asset", async () => {
     const result = await dialog.showOpenDialog(win, { properties: ["openFile"], filters: [
-      { name: "图片或视频", extensions: ["png","jpg","jpeg","webp","mp4","mov","webm","m4v"] }
+      { name: dialogLabel("图片或视频"), extensions: ["png","jpg","jpeg","webp","mp4","mov","webm","m4v"] }
     ] });
     if (result.canceled) return null;
     return probeMedia(result.filePaths[0]);
@@ -266,10 +271,10 @@ void app.whenReady().then(() => {
     const folder = await lastImportFolder(userData);
     const res = await dialog.showOpenDialog(win, {
       ...(folder ? { defaultPath: folder } : {}),
-      title: "选择口播视频",
+      title: dialogLabel("选择口播视频"),
       filters: [
-        { name: "媒体文件", extensions: ["mp4", "mov", "mkv", "m4v", "webm", "wav", "mp3", "m4a", "flac","jpg","jpeg","png","webp"] },
-        { name: "所有文件", extensions: ["*"] },
+        { name: dialogLabel("媒体文件"), extensions: ["mp4", "mov", "mkv", "m4v", "webm", "wav", "mp3", "m4a", "flac","jpg","jpeg","png","webp"] },
+        { name: dialogLabel("所有文件"), extensions: ["*"] },
       ],
       properties: multiple ? ["openFile","multiSelections"] : ["openFile"],
     });
@@ -292,11 +297,11 @@ void app.whenReady().then(() => {
   ipcMain.handle("dialog:selectSave", async (_e, defaultPath: string) => {
     const subtitles=extname(defaultPath).toLowerCase()===".srt";
     const res = await dialog.showSaveDialog(win, {
-      title: subtitles ? "导出字幕" : isAudioOnlyPath(defaultPath) ? "导出音频" : "导出成片",
+      title: subtitles ? dialogLabel("导出字幕") : isAudioOnlyPath(defaultPath) ? dialogLabel("导出音频") : dialogLabel("导出成片"),
       defaultPath,
-      filters: subtitles ? [{name:"SubRip 字幕",extensions:["srt"]}] : isAudioOnlyPath(defaultPath)
-        ? [{ name: "音频文件", extensions: ["wav", "flac", "m4a", "mp3"] }]
-        : [{ name: "MP4 视频", extensions: ["mp4"] }],
+      filters: subtitles ? [{name:dialogLabel("SubRip 字幕"),extensions:["srt"]}] : isAudioOnlyPath(defaultPath)
+        ? [{ name: dialogLabel("音频文件"), extensions: ["wav", "flac", "m4a", "mp3"] }]
+        : [{ name: dialogLabel("MP4 视频"), extensions: ["mp4"] }],
     });
     if(subtitles && !res.canceled)subtitleDestination=res.filePath;
     return res.canceled ? null : res.filePath;
@@ -388,9 +393,9 @@ void app.whenReady().then(() => {
 
   ipcMain.handle("plan:save", async (_e, planJson: unknown, defaultPath: string) => {
     const res = await dialog.showSaveDialog(win, {
-      title: "保存剪辑计划",
+      title: dialogLabel("保存剪辑计划"),
       defaultPath,
-      filters: [{ name: "RoughCut 计划", extensions: ["json"] }],
+      filters: [{ name: dialogLabel("RoughCut 计划"), extensions: ["json"] }],
     });
     if (res.canceled || !res.filePath) return null;
     writeFileSync(res.filePath, JSON.stringify(planJson, null, 2), "utf8");

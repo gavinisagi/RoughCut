@@ -1,3 +1,4 @@
+import {t} from "../interface-language";
 import {useEffect,useRef,useState,type PointerEvent} from "react";
 import {instanceSourceTime,type CutPlan} from "@roughcut/core/pure";
 import {outputTime} from "../stage-time";
@@ -13,7 +14,7 @@ export function WaveRange({id,plan,left,width,scale,active,single,choose}:{id:st
   const offset=(e:PointerEvent<HTMLDivElement>)=>Math.min(plan.stats.outputDuration,Math.max(0,(e.clientX-e.currentTarget.getBoundingClientRect().left)/scale));
   const clear=()=>{gesture.current=null;setDraft(null);};
   useEffect(()=>{const cancel=(e:KeyboardEvent)=>{if(e.key==="Escape")clear();};window.addEventListener("keydown",cancel);return ()=>window.removeEventListener("keydown",cancel);},[]);
-  return <div className="wave-hit" aria-label="拖动波形选择范围" style={{left,width}} onPointerDown={e=>{
+  return <div className="wave-hit" aria-label={t("拖动波形选择范围")} style={{left,width}} onPointerDown={e=>{
     if(e.button!==0||useStore.getState().loading)return;
     if(e.metaKey||e.ctrlKey||e.shiftKey){choose(id,e.shiftKey);return;}
     const pos=offset(e),edge=(e.target as HTMLElement).dataset.edge;

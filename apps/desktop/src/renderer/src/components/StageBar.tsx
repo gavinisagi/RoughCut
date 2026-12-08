@@ -1,3 +1,4 @@
+import {t} from "../interface-language";
 import { useStore } from "../store";
 import { fmtTime } from "../util";
 import type { CutKind } from "@roughcut/core/pure";
@@ -13,7 +14,7 @@ export function StageBar({expanded,saved,setLayer}: {
   const save=useStore(s=>s.saveCutStage);
   const apply=useStore(s=>s.setStageChoices);
   if (!plan) return null;
-  return <section className="cut-layers" aria-label="修剪阶段">
+  return <section className="cut-layers" aria-label={t("修剪阶段")}>
     {(["pause","segment","manual"] as const).map(kind=>{
       const choices=kind==="segment" && plan.transcript
         ? plan.transcript.segments.filter(s=>!s.timingUnavailable && (s.dropped || s.restoredByUser || s.verdict==="drop" || s.verdict==="review"))
@@ -24,17 +25,17 @@ export function StageBar({expanded,saved,setLayer}: {
       return <div className="cut-layer" key={kind}>
         <div className="cut-layer-actions">
           <button className="btn small" aria-expanded={!!expanded[kind]} onClick={()=>setLayer(kind,!expanded[kind])}>
-            {expanded[kind]?"▾":"▸"} {labels[kind]} · 已剪 {count}/{choices.length}
+            {expanded[kind]?"▾":"▸"} {t(labels[kind])}{t(" · 已剪 ")}{count}/{choices.length}
           </button>
           {kind==="segment" && (!saved[kind] || expanded[kind]) && <button className="btn small"
             disabled={busy || (kind==="segment" && !plan.transcript)} onClick={async()=>{
               if(await save(kind)) setLayer(kind,false);
-            }}>保存语义阶段</button>}
+            }}>{t("保存语义阶段")}</button>}
           {expanded[kind] && <button className="btn small" disabled={busy || !count}
-            onClick={()=>apply(kind,choices.map(c=>c.id),false)}>全部不剪</button>}
+            onClick={()=>apply(kind,choices.map(c=>c.id),false)}>{t("全部不剪")}</button>}
         </div>
-        {expanded[kind] && <div className="layer-choices" aria-label={labels[kind]+"明细"}>
-          {choices.length===0 && <span>暂无切段</span>}
+        {expanded[kind] && <div className="layer-choices" aria-label={t(labels[kind])+t("明细")}>
+          {choices.length===0 && <span>{t("暂无切段")}</span>}
           {choices.map(c=><label key={c.id}><input type="checkbox" checked={c.on} disabled={busy}
             onChange={e=>apply(kind,[c.id],e.target.checked)}/>{fmtTime(c.start)}–{fmtTime(c.end)}</label>)}
         </div>}

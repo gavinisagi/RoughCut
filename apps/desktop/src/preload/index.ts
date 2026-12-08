@@ -2,6 +2,7 @@ import type { LlmConfig, ReviewTestResult } from "@roughcut/core";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 
 export interface RoughcutApi {
+  setInterfaceLanguage(language:"en"|"zh-CN"):void;
   /** Resolve the on-disk path of a dropped File (File.path was removed in Electron 32). */
   confirmStage(plan:import("@roughcut/core").CutPlan, revision:number, clipId?:string, base?:import("@roughcut/core").CutPlan): Promise<ReturnType<typeof import("../main/stages").editStages>>;
   stages(media: string, revision?: number, plan?: import("@roughcut/core").CutPlan, target?: number, name?: string, cutGroup?: "pause" | "segment", clipId?:string, inheritLegacy?:boolean): Promise<ReturnType<typeof import("../main/stages").editStages>>;
@@ -44,6 +45,7 @@ export interface RoughcutApi {
 }
 
 const api: RoughcutApi = {
+  setInterfaceLanguage: language=>ipcRenderer.send("interface:language",language),
   confirmStage:(...args)=>ipcRenderer.invoke("plan:confirm",...args),
   stages: (...args) => ipcRenderer.invoke("plan:stages", ...args),
   subtitleFont: (id) => ipcRenderer.invoke("subtitle:font", id),

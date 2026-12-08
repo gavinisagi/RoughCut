@@ -1,3 +1,4 @@
+import {t} from "../interface-language";
 import {checkedModel,modelHealth} from "../model-health";
 import {AiStatus,type Timing} from "./AiStatus";
 import {spoken} from "../spoken-edit";
@@ -20,8 +21,8 @@ type Stage = "transcript" | "proof" | "cuts";
 function StageNav({stage,choose,transcribed,proofread}: {
   stage:Stage; choose:(next:Stage)=>void; transcribed:boolean; proofread:boolean;
 }) {
-  return <nav className="review-stages" aria-label="语义修剪阶段">
-    {([["transcript","转录"],["proof","校对"],["cuts","审查"]] as const).map(([key,label])=>
+  return <nav className="review-stages" aria-label={t("语义修剪阶段")}>
+    {([["transcript",t("转录")],["proof",t("校对")],["cuts",t("审查")]] as const).map(([key,label])=>
       <button key={key} aria-pressed={stage===key} disabled={key==="proof" && !transcribed || key==="cuts" && !proofread}
         data-complete={key==="transcript"?transcribed:key==="proof"?proofread:false} onClick={()=>choose(key)}>{label}</button>)}
   </nav>;
@@ -91,8 +92,8 @@ export function ReviewPanel() {
         setChecking(true);
         // Proofreading always uses Codex, even when semantic review uses HTTP.
         const checks = !plan?.transcript?.proofread && model!=="codex" ? ["codex" as const, model] : [model];
-        await timed("预检",async()=>{for(const config of checks){
-          setProbe("正在测试 "+(config==="codex"?"Codex":config.model)+" 连接…");
+        await timed(t("预检"),async()=>{for(const config of checks){
+          setProbe(t("正在测试 ")+(config==="codex"?"Codex":config.model)+t(" 连接…"));
           const result=await checkedModel(config);
           if(!current())return;
           if(!result.ok)throw Error(result.message);
@@ -101,13 +102,13 @@ export function ReviewPanel() {
         if(!current())return;
         setChecking(false);
       }
-      if(!state().plan?.transcript){setStage("transcript");await timed("转录",()=>state().runTranscribe(controller.signal));}
+      if(!state().plan?.transcript){setStage("transcript");await timed(t("转录"),()=>state().runTranscribe(controller.signal));}
       if(!current()||!state().plan?.transcript||state().asrError)return;
       if(!model){complete();return;}
-      if(!state().plan?.transcript?.proofread){setStage("proof");await timed("校对",()=>state().runProofread(controller.signal));}
+      if(!state().plan?.transcript?.proofread){setStage("proof");await timed(t("校对"),()=>state().runProofread(controller.signal));}
       if(!current()||!state().plan?.transcript?.proofread||state().asrError)return;
       setStage("cuts");
-      if(reanalyze||!state().plan?.transcript?.reviewedBy)await timed("审查",()=>state().runReview(controller.signal));
+      if(reanalyze||!state().plan?.transcript?.reviewedBy)await timed(t("审查"),()=>state().runReview(controller.signal));
       if(!state().asrError && state().plan?.transcript?.reviewedBy)complete();
     }catch(error){
       if(current())useStore.setState({asrError:"模型预检失败 · "+(error instanceof Error?error.message:String(error))});
@@ -115,17 +116,17 @@ export function ReviewPanel() {
       if(control.current===controller){control.current=null;setChecking(false);setRunning(false);}}
   }
   const done=!!plan?.transcript&&(!model||!!plan.transcript.reviewedBy);
-  const failedStep=asrError?.startsWith("模型预检失败")?"预检":stage==="cuts"?"审查":stage==="proof"?"校对":"转录";
+  const failedStep=asrError?.startsWith("模型预检失败")?t("预检"):stage==="cuts"?t("审查"):stage==="proof"?t("校对"):t("转录");
   const phase=checking?"preflight":asrBusy??(asrError?"failure":done?"complete":"ready");
   const timing=timings.get(clipId??"")??(clipId&&shortcut.scope===JSON.stringify([clipId])&&shortcut.label.startsWith("已完成")?
     {total:Object.values(shortcut.times).reduce((a,b)=>a+b,0),stages:shortcut.times}:undefined);
   const transcript=plan?.transcript;
   return <div className="fine-inspector">
     <AiStatus phase={phase} count={1} error={asrError?.replace(/^模型预检失败 · |^Error: /,"")} failedStep={failedStep}
-      retained={transcript?.proofread?"转录与校对已保留":transcript?"转录已保留":undefined}
+      retained={transcript?.proofread?t("转录与校对已保留"):transcript?t("转录已保留"):undefined}
       timing={timing} preflight={probe} example={asrBusy==="proofread"||asrBusy==="review"?transcript?.segments.find(s=>!s.dropped)?.text??undefined:undefined}
       model={!!model} stopped={stopped} disabled={running||(!transcript&&whisperOk===false)} start={()=>void run()} cancel={cancel}/>
-    {phase==="ready"&&whisperOk===false&&!transcript&&<small>请在模型设置中选择本地 Whisper。</small>}
+    {phase==="ready"&&whisperOk===false&&!transcript&&<small>{t("请在模型设置中选择本地 Whisper。")}</small>}
     {phase==="complete"&&transcript&&<SegmentReview key={plan!.input.path} stage={stage} setStage={setStage} run={()=>void run(true)} locked={running} configured={!!model}/>}
   </div>;
 }
@@ -143,7 +144,7 @@ function CandidateImage({time}:{time:number}){
   useEffect(()=>{const el=canvas.current;if(!el||!thumbnail)return;
     el.width=thumbnail.width;el.height=thumbnail.height;el.getContext("2d")?.drawImage(thumbnail,0,0);
   },[thumbnail]);
-  return thumbnail?<canvas ref={canvas} aria-hidden="true"/>:<span>试听</span>;
+  return thumbnail?<canvas ref={canvas} aria-hidden="true"/>:<span>{t("试听")}</span>;
 }
 
 function SegmentReview({stage,setStage,run,locked,configured}:{stage:Stage;setStage:(value:Stage)=>void;run:()=>void;locked:boolean;configured:boolean}) {
@@ -230,57 +231,57 @@ function SegmentReview({stage,setStage,run,locked,configured}:{stage:Stage;setSt
 
   return (
     <div className="review-panel">
-      {transcript.reviewedBy&&!locked&&<section className="adopt-summary" aria-label="全部建议">
-        {undo?.after===plan&&undo?<><span>已采纳 {undo.count} 项</span><button className="btn small" onClick={()=>{useStore.setState({plan:undo.before});setUndo(null);}}>撤销本次采纳</button></>:
-          confirmation===plan&&plan?<><span>修正 {pendingFixes} 处字幕，剪除 {cuts.length} 段，共缩短 {Math.max(0,plan.stats.outputDuration-adopted().stats.outputDuration).toFixed(1)} 秒</span><button className="btn small" onClick={()=>setConfirmation(null)}>取消</button><button className="btn small primary" onClick={applyAll}>确认采纳</button></>:
-          <><span>{total?`${pendingFixes} 处字幕修正 · ${cuts.length} 处建议剪除`:"无待采纳建议"}</span>{total>0&&<button className="btn small primary" onClick={()=>cuts.length?setConfirmation(plan!):applyAll()}>采纳全部 {total} 项</button>}</>}
+      {transcript.reviewedBy&&!locked&&<section className="adopt-summary" aria-label={t("全部建议")}>
+        {undo?.after===plan&&undo?<><span>{t("已采纳 ")}{undo.count}{t(" 项")}</span><button className="btn small" onClick={()=>{useStore.setState({plan:undo.before});setUndo(null);}}>{t("撤销本次采纳")}</button></>:
+          confirmation===plan&&plan?<><span>{t("修正 ")}{pendingFixes}{t(" 处字幕，剪除 ")}{cuts.length}{t(" 段，共缩短 ")}{Math.max(0,plan.stats.outputDuration-adopted().stats.outputDuration).toFixed(1)}{t(" 秒")}</span><button className="btn small" onClick={()=>setConfirmation(null)}>{t("取消")}</button><button className="btn small primary" onClick={applyAll}>{t("确认采纳")}</button></>:
+          <><span>{total?((pendingFixes) + t(" 处字幕修正 · ") + (cuts.length) + t(" 处建议剪除")):t("无待采纳建议")}</span>{total>0&&<button className="btn small primary" onClick={()=>cuts.length?setConfirmation(plan!):applyAll()}>{t("采纳全部 ")}{total}{t(" 项")}</button>}</>}
       </section>}
-      <details className="ai-details"><summary>查看详情</summary>
+      <details className="ai-details"><summary>{t("查看详情")}</summary>
       {(configured||transcript.proofread)&&<StageNav stage={active} choose={value=>{if(!locked&&!asrError)setStage(value)}} transcribed proofread={!!transcript.proofread}/>}
       <div hidden={active!=="proof"} className="proof-pane">
-        <header className="proof-heading"><strong>字幕校对</strong><span>{transcript.proofread ? count+" 处建议" : segments.length+" 段转录"}</span>{transcript.proofread && <button className="btn small primary bulk-adopt" title="采用当前片段所有待处理的文字修正，含待确认项" disabled={!pendingFixes || !!asrBusy} onClick={()=>useStore.getState().acceptCaptionFixes(segments.map(s=>s.id))}>{pendingFixes?`一键采纳（${pendingFixes}）`:count?"已全部采纳":"暂无文字修正"}</button>}</header>
-        {!transcript.proofread ? <button className="btn primary wide" disabled={locked||!!asrBusy} onClick={run}>{asrBusy==="proofread" ? "正在核对全文…" : "检查语音歧义"}</button> :
-          <div className="proof-list">{!count && !transcript.boundaries?.length && <p className="param-note">校对完成，没有修改建议。</p>}
+        <header className="proof-heading"><strong>{t("字幕校对")}</strong><span>{transcript.proofread ? count+t(" 处建议") : segments.length+t(" 段转录")}</span>{transcript.proofread && <button className="btn small primary bulk-adopt" title={t("采用当前片段所有待处理的文字修正，含待确认项")} disabled={!pendingFixes || !!asrBusy} onClick={()=>useStore.getState().acceptCaptionFixes(segments.map(s=>s.id))}>{pendingFixes?(t("一键采纳（") + (pendingFixes) + "）"):count?t("已全部采纳"):t("暂无文字修正")}</button>}</header>
+        {!transcript.proofread ? <button className="btn primary wide" disabled={locked||!!asrBusy} onClick={run}>{asrBusy==="proofread" ? t("正在核对全文…") : t("检查语音歧义")}</button> :
+          <div className="proof-list">{!count && !transcript.boundaries?.length && <p className="param-note">{t("校对完成，没有修改建议。")}</p>}
           {transcript.boundaries?.map(m=>{
             const left=segments.find(s=>s.id===m.previous),right=segments.find(s=>s.id===m.next);
             if(!left||!right)return null;
             const exact=mergeBoundary(right,m.prefix);
             const at=exact??(m.accepted?m.at:playhead);
             const valid=at!==undefined && at>right.start && (exact!==undefined||at<right.end) && at<=right.end && captionText(right).startsWith(m.prefix);
-            return <article className="proof-row" key={"boundary-"+m.next}><strong>将“{m.prefix}”归入上一句</strong>
-              <button className="btn small" onClick={()=>playSegment(right.id)}>试听原句</button>
-              {exact===undefined&&<small>试听后在主轨定位到句尾，使用播放头确认断句。</small>}
+            return <article className="proof-row" key={"boundary-"+m.next}><strong>{t("将“")}{m.prefix}{t("”归入上一句")}</strong>
+              <button className="btn small" onClick={()=>playSegment(right.id)}>{t("试听原句")}</button>
+              {exact===undefined&&<small>{t("试听后在主轨定位到句尾，使用播放头确认断句。")}</small>}
               <button className="btn small" disabled={!!asrBusy||(!valid&&!m.accepted)} onClick={()=>{
                 const current=useStore.getState().plan;
                 if(current?.transcript!==transcript)return;
                 useStore.setState({plan:{...current,transcript:{...transcript,boundaries:transcript.boundaries!.map(item=>item===m?{...m,at,accepted:!m.accepted}:item)}}});
-              }}>{m.accepted?"撤销归并":"确认断句"}</button></article>;
+              }}>{m.accepted?t("撤销归并"):t("确认断句")}</button></article>;
           })}
           {segments.flatMap(s=>(s.captionFixes ?? []).map(f=><article key={s.id+"-"+f.start} className="proof-row">
-            <div className="proof-diff"><span>{f.original}</span><span aria-label="改为">→</span><strong>{f.replacement}</strong></div>
-            <div className="proof-actions"><button className="btn small" disabled={s.timingUnavailable} onClick={()=>playSegment(s.id)}>试听 {fmtTime(s.start)}</button>
-            <span>{f.accepted ? "已采用" : "未采用"}{f.uncertain && " · 待确认"}</span>
-            <button className="btn small" disabled={!!asrBusy} onClick={()=>useStore.getState().toggleFix(s.id,f.start)}>{f.accepted ? "撤销修改" : "采用修改"}</button></div>
-            <details><summary>判断依据</summary><p>{f.reason}</p></details>
+            <div className="proof-diff"><span>{f.original}</span><span aria-label={t("改为")}>→</span><strong>{f.replacement}</strong></div>
+            <div className="proof-actions"><button className="btn small" disabled={s.timingUnavailable} onClick={()=>playSegment(s.id)}>{t("试听 ")}{fmtTime(s.start)}</button>
+            <span>{f.accepted ? t("已采用") : t("未采用")}{f.uncertain && t(" · 待确认")}</span>
+            <button className="btn small" disabled={!!asrBusy} onClick={()=>useStore.getState().toggleFix(s.id,f.start)}>{f.accepted ? t("撤销修改") : t("采用修改")}</button></div>
+            <details><summary>{t("判断依据")}</summary><p>{f.reason}</p></details>
           </article>))}</div>}
       </div>
       {active==="cuts" && <div className="panel review-toolbar">
-        <details className="analysis-options" open={transcript.reviewedBy ? undefined : true}><summary>分析设置与重试</summary><div className="semantic-heading"><h3>语义审查</h3><span>{llm === "codex" ? "Codex" : llm?.model || "尚未配置模型"}</span></div>
+        <details className="analysis-options" open={transcript.reviewedBy ? undefined : true}><summary>{t("分析设置与重试")}</summary><div className="semantic-heading"><h3>{t("语义审查")}</h3><span>{llm === "codex" ? "Codex" : llm?.model || t("尚未配置模型")}</span></div>
         <details><summary>{policy.split("\n")[0].replace(/^# /,"")}</summary><div style={{whiteSpace:"pre-wrap",maxHeight:180,overflowY:"auto"}}>{policy.split("\n").slice(1).join("\n").trim().replace(/^## /gm,"")}</div></details>
-        {asrBusy === "review" && progress && <p role="status">{progress.stage} · 已完成 {progress.done}/{progress.total} {progress.stage === "模型分析" ? "批" : "处"} · 本步已用 {Math.max(0,Math.floor((now-progress.since)/1000))} 秒</p>}
+        {asrBusy === "review" && progress && <p role="status">{t(progress.stage)}{t(" · 已完成 ")}{progress.done}/{progress.total} {progress.stage === "模型分析" ? t("批") : t("处")}{t(" · 本步已用 ")}{Math.max(0,Math.floor((now-progress.since)/1000))}{t(" 秒")}</p>}
         <button className={transcript.reviewedBy ? "btn small rerun-review" : "btn primary wide"} disabled={locked||!!asrBusy || !segments.length || !transcript.proofread}
           onClick={() => llm ? run() : setSettingsOpen(true)}>
-          {asrBusy === "review" ? "正在分析并复核切口…" : !llm ? "配置语义分析模型" : asrError ? "重试语义分析" : transcript.reviewedBy ? "重新分析" : "开始语义分析"}
+          {asrBusy === "review" ? t("正在分析并复核切口…") : !llm ? t("配置语义分析模型") : asrError ? t("重试语义分析") : transcript.reviewedBy ? t("重新分析") : t("开始语义分析")}
         </button>
         </details>
         {transcript.reviewedBy && <>
-          <header className="adoption-head"><div><strong>审查结果</strong><small>{candidates.length} 处候选 · 已采纳 {applied.length} 处</small></div>
-            <button className="btn primary" disabled={!recommendedCuts.length||!!asrBusy} onClick={()=>useStore.getState().setCandidatesDropped(recommendedCuts.map(s=>s.id),true)}>{recommendedCuts.length?"采纳剪辑建议（"+recommendedCuts.length+"）":"无可批量采纳项"}</button></header>
-          <button className="btn small inspect-toggle" aria-expanded={inspect} onClick={()=>setInspect(v=>!v)}>{inspect?"收起候选":"逐条查看"}（{candidates.length}）</button>
-          {candidates.length>eligible.length && <small className="param-note">{candidates.length-eligible.length} 处需单独核对切点</small>}
+          <header className="adoption-head"><div><strong>{t("审查结果")}</strong><small>{candidates.length}{t(" 处候选 · 已采纳 ")}{applied.length}{t(" 处")}</small></div>
+            <button className="btn primary" disabled={!recommendedCuts.length||!!asrBusy} onClick={()=>useStore.getState().setCandidatesDropped(recommendedCuts.map(s=>s.id),true)}>{recommendedCuts.length?t("采纳剪辑建议（")+recommendedCuts.length+"）":t("无可批量采纳项")}</button></header>
+          <button className="btn small inspect-toggle" aria-expanded={inspect} onClick={()=>setInspect(v=>!v)}>{inspect?t("收起候选"):t("逐条查看")}（{candidates.length}）</button>
+          {candidates.length>eligible.length && <small className="param-note">{candidates.length-eligible.length}{t(" 处需单独核对切点")}</small>}
         </>}
       </div>}
-      {active==="transcript" && <div className="review-meta-row">Whisper · 已转录 {segments.length} 段</div>}
+      {active==="transcript" && <div className="review-meta-row">{t("Whisper · 已转录 ")}{segments.length}{t(" 段")}</div>}
       <div className={"candidate-layout"+(wide && active==="cuts" && inspect?" wide":"")} hidden={active==="proof" || active==="cuts" && (!transcript.reviewedBy || !inspect)}>
       <div hidden={active==="proof" || active==="cuts" && !transcript.reviewedBy} className="segment-list" ref={listRef} onScroll={e=>{if(active!=="proof") positions.current.set(listKey,e.currentTarget.scrollTop)}} onMouseUp={() => selectTranscriptRange(segments)}>
         {visible.map((seg) => {
@@ -300,14 +301,12 @@ function SegmentReview({stage,setStage,run,locked,configured}:{stage:Stage;setSt
           const detail = expanded ? (
                 <div className="seg-detail" onClick={(e) => e.stopPropagation()}>
                   <strong>{captionText(seg)}</strong>
-                  <p className="seg-reason">{seg.dropped ? "已采用 · 取消勾选可恢复" : seg.verdict === "drop" ? "已核验 · 可采用" : seg.verdict === "review" ? "待试听 · 默认保留" : "保留"}</p>
-                  {(seg.verdict === "drop" || seg.verdict === "review") && <p className="seg-reason">
-                    前文：{segments[segments.indexOf(seg)-1]?.text || "片头"}<br/>
-                    后文：{segments[segments.indexOf(seg)+1]?.text || "片尾"}
+                  <p className="seg-reason">{seg.dropped ? t("已采用 · 取消勾选可恢复") : seg.verdict === "drop" ? t("已核验 · 可采用") : seg.verdict === "review" ? t("待试听 · 默认保留") : t("保留")}</p>
+                  {(seg.verdict === "drop" || seg.verdict === "review") && <p className="seg-reason">{t(" 前文：")}{segments[segments.indexOf(seg)-1]?.text || t("片头")}<br/>{t(" 后文：")}{segments[segments.indexOf(seg)+1]?.text || t("片尾")}
                   </p>}
-                  {seg.alignment && <p className="seg-reason">{seg.alignment}{seg.paraStart != null && seg.paraEnd != null && ` · Paraformer ${fmtClock(seg.paraStart)}–${fmtClock(seg.paraEnd)}`}</p>}
-                  {!seg.timingUnavailable && <button className="btn small" onClick={() => playSegment(seg.id, true)}>试听删后接缝</button>}
-                  {seg.dropped && <button className="btn small" onClick={() => playSegment(seg.id)}>对照原音</button>}
+                  {seg.alignment && <p className="seg-reason">{t(seg.alignment)}{seg.paraStart != null && seg.paraEnd != null && ` · Paraformer ${fmtClock(seg.paraStart)}–${fmtClock(seg.paraEnd)}`}</p>}
+                  {!seg.timingUnavailable && <button className="btn small" onClick={() => playSegment(seg.id, true)}>{t("试听删后接缝")}</button>}
+                  {seg.dropped && <button className="btn small" onClick={() => playSegment(seg.id)}>{t("对照原音")}</button>}
                   {seg.reason && <p className="seg-reason">AI：{seg.reason}</p>}
                   {!seg.timingUnavailable && <div className="seg-detail-meta mono">
                     {fmtClock(seg.start)} – {fmtClock(seg.end)} · {(seg.end - seg.start).toFixed(1)}s
@@ -318,10 +317,10 @@ function SegmentReview({stage,setStage,run,locked,configured}:{stage:Stage;setSt
               key={seg.id}
               data-seg={seg.id}
               className={cls}
-              title={expanded ? undefined : "点击试听并展开"}
+              title={expanded ? undefined : t("点击试听并展开")}
               onClick={() => { if (!window.getSelection()?.toString()) playSegment(seg.id, seg.dropped); }}
             >
-              {active==="cuts"&&filter==="candidates"&&<button className="candidate-thumb" aria-label="预览候选" disabled={seg.timingUnavailable} onClick={e=>{e.stopPropagation();playSegment(seg.id,seg.dropped);}}><CandidateImage time={plan?.confirmedStage?sourceTime(plan.confirmedStage.sourceKeep,seg.start):seg.start}/></button>}
+              {active==="cuts"&&filter==="candidates"&&<button className="candidate-thumb" aria-label={t("预览候选")} disabled={seg.timingUnavailable} onClick={e=>{e.stopPropagation();playSegment(seg.id,seg.dropped);}}><CandidateImage time={plan?.confirmedStage?sourceTime(plan.confirmedStage.sourceKeep,seg.start):seg.start}/></button>}
               <div className="seg-line">
                 <input
                   type="checkbox"
@@ -329,15 +328,15 @@ function SegmentReview({stage,setStage,run,locked,configured}:{stage:Stage;setSt
                   checked={seg.dropped}
                   onClick={(e) => e.stopPropagation()}
                   onChange={() => toggleSegmentDropped(seg.id)}
-                  title={seg.dropped ? "恢复此段" : "删除此段"}
+                  title={seg.dropped ? t("恢复此段") : t("删除此段")}
                 />
                 <span className="seg-idx mono">{seg.id}</span>
-                <span tabIndex={0} data-exact={seg.timingUnavailable ? "时间不可用" : fmtClock(seg.start) + " – " + fmtClock(seg.end)} className="seg-time mono" title={fmtClock(seg.start) + "–" + fmtClock(seg.end)}>{seg.timingUnavailable ? "时间不可用" : fmtTime(seg.start) + " – " + fmtTime(seg.end)}</span>
-                <span className="seg-text">{captionText(seg) || "无文本"}</span>
+                <span tabIndex={0} data-exact={seg.timingUnavailable ? t("时间不可用") : fmtClock(seg.start) + " – " + fmtClock(seg.end)} className="seg-time mono" title={fmtClock(seg.start) + "–" + fmtClock(seg.end)}>{seg.timingUnavailable ? t("时间不可用") : fmtTime(seg.start) + " – " + fmtTime(seg.end)}</span>
+                <span className="seg-text">{captionText(seg) || t("无文本")}</span>
                 <button
                   className="seg-play"
                   disabled={seg.timingUnavailable}
-                  title={seg.dropped ? "试听剪后接缝" : "试听原音"}
+                  title={seg.dropped ? t("试听剪后接缝") : t("试听原音")}
                   onClick={(e) => {
                     e.stopPropagation();
                     playSegment(seg.id, seg.dropped);
@@ -346,20 +345,18 @@ function SegmentReview({stage,setStage,run,locked,configured}:{stage:Stage;setSt
                   ▶
                 </button>
               </div>
-              {active==="cuts" && (seg.verdict==="review"||seg.verdict==="drop"||seg.dropped) && <div className="decision-row"><span>{seg.reason||"待试听"} · {(seg.end-seg.start).toFixed(2)} 秒</span><button className="btn small" disabled={!!asrBusy||seg.timingUnavailable||!!seg.alignment&&!seg.dropped&&!expanded} onClick={e=>{e.stopPropagation();toggleSegmentDropped(seg.id);}}>{seg.dropped?"恢复":"采纳"}</button></div>}
+              {active==="cuts" && (seg.verdict==="review"||seg.verdict==="drop"||seg.dropped) && <div className="decision-row"><span>{seg.reason||t("待试听")} · {(seg.end-seg.start).toFixed(2)}{t(" 秒")}</span><button className="btn small" disabled={!!asrBusy||seg.timingUnavailable||!!seg.alignment&&!seg.dropped&&!expanded} onClick={e=>{e.stopPropagation();toggleSegmentDropped(seg.id);}}>{seg.dropped?t("恢复"):t("采纳")}</button></div>}
               {expanded && (wide && active==="cuts" && detailHost ? createPortal(detail,detailHost) : detail)}
             </div>
           );
         })}
-        {visible.length === 0 && <p className="seg-empty-hint">当前筛选下没有段落</p>}
+        {visible.length === 0 && <p className="seg-empty-hint">{t("当前筛选下没有段落")}</p>}
       </div>
 
 
-      <aside className="candidate-detail" ref={setDetailHost}>{wide && active==="cuts" && !visible.some(s=>s.id===selectedSegmentId) && "选择一处候选查看原话与理由"}</aside></div>
+      <aside className="candidate-detail" ref={setDetailHost}>{wide && active==="cuts" && !visible.some(s=>s.id===selectedSegmentId) && t("选择一处候选查看原话与理由")}</aside></div>
       {!llm && (
-        <button className="btn small settings-link" onClick={() => setSettingsOpen(true)}>
-          语义模型设置…
-        </button>
+        <button className="btn small settings-link" onClick={() => setSettingsOpen(true)}>{t(" 语义模型设置… ")}</button>
       )}
       </details>
     </div>

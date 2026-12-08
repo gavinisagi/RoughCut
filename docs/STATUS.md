@@ -6,6 +6,8 @@
 
 ## Done
 
+- [x] 桌面界面中英文即时切换与重启记忆（desktop-interface-language）。
+
 - [x] Agent CLI 可发现命令、直接导出成片并读取产物位置（agent-cli-workflow，合成视频及音频实测）。
 
 - [x] 主轨多选后一次发起粗剪或精剪，按片段审查结果（D015，batch-edit-track-clips）。

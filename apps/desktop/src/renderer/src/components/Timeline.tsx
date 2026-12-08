@@ -1,3 +1,4 @@
+import {t} from "../interface-language";
 import { sourceTime } from "../stage-time";
 import { fmtTime } from "../util";
 import { ManualToolbar } from "./ManualToolbar";
@@ -150,7 +151,7 @@ function Waveform({visible}:{visible:Layers}) {
     if (!thumbs) {
       ctx.fillStyle = C.tick;
       ctx.font = "11px Inter, sans-serif";
-      ctx.fillText("画面轨生成中 …", 10, FILM_H / 2 + 4);
+      ctx.fillText(t("画面轨生成中 …"), 10, FILM_H / 2 + 4);
     }
     if (thumbs && thumbs.bitmaps.length > 0) {
       const first = thumbs.bitmaps[0];
@@ -363,10 +364,10 @@ function Waveform({visible}:{visible:Layers}) {
       onPointerMove={onMouseMove}
       onPointerUp={onMouseUp}
       onPointerCancel={() => (dragRef.current = null)}
-      title="点击定位 · 滚轮缩放 · 拖拽平移"
+      title={t("点击定位 · 滚轮缩放 · 拖拽平移")}
     >
       {hasVideo && <canvas ref={filmRef} className="film-canvas" />}
-      {placements.map((span,i)=><div key={i} className="placement-band" aria-label="画面编排"
+      {placements.map((span,i)=><div key={i} className="placement-band" aria-label={t("画面编排")}
         style={{left:(span.start-view.start)*view.pps,width:(span.end-span.start)*view.pps,top:filmH}}/>)}
       {selection && manualMode && <div className="manual-range" style={{left:(selection.start-view.start)*view.pps,
         width:(selection.end-selection.start)*view.pps,top:filmH}}/>}
