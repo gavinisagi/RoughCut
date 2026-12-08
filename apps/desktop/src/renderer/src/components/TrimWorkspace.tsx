@@ -1,3 +1,4 @@
+import {t} from "../interface-language";
 import {InspectorDock} from "./InspectorDock";
 import {project} from "../project";
 
@@ -41,9 +42,9 @@ export function TrimWorkspace({multi}:{multi:string[]|null}) {
   }, []);
   return <div ref={container} className={"main-row trim-workspace"+(floating?" detached":"")} style={{ "--tool-width": percent + "%" } as CSSProperties}>
     <VideoPane />
-    <div role="separator" aria-label="调整修剪面板宽度" aria-orientation="vertical" aria-valuemin={26}
+    <div role="separator" aria-label={t("调整修剪面板宽度")} aria-orientation="vertical" aria-valuemin={26}
       aria-valuemax={60} aria-valuenow={Math.round(percent)} tabIndex={0} className="trim-divider"
-      title="拖动调整宽度，双击恢复默认"
+      title={t("拖动调整宽度，双击恢复默认")}
       onDoubleClick={() => resize(40)}
       onPointerDown={e => { if (e.button === 0) dragging.current = e.pointerId; }}
       onKeyDown={e => {

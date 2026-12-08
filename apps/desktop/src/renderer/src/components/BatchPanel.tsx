@@ -1,3 +1,4 @@
+import {selectedClips,t} from "../interface-language";
 import {roughStagePreview} from "@roughcut/core/pure";
 import {project,updateClip} from "../project";
 import {roughDraft,useDraftRevision,previewRough} from "../rough-draft";
@@ -39,15 +40,15 @@ export function BatchPanel({ids}:{ids:string[]}) {
     },250);
     return ()=>{live=false;clearTimeout(timer);};
   },[ids,params,changed]);
-  if(!ids.length)return <div className="empty-state">请选择主轨片段</div>;
+  if(!ids.length)return <div className="empty-state">{t("请选择主轨片段")}</div>;
   return <section className="batch-panel panel card">
-    <div className="rough-scroll"><h3>已选 {ids.length} 个片段</h3>
+    <div className="rough-scroll"><h3>{selectedClips(ids.length)}</h3>
     <RoughFields params={params} setParam={(key,value)=>{setChanged(true);setConfirm(false);setParams(p=>({...p,[key]:value}));}}/>
     </div><RoughFooter dock={!!ready.length}>
     {!confirm&&<div className="batch-actions">{(["粗剪"] as const).map(action=>
       <button key={action} className="btn primary" disabled={running||busy}
-        onClick={()=>void runBatch(ids,action,params)}>分析停顿</button>)}</div>}
-    {!!ready.length&&<div className="rough-confirm">{confirm?<><p>应用到 {ready.length} 段主轨，预计缩短 {seconds.toFixed(2)} 秒？</p><button className="btn" onClick={()=>setConfirm(false)}>取消</button><button className="btn primary" disabled={running||busy} onClick={apply}>应用到主轨</button></>:<><span>{ready.length} 段 · 预计缩短 {seconds.toFixed(2)} 秒</span><button className="btn primary" disabled={running||busy} onClick={()=>setConfirm(true)}>确认粗剪</button></>}</div>}
+        onClick={()=>void runBatch(ids,action,params)}>{t("分析停顿")}</button>)}</div>}
+    {!!ready.length&&<div className="rough-confirm">{confirm?<><p>{t("应用到 ")}{ready.length}{t(" 段主轨，预计缩短 ")}{seconds.toFixed(2)}{t(" 秒？")}</p><button className="btn" onClick={()=>setConfirm(false)}>{t("取消")}</button><button className="btn primary" disabled={running||busy} onClick={apply}>{t("应用到主轨")}</button></>:<><span>{ready.length}{t(" 段 · 预计缩短 ")}{seconds.toFixed(2)}{t(" 秒")}</span><button className="btn primary" disabled={running||busy} onClick={()=>setConfirm(true)}>{t("确认粗剪")}</button></>}</div>}
     </RoughFooter>
   </section>;
 }

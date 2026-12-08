@@ -1,3 +1,4 @@
+import {t} from "../interface-language";
 import {useEffect,useMemo,useState} from "react";
 import {clipEnd,defaultLayout,type CutPlan} from "@roughcut/core/pure";
 import {bg,blocks,cancelBackground,commitBlock} from "../background";
@@ -27,15 +28,15 @@ export function BackgroundMonitor({plan,source,time,output,playing}:{plan:CutPla
   if(!block||!plan.input.video)return null;
   const circle=block.circle??defaultLayout().circle;
   const edit=!playing&&!pending&&!!original;
-  let t=block.from+output-block.start+(block.offset??0);
-  for(const h of [...block.holds].sort((a,b)=>a.at-b.at)){if(t<=h.at)break;if(t<h.at+h.extra){t=h.at;break;}t-=h.extra;}
+  let backgroundTime=block.from+output-block.start+(block.offset??0);
+  for(const h of [...block.holds].sort((a,b)=>a.at-b.at)){if(backgroundTime<=h.at)break;if(backgroundTime<h.at+h.extra){backgroundTime=h.at;break;}backgroundTime-=h.extra;}
   return <div className="bg-monitor"><PresenterCanvas width={plan.input.video.width} height={plan.input.video.height} source={source} time={time}
-    cropDrawn={drawn} playing={playing} background={pending?undefined:block} backgroundTime={Math.min(block.to,t)} circle={circle}
+    cropDrawn={drawn} playing={playing} background={pending?undefined:block} backgroundTime={Math.min(block.to,backgroundTime)} circle={circle}
     onChange={pending?c=>{setDrawn(true);bg.setState({pending:{...pending,block:{...block,circle:c}}});}:edit&&layer==="circle"?c=>bg.setState({draft:{...block,circle:c}}):undefined}
     onFrameChange={edit&&layer==="background"?f=>bg.setState({draft:{...block,framing:f}}):undefined}
     onFinish={()=>{const v=bg.getState().draft;if(v&&original)commitBlock(original,v);}}/>
-    {pending?<div className="bg-monitor-tools"><strong>圈选人像</strong><span>从脸部中心向外拖动</span>
-      <button onClick={()=>perform(cancelBackground())}>取消</button><button disabled={!drawn} onClick={()=>commitBlock(null,pending.block)}>确认人像</button></div>:
+    {pending?<div className="bg-monitor-tools"><strong>{t("圈选人像")}</strong><span>{t("从脸部中心向外拖动")}</span>
+      <button onClick={()=>perform(cancelBackground())}>{t("取消")}</button><button disabled={!drawn} onClick={()=>commitBlock(null,pending.block)}>{t("确认人像")}</button></div>:
     null}
   </div>;
 }

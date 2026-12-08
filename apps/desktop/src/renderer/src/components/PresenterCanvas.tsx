@@ -1,3 +1,4 @@
+import {t} from "../interface-language";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { circleGeometry, type PresenterCircle, type VisualClip } from "@roughcut/core/pure";
 
@@ -113,12 +114,12 @@ export function PresenterCanvas({width,height,source,time,circle,background,back
     <video hidden ref={head} src={source} muted preload="auto" onLoadedData={()=>{if(head.current)head.current.currentTime=time;ready();}} onSeeked={ready} onError={()=>setFailed(true)}/>
     {url && (background?.kind==="image"?<img hidden ref={still} src={url} onLoad={ready} onError={()=>setFailed(true)}/>:
       <video hidden ref={movie} src={url} muted preload="auto" onLoadedData={()=>{if(movie.current)movie.current.currentTime=movieTime;ready();}} onSeeked={ready} onError={()=>setFailed(true)}/>)}
-    <canvas ref={canvas} width={width} height={height} style={onChange||onFrameChange?{width:`min(100%, ${48*width/height}vh)`}:{width:"100%",height:"100%",objectFit:"contain"}} aria-label={!onChange?"画面编排预览":background?"拖动圆窗":"圈选人像"} onPointerDown={down} onPointerMove={move}
+    <canvas data-inset-draggable={!!onChange && !!background} ref={canvas} width={width} height={height} style={onChange||onFrameChange?{width:`min(100%, ${48*width/height}vh)`}:{width:"100%",height:"100%",objectFit:"contain"}} aria-label={!onChange?t("画面编排预览"):background?t("拖动圆窗"):t("圈选人像")} onPointerDown={down} onPointerMove={move}
       onLostPointerCapture={()=>{grip.current=null;frameDrag.current=null;}} onPointerUp={e=>{
         const drag=grip.current,pos=point(e);
         if(drag && (pos.x!==drag.x || pos.y!==drag.y)) move(e);
         grip.current=null;frameDrag.current=null;onFinish?.();
       }}/>
-    {failed && <p role="alert">画布无法解码此素材，请更换素材或检查预览代理。</p>}
+    {failed && <p role="alert">{t("画布无法解码此素材，请更换素材或检查预览代理。")}</p>}
   </div>;
 }

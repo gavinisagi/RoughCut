@@ -1,3 +1,4 @@
+import {t} from "../interface-language";
 import {blocks,insertBackground,bg} from "../background";
 import {perform} from "../project-actions";
 import {clipEnd} from "@roughcut/core/pure";
@@ -156,15 +157,13 @@ export function VideoPane() {
           <div className="video-placeholder">
             {hasVideoTrack ? (
               <>
-                <p>源视频为 {session?.media.video?.codec.toUpperCase()}，本机无法直接解码</p>
-                <p>
-                  正在生成预览代理
-                  {proxyProgress !== null ? ` ${Math.round(proxyProgress * 100)}%` : ""} …
+                <p>{t("源视频为 ")}{session?.media.video?.codec.toUpperCase()}{t("，本机无法直接解码")}</p>
+                <p>{t(" 正在生成预览代理 ")}{proxyProgress !== null ? ` ${Math.round(proxyProgress * 100)}%` : ""} …
                 </p>
-                <p className="dim-note">分析、试听与导出不受影响，可先调参数</p>
+                <p className="dim-note">{t("分析、试听与导出不受影响，可先调参数")}</p>
               </>
             ) : (
-              "无画面（纯音频素材）"
+              t("无画面（纯音频素材）")
             )}
           </div>
         )}
@@ -174,61 +173,61 @@ export function VideoPane() {
         selection={selection} source={videoUrl ?? session!.originalVideoUrl!}
         close={() => useStore.setState({presenterOpen:false})}/>}
       <div className="transport">
-        <div className="timecode" title={sourceClock?"原片时间":"项目时间"}>
-          {sourceClock?"原片 ":""}{fmtTime(currentTime)}
+        <div className="timecode" title={sourceClock?t("原片时间"):t("项目时间")}>
+          {sourceClock?t("原片 "):""}{fmtTime(currentTime)}
           <span className="timecode-dim"> / {fmtTime(totalTime)}</span>
         </div>
         <div className="transport-buttons">
-          <button className="btn icon" title="上一切点 (Alt+←)" onClick={() => jumpCut(-1)}>
+          <button className="btn icon" title={t("上一切点 (Alt+←)")} onClick={() => jumpCut(-1)}>
             ⏮
           </button>
           {playing ? (
-            <button className="btn icon accent" title="停止 (空格)" onClick={stopPlayback}>
+            <button className="btn icon accent" title={t("停止 (空格)")} onClick={stopPlayback}>
               ⏹
             </button>
           ) : (
             <button
               className="btn icon accent"
-              title="紧凑预览：按剪辑计划无缝播放 (空格)"
+              title={t("紧凑预览：按剪辑计划无缝播放 (空格)")}
               onClick={() => playCompact()}
               disabled={!plan}
             >
               ▶
             </button>
           )}
-          <button className="btn icon" title="下一切点 (Alt+→)" onClick={() => jumpCut(1)}>
+          <button className="btn icon" title={t("下一切点 (Alt+→)")} onClick={() => jumpCut(1)}>
             ⏭
           </button>
         </div>
         <div className="transport-right">
-          <button className="btn small" aria-label="静音" aria-pressed={volume===0} onClick={()=>changeVolume(volume?0:lastVolume.current)}><svg aria-hidden="true" width="17" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M3 9h4l5-4v14l-5-4H3z"/>{volume?<path d="M15 8a6 6 0 010 8m3-11a10 10 0 010 14"/>:<path d="m16 9 6 6m0-6-6 6"/>}</svg></button>
-          <input type="range" min="0" max="1" step=".01" aria-label="预览音量" value={volume} onChange={e=>changeVolume(Number(e.target.value))}/>
-          <button className="btn small" aria-label="全屏监看" onClick={()=>{if(document.fullscreenElement)void document.exitFullscreen();else void frameRef.current?.parentElement?.requestFullscreen();}} title="全屏监看">⛶</button>
+          <button className="btn small mute-button" aria-label={t("静音")} aria-pressed={volume===0} onClick={()=>changeVolume(volume?0:lastVolume.current)}><svg aria-hidden="true" width="17" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M3 9h4l5-4v14l-5-4H3z"/>{volume?<path d="M15 8a6 6 0 010 8m3-11a10 10 0 010 14"/>:<path d="m16 9 6 6m0-6-6 6"/>}</svg></button>
+          <input type="range" min="0" max="1" step=".01" aria-label={t("预览音量")} value={volume} onChange={e=>changeVolume(Number(e.target.value))}/>
+          <button className="btn small" aria-label={t("全屏监看")} onClick={()=>{if(document.fullscreenElement)void document.exitFullscreen();else void frameRef.current?.parentElement?.requestFullscreen();}} title={t("全屏监看")}>⛶</button>
           <SubtitleStyleMenu settings={subtitleSettings} />
-          <details ref={tools} className="monitor-options stage-menu"><summary className="btn small">更多</summary><div>
-        {hasVideoTrack && plan && <button className="btn small" onClick={()=>{stopPlayback();const b=blocks().find(v=>currentTime>=v.start&&currentTime<clipEnd(v));if(b)bg.setState({selected:b.id});else perform(insertBackground(currentTime));}}>画面编排</button>}
-        {hasVideoTrack && clips[currentIndex]?.layout?.layout.clips.length ? <button className="btn small" onClick={()=>{stopPlayback();useStore.setState({presenterOpen:true});}}>高级编排与定格</button>:null}
+          <details ref={tools} className="monitor-options stage-menu"><summary className="btn small">{t("更多")}</summary><div>
+        {hasVideoTrack && plan && <button className="btn small" onClick={()=>{stopPlayback();const b=blocks().find(v=>currentTime>=v.start&&currentTime<clipEnd(v));if(b)bg.setState({selected:b.id});else perform(insertBackground(currentTime));}}>{t("画面编排")}</button>}
+        {hasVideoTrack && clips[currentIndex]?.layout?.layout.clips.length ? <button className="btn small" onClick={()=>{stopPlayback();useStore.setState({presenterOpen:true});}}>{t("高级编排与定格")}</button>:null}
           <button className="btn small" aria-pressed={subtitles} disabled={!plan}
-            title={plan?.transcript ? "显示或隐藏预览字幕" : "先在 AI 剪辑中生成字幕"}
+            title={plan?.transcript ? t("显示或隐藏预览字幕") : t("先在 AI 剪辑中生成字幕")}
             onClick={() => {
               if (!plan?.transcript) { setActiveTab("review"); return; }
               setSubtitles(!subtitles);
-            }}>{subtitles && plan?.transcript ? "隐藏字幕" : "显示字幕"}</button>
+            }}>{subtitles && plan?.transcript ? t("隐藏字幕") : t("显示字幕")}</button>
           <button
             className="btn small"
             onClick={() => (playMode === "raw" ? stopPlayback() : playRaw())}
-            title="播放未剪辑的原始素材"
+            title={t("播放未剪辑的原始素材")}
           >
-            {playMode === "raw" ? "停止原片" : "播放原片"}
+            {playMode === "raw" ? t("停止原片") : t("播放原片")}
           </button>
           <span className={`mode-chip ${playMode}`}>
             {playMode === "compact"
-              ? "紧凑预览中"
+              ? t("紧凑预览中")
               : playMode === "cut"
-                ? "切点试听中"
+                ? t("切点试听中")
                 : playMode === "raw"
-                  ? "原片播放中"
-                  : "就绪"}
+                  ? t("原片播放中")
+                  : t("就绪")}
           </span></div></details>
         </div>
       </div>

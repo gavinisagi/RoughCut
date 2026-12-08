@@ -1228,7 +1228,7 @@ select:focus {
 .placement-stage { display:grid; place-items:center; background:#101010; }
 .placement-stage [hidden] { display:none; }
 .placement-stage canvas { display:block; max-width:100%; max-height:48vh; width:auto; height:auto; touch-action:none; cursor:crosshair; }
-.placement-stage canvas[aria-label="拖动圆窗"] { cursor:grab; }
+.placement-stage canvas[data-inset-draggable="true"] { cursor:grab; }
 .placement-list { display:flex; flex-wrap:wrap; align-items:center; }
 .placement-list button[aria-pressed=true] { border-color:#ffbf42; }
 
@@ -1420,7 +1420,7 @@ select:focus {
 .seg-row:has(.candidate-thumb) .seg-line{padding:0;gap:2px 6px}
 .seg-row:has(.candidate-thumb) .decision-row{padding:2px;font-size:11px}
 .seg-row:has(.candidate-thumb) .decision-row button{background:var(--accent)}
-.transport-right button[aria-label="静音"]{display:grid;place-items:center}
+.transport-right button.mute-button{display:grid;place-items:center}
 .trim-workspace .transport{padding:5px 8px;gap:4px}
 .transport-buttons{gap:1px}.transport-buttons .btn.icon{width:26px;min-width:0;padding:2px}.transport .timecode{font-size:12px;letter-spacing:0}.transport .timecode-dim{font-size:11px}
 .transport-right{gap:3px}.transport-right input[type=range]{width:clamp(28px,4vw,70px)}.transport-right>.btn,.monitor-options>summary{padding:3px 6px}

@@ -1,6 +1,6 @@
 # RoughCut
 
-[![CI](https://github.com/gavinisagi/RoughCut/actions/workflows/spec-visuals.yml/badge.svg)](https://github.com/gavinisagi/RoughCut/actions/workflows/spec-visuals.yml) [![Node.js 20+](https://img.shields.io/badge/Node.js-20%2B-417e38)](package.json) [![MIT License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![CI](https://github.com/gavinisagi/RoughCut/actions/workflows/spec-visuals.yml/badge.svg)](https://github.com/gavinisagi/RoughCut/actions/workflows/spec-visuals.yml) [![Workflow: OpenSpec](https://img.shields.io/badge/workflow-OpenSpec-2563eb)](CONTRIBUTING.md#spec-driven-changes) [![Node.js 20+](https://img.shields.io/badge/Node.js-20%2B-417e38)](package.json) [![MIT License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [简体中文](README.zh-CN.md) · [Cut for agents](#cut-for-agents) · [Desktop editing](#desktop-editing) · [Run from source](#run-from-source)
 
@@ -50,9 +50,11 @@ Artifact paths are absolute. The report records cut intervals and timing. Unrequ
 
 ## Desktop editing
 
+Use the language selector in the top bar to switch between English and Simplified Chinese. RoughCut remembers your choice.
+
 ### Import the take
 
-Run `npm run dev:desktop` from a built checkout. Choose **添加素材** in the library, open `docs/examples/Studio-take.mp4`, then drag its card onto the main track. Select the clip to inspect it. For several takes, arrange them in speaking order before reviewing the joins.
+Run `npm run dev:desktop` from a built checkout. Choose **Add media** in the library, open `docs/examples/Studio-take.mp4`, then drag its card onto the main track. Select the clip to inspect it. For several takes, arrange them in speaking order before reviewing the joins.
 
 ![RoughCut showing Studio-take.mp4 in the library, the presenter in the preview and two phrases on the waveform](docs/images/studio-workspace.jpg)
 
@@ -60,7 +62,7 @@ Run `npm run dev:desktop` from a built checkout. Choose **添加素材** in the 
 
 ### Tighten the pauses
 
-Select a clip and open **粗剪** (rough cut) in the inspector. The target gap controls how long a shortened pause sounds. The minimum pause and silence threshold control which gaps are candidates. Analyze, audition the joins, then disable any cut that removes a deliberate beat. Confirm the rough cut to continue editing on the shortened timeline.
+Select a clip and open **Rough cut** in the inspector. The target gap controls how long a shortened pause sounds. The minimum pause and silence threshold control which gaps are candidates. Analyze, audition the joins, then disable any cut that removes a deliberate beat. Confirm the rough cut to continue editing on the shortened timeline.
 
 <img src="docs/images/rough-cut-controls.png" alt="Rough-cut inspector with target gap, minimum pause, silence threshold and speech padding controls" width="400">
 
@@ -72,7 +74,7 @@ Run transcription on the selected clips. Audition suggested retakes against the 
 
 ### Compose and deliver
 
-To show a slide or illustration behind the speaker, add an image or video on the background lane and frame the speaker in a circular inset for that interval. Play across clip boundaries to check the composition and caption timing. Choose **导出成片** to render the sequence, or **仅字幕** to save an SRT timed to the edited track.
+To show a slide or illustration behind the speaker, add an image or video on the background lane and frame the speaker in a circular inset for that interval. Play across clip boundaries to check the composition and caption timing. Choose **Export video** to render the sequence, or **Subtitles only** to save an SRT timed to the edited track.
 
 <img src="docs/images/subtitle-export.png" alt="Export dialog with subtitles only selected, two timeline captions and project.srt as the filename" width="560">
 

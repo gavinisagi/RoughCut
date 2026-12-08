@@ -1,3 +1,4 @@
+import {t} from "../interface-language";
 import {useRef} from "react";
 import {clipEnd} from "@roughcut/core/pure";
 import {bg,blocks,insertBackground,commitBlock,locate,history,trackEnd,type Block} from "../background";
@@ -13,16 +14,16 @@ export function BackgroundLane({scale,cursor}:{scale:number;cursor:number}){
   const items=blocks(clips);
   const time=(x:number)=>Math.max(0,(x-lane.current!.getBoundingClientRect().left)/scale);
   const active=items.find(b=>b.id===selected);
-  return <div ref={lane} className="background-lane" aria-label="背景轨"
+  return <div ref={lane} className="background-lane" aria-label={t("背景轨")}
     onDragOver={e=>{e.preventDefault();e.stopPropagation();}} onDrop={e=>{
       e.preventDefault();e.stopPropagation();const t=time(e.clientX);
       const file=e.dataTransfer.files[0],ids=e.dataTransfer.getData("roughcut/assets");
       if(file)perform(window.roughcut.probeAsset(window.roughcut.getPathForFile(file)).then(m=>insertBackground(t,m)));
       else if(ids){const a=assets.find(a=>a.id===JSON.parse(ids)[0]);if(a)perform(insertBackground(t,a.media));}
     }}>
-    <div className="bg-controls"><button disabled={!!pending||!clips.length} onClick={()=>perform(insertBackground(cursor))}>＋ 背景</button>
-    {active&&<button onClick={()=>commitBlock(active,null)}>移除背景</button>}
-    {undo.length>0&&<button onClick={()=>history(false)}>撤销背景编辑</button>}{redo.length>0&&<button onClick={()=>history(true)}>重做</button>}</div>
+    <div className="bg-controls"><button disabled={!!pending||!clips.length} onClick={()=>perform(insertBackground(cursor))}>{t("＋ 背景")}</button>
+    {active&&<button onClick={()=>commitBlock(active,null)}>{t("移除背景")}</button>}
+    {undo.length>0&&<button onClick={()=>history(false)}>{t("撤销背景编辑")}</button>}{redo.length>0&&<button onClick={()=>history(true)}>{t("重做")}</button>}</div>
     {[...items,...(pending?[pending.block]:[])].map(item=>{
       const b=draft?.id===item.id?draft:item;
       return <button key={item.id+"-"+item.start} className="bg-block" aria-pressed={selected===b.id} disabled={!!pending}
@@ -46,7 +47,7 @@ export function BackgroundLane({scale,cursor}:{scale:number;cursor:number}){
           bg.setState({draft:next});}}
         onPointerCancel={()=>{drag.current=null;bg.setState({draft:null});}}
         onPointerUp={()=>{const v=bg.getState().draft;if(v&&drag.current)commitBlock(drag.current.block,v);drag.current=null;}}>
-        <i data-edge="left"/>{b.kind==="image"?<img alt="" src={"rcmedia://media/"+encodeURIComponent(b.path)}/>:<video muted playsInline preload="metadata" onLoadedMetadata={e=>{e.currentTarget.currentTime=b.from+(b.offset??0)+.001;}} src={"rcmedia://media/"+encodeURIComponent(b.path)}/>} {pending?.block===item?"待圈选 · ":""}{basename(b.path)}<i data-edge="right"/></button>;
+        <i data-edge="left"/>{b.kind==="image"?<img alt="" src={"rcmedia://media/"+encodeURIComponent(b.path)}/>:<video muted playsInline preload="metadata" onLoadedMetadata={e=>{e.currentTarget.currentTime=b.from+(b.offset??0)+.001;}} src={"rcmedia://media/"+encodeURIComponent(b.path)}/>} {pending?.block===item?t("待圈选 · "):""}{basename(b.path)}<i data-edge="right"/></button>;
     })}
   </div>;
 }

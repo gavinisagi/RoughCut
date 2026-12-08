@@ -1,3 +1,4 @@
+import {t} from "../interface-language";
 import {useMemo,useState} from "react";
 import {editCaption,timelineCues,type TimelineCue,type Transcript} from "@roughcut/core/pure";
 import {project,updateClip} from "../project";
@@ -55,15 +56,15 @@ export function CaptionEditor(){
     if(cue.clip && cue.clip!==project.getState().selected)await selectClip(cue.clip);
     if(project.getState().selected===cue.clip)useStore.getState().seek(cue.start);
   }
-  return <section className="panel card caption-editor" aria-label="主轨字幕编辑">
-    <div className="caption-search"><label>查找<input value={find} onChange={e=>setFind(e.target.value)}/></label>
-    <label>替换为<input value={replacement} onChange={e=>setReplacement(e.target.value)}/></label>
-    <button className="btn primary" disabled={busy||!matches||find===replacement} onClick={()=>change(visible,s=>s.split(find).join(replacement),true)}>全部替换</button></div>
-    <div className="caption-count" aria-live="polite">{find?`${visible.length} 条字幕 · 匹配 ${matches} 处`:`主轨 · ${rows.length} 条字幕`}
-    {!!undo.length&&undo.every(c=>planOf(c.clip)?.transcript===c.after)&&<button className="btn small" disabled={busy} onClick={()=>{for(const c of undo)write(c.clip,c.before);setUndo([])}}>撤销替换</button>}</div>
+  return <section className="panel card caption-editor" aria-label={t("主轨字幕编辑")}>
+    <div className="caption-search"><label>{t("查找")}<input value={find} onChange={e=>setFind(e.target.value)}/></label>
+    <label>{t("替换为")}<input value={replacement} onChange={e=>setReplacement(e.target.value)}/></label>
+    <button className="btn primary" disabled={busy||!matches||find===replacement} onClick={()=>change(visible,s=>s.split(find).join(replacement),true)}>{t("全部替换")}</button></div>
+    <div className="caption-count" aria-live="polite">{find?((visible.length) + t(" 条字幕 · 匹配 ") + (matches) + t(" 处")):(t("主轨 · ") + (rows.length) + t(" 条字幕"))}
+    {!!undo.length&&undo.every(c=>planOf(c.clip)?.transcript===c.after)&&<button className="btn small" disabled={busy} onClick={()=>{for(const c of undo)write(c.clip,c.before);setUndo([])}}>{t("撤销替换")}</button>}</div>
     {visible.map(c=><div className="caption-row" key={c.clip+":"+c.key}>
-      <button className="btn small mono" title="定位到主轨时间" onClick={()=>perform(locate(c))}>{fmtTime(c.time)}</button>
-      <input aria-label={`第 ${c.id} 条字幕`} value={c.text} disabled={busy} onChange={e=>change([c],()=>e.target.value)}/>
-      {c.partial&&<small>边界需试听</small>}</div>)}
+      <button className="btn small mono" title={t("定位到主轨时间")} onClick={()=>perform(locate(c))}>{fmtTime(c.time)}</button>
+      <input aria-label={(t("第 ") + (c.id) + t(" 条字幕"))} value={c.text} disabled={busy} onChange={e=>change([c],()=>e.target.value)}/>
+      {c.partial&&<small>{t("边界需试听")}</small>}</div>)}
   </section>;
 }

@@ -174,3 +174,7 @@ D016 全窗组件对齐以[逐区目标与验收表](../openspec/changes/archive
 
 ### Agent 命令行交付
 沿用 roughcut cut 执行剪辑，增加命令发现及最终产物清单，供本地 agent 直接读取。见 agent-cli-workflow。
+
+### 桌面界面语言
+
+顶栏切换简体中文和 English，按用户配置记忆选择。切换保留当前剪辑上下文，语音转写语言和用户内容独立。
