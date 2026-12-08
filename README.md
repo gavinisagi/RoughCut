@@ -1,6 +1,6 @@
 # RoughCut
 
-[简体中文](README.zh-CN.md)
+[简体中文](README.zh-CN.md) · [Cut for agents](#cut-for-agents) · [Desktop editing](#desktop-editing) · [Run from source](#run-from-source)
 
 RoughCut edits talking-head video and spoken audio. An agent can pass it a recording and get back a finished cut in one command. The desktop editor adds a timeline for reviewing cuts, correcting captions and arranging multiple clips.
 
@@ -37,6 +37,34 @@ Artifact paths are absolute. The report records cut intervals and timing. Unrequ
 | Export an edited plan | `roughcut cut input.mp4 --plan plan.json -o final.mp4 --result` |
 | Transcribe and flag possible retakes for review | `roughcut transcribe input.mp4 --review -o reviewed.json --json` |
 
+## Desktop editing
+
+Launch the editor from a built checkout with `npm run dev:desktop`. Import your recordings into the library, then drag the takes you want onto the main track in speaking order. Split a clip to move part of a take, or select several clips to run the same editing pass on all of them.
+
+![Desktop editor showing two source recordings, a caption list and four timeline clips](openspec/changes/archive/2026-12-08-follow-track-captions-and-playback/assets/retained.jpg)
+
+*In this two-source project, the playhead is in the third clip. The inspector lists captions in the order they appear in the finished timeline.*
+
+### Tighten the pauses
+
+Select a clip and open **粗剪** (rough cut) in the inspector. The target gap controls how long a shortened pause sounds. The minimum pause and silence threshold control which gaps are candidates. Analyze, audition the joins, then disable any cut that removes a deliberate beat. Confirm the rough cut to continue editing on the shortened timeline.
+
+<img src="docs/images/rough-cut-controls.png" alt="Rough-cut inspector with target gap, minimum pause, silence threshold and speech padding controls" width="400">
+
+*The example targets a 0.30-second gap and considers pauses of at least 0.45 seconds.*
+
+### Review speech and captions
+
+Run transcription on the selected clips. Audition suggested retakes against the recording before accepting them. For a precise manual cut, select the words or drag a waveform range, adjust its edges and listen across the join. In the captions inspector you can correct one line or replace a recurring term throughout the captions. Save the project to resume with the same track order and edits.
+
+### Compose and deliver
+
+To show a slide or illustration behind the speaker, add an image or video on the background lane and frame the speaker in a circular inset for that interval. Play across clip boundaries to check the composition and caption timing. Choose **导出成片** to render the sequence, or **仅字幕** to save an SRT timed to the edited track.
+
+<img src="docs/images/subtitle-export.png" alt="Export dialog with subtitles only selected, two timeline captions and project.srt as the filename" width="560">
+
+*The SRT covers the whole track. The dialog shows the final caption count before saving.*
+
 ## Run from source
 
 Use Node.js 20 or newer and put FFmpeg and ffprobe on PATH. From the repository root:
@@ -48,14 +76,5 @@ node packages/cli/bin/roughcut.js capabilities
 ```
 
 Use `node packages/cli/bin/roughcut.js` wherever the examples say `roughcut`, or run `npm link -w @roughcut/cli` to install the short command. For transcription, provide whisper.cpp's `whisper-cli` on PATH and a local model via `ROUGHCUT_WHISPER_MODEL`. Pause cutting works with FFmpeg alone (including ffprobe).
-
-## Desktop editing
-
-Start the editor with `npm run dev:desktop` after building. A typical session goes from imported clips to a reviewed timeline and then to export.
-
-- **Assemble the timeline.** Add multiple sources, split or reorder clips, and save the project to resume later. Select several clips to run rough or fine editing in a batch.
-- **Review cuts by ear.** Adjust pause detection, audition a join, and keep or disable individual cuts. Select a range in the waveform or transcript to make a manual cut. Confirm the rough cut before continuing on the shortened timeline.
-- **Edit speech and captions.** Transcribe locally, review suggested retakes, and correct captions individually or by text replacement. Export the final timeline's subtitles as an SRT file.
-- **Compose and export.** Place the speaker over a still or video background, adjust framing by interval, preview the sequence and export the finished track.
 
 [Editing specifications](openspec/specs/) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
