@@ -2,7 +2,11 @@ import { useRef, useState } from "react";
 import type { ReviewTestResult } from "@roughcut/core";
 import { httpReviewConfig, useStore } from "../store";
 
+import {modelHealth,detectModels} from "../model-health";
+import {ModelConnection} from "./ModelConnection";
+
 export function SettingsDialog() {
+  const health=modelHealth();
   const settings = useStore((s) => s.settings);
   const saveSettings = useStore((s) => s.saveSettings);
   const setSettingsOpen = useStore((s) => s.setSettingsOpen);
@@ -40,7 +44,7 @@ export function SettingsDialog() {
   return (
     <div className="modal-backdrop" onClick={() => setSettingsOpen(false)}>
       <div className="modal settings-dialog" onClick={(e) => e.stopPropagation()}>
-        <header className="settings-title"><h3>模型设置</h3><nav><button className="btn" aria-pressed={section==="llm"} onClick={()=>setSection("llm")}>语义模型</button><button className="btn" aria-pressed={section==="audio"} onClick={()=>setSection("audio")}>本地转录</button></nav></header>
+        <header className="settings-title"><h3>模型配置</h3><nav><button className="btn" aria-pressed={section==="llm"} onClick={()=>setSection("llm")}>语义模型</button><button className="btn" aria-pressed={section==="audio"} onClick={()=>setSection("audio")}>本地转录</button></nav></header>
         <section hidden={section!=="audio"}>
 
         <h4 className="settings-group">转录（whisper.cpp）</h4>
@@ -71,7 +75,13 @@ export function SettingsDialog() {
           />
         </label>
 
-        </section><section hidden={section!=="llm"}><h4 className="settings-group">语义审查服务</h4>
+        </section><section hidden={section!=="llm"}><ModelConnection/><div className="provider-list">
+          {(["codex","http"] as const).map(provider=><div key={provider} data-state={health[provider].status}>
+            <div><strong>{provider==="codex"?"Codex":settings.llmModel}</strong><small>{health[provider].message}</small></div>
+            {health[provider].status==="failed"||provider==="codex"&&health.codex.status==="skipped"?
+              <button className="btn small" onClick={()=>detectModels(httpReviewConfig(settings))}>重新检测</button>:
+              provider==="http"&&health.http.status==="skipped"&&<button className="btn small" onClick={()=>{setForm({...form,reviewProvider:"http"});requestAnimationFrame(()=>document.querySelector<HTMLInputElement>(".settings-dialog input[type=password]")?.focus());}}>配置</button>}
+          </div>)}</div><h4 className="settings-group">语义审查服务</h4>
         <label className="field">
           <span>模型提供方</span>
           <select value={form.reviewProvider} onChange={e => {
@@ -116,7 +126,7 @@ export function SettingsDialog() {
         </label>
         </>)}
         <section className="model-test-card"><strong>样例审查</strong>
-        <button type="button" className="btn" disabled={testing} onClick={test}>
+        <button type="button" className="btn" disabled={testing||(form.reviewProvider==="http"&&!form.llmKey.trim())} onClick={test}>
           {testing ? "测试中…" : "测试 LLM"}
         </button>
         <div className={"llm-test-feedback" + (result?.ok === false ? " is-error" : "")} role="status" aria-live="polite">

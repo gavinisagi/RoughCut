@@ -1,3 +1,4 @@
+import {BackgroundLane} from "./BackgroundLane";
 import {roughDraft,useDraftRevision} from "../rough-draft";
 import {outputTime} from "../stage-time";
 import {createPortal} from "react-dom";
@@ -9,10 +10,17 @@ import {addAssets,insertClips,moveClip,perform,relink,removeLibraryAssets,remove
 import {preparingMedia,useStore} from "../store";
 import {basename,clockLabel,fmtTime} from "../util";
 
-import {Fragment} from "react";
+import {SeamAudition} from "./SeamAudition";
+import {trackParts,isJoin,prepareSeams} from "../seams";
+import {useMemo,useCallback,Fragment} from "react";
 import {TrackStrip} from "./TrackStrip";
 export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
-  const {assets,clips,selected}=project();
+  const {assets,clips,selected,smoothSeams}=project();
+  const parts=useMemo(()=>trackParts({assets,clips,selected:null}),[assets,clips]);
+  const joins=useMemo(()=>parts.map((p,i)=>isJoin(parts[i-1],p)),[parts]);
+  const [listen,setListen]=useState<number|null>(null);
+  const closeListen=useCallback(()=>setListen(null),[]);
+  useEffect(()=>{setListen(null);if(smoothSeams)perform(prepareSeams(project.getState()));},[parts,smoothSeams]);
   const {selection,rows,running,params,action}=batch();
   useDraftRevision();
   const [menu,setMenu]=useState<{id:string;x:number;y:number}|null>(null);
@@ -135,6 +143,7 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
       onPointerMove={e=>{if(e.buttons===1)perform(locate(e.clientX));}} onPointerUp={e=>perform(locate(e.clientX))}>
       {Array.from({length:Math.ceil(width/(tick*pixelsPerSecond))+2},(_,i)=>Number((firstTick+tick*i).toFixed(2))).map(t=><b key={t} style={{left:t*pixelsPerSecond}}>{clockLabel(t)}{tick<1?"."+Math.round((t%1)*10):""}</b>)}
     </div>
+    <BackgroundLane scale={pixelsPerSecond} cursor={cursor}/>
     {caret && <div className="track-insertion" style={{left:insertion*pixelsPerSecond}}/>}
     {!!clips.length && <div className="track-playhead" style={{left:cursor*pixelsPerSecond}}/>}
     {clips.map((c,i)=>{
@@ -149,15 +158,28 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
         })}
         </button></Fragment>;
     })}
+    {smoothSeams && parts.map((p,i)=>{
+      const x=p.offset*pixelsPerSecond,w=(p.b-p.a)*pixelsPerSecond;
+      if(x+w<scroll||x>scroll+width)return null;
+      return <span key={i} className="seam-part" style={{left:x,width:w}}
+        aria-label={`第 ${i+1} 段，原片 ${fmtTime(p.a)} 至 ${fmtTime(p.b)}`}>{i+1} · {fmtTime(p.a)} – {fmtTime(p.b)}</span>;
+    })}
+    {smoothSeams && parts.map((p,i)=>{
+      const x=p.offset*pixelsPerSecond;
+      if(x<scroll-10||x>scroll+width+10)return null;
+      return joins[i]?<button key={i} className="seam-pin" style={{left:x}} title={"试听接缝 · "+fmtTime(p.offset)}
+        aria-label={"试听接缝 "+fmtTime(p.offset)} onClick={()=>{useStore.getState().stopPlayback();setListen(i);}}/>:
+        <span key={i} className="seam-divider" style={{left:x}}/>;
+    })}
     {!clips.length && !caret && <div className="track-hint">拖素材到这里开始剪辑</div>}
     {caret && dragDuration>0 && <div className="track-ghost" style={{left:insertion*pixelsPerSecond,width:dragDuration*pixelsPerSecond}}>{dragged.map((a,i)=>{const shift=dragged.slice(0,i).reduce((sum,item)=>sum+item.media.durationSec,0)*pixelsPerSecond;return <div className="ghost-strip" key={a.id} style={{left:shift}}><TrackStrip media={a.media} left={insertion*pixelsPerSecond+shift} scroll={scroll} width={width} scale={pixelsPerSecond}/></div>;})}<strong>{dragged.length===1?basename(dragged[0].media.path):dragged.length+" 个素材"}</strong><small>{fmtTime(dragDuration)}</small></div>}
     </div></div>
     <button className="btn small" disabled={!canSplit} onClick={()=>selected&&perform(splitClip(selected,offset))}>分割片段</button>
-    <button className="btn small" disabled={!currentPlan?.input.video||!!selection||busy||offset>=currentPlan.stats.outputDuration} onClick={()=>{
-      if(!currentPlan)return;
-      useStore.getState().stopPlayback();
-      useStore.setState({selection:{start:instanceSourceTime(currentPlan,offset),end:instanceSourceTime(currentPlan,Math.min(offset+1,currentPlan.stats.outputDuration)),confirm:false},presenterOpen:true});
-    }}>编排片段</button></div>
+
+    <button className="btn small seam-toggle" aria-pressed={!!smoothSeams} disabled={!clips.length||busy}
+      onClick={()=>{useStore.getState().stopPlayback();project.setState({smoothSeams:!smoothSeams});}}>平滑接缝</button>
+    {smoothSeams&&<small>{parts.length} 段 · {joins.filter(Boolean).length} 处接缝</small>}
+    {smoothSeams&&listen!==null&&parts[listen]&&<SeamAudition parts={parts} index={listen} close={closeListen}/>}</div>
     {menu&&<div role="menu" className="asset-menu clip-menu" style={{left:menu.x,top:menu.y}} onClick={()=>setMenu(null)}>
       <button onClick={()=>setScale(scaleOverride===null?24:null)}>{scaleOverride===null?"实际比例":"适配轨道"}</button>
       <button disabled={busy} onClick={()=>perform(removeClip(menu.id))}>移除片段</button>
@@ -233,7 +255,7 @@ export function ProjectLibrary({onDragAssets}:{onDragAssets:(ids:string[])=>void
       onContextMenu={e=>{e.preventDefault();openMenu(a.id,e.clientX,e.clientY,e.currentTarget);}}
       onKeyDown={e=>{if(e.key==="ContextMenu"||(e.shiftKey&&e.key==="F10")){e.preventDefault();const r=e.currentTarget.getBoundingClientRect();openMenu(a.id,r.left+12,r.bottom,e.currentTarget);}}}
       onClick={e=>choose(a.id,e.shiftKey,e.metaKey||e.ctrlKey)}>
-      <span className="asset-thumb">{a.media.video&&!a.missing?<video muted preload="metadata" onLoadedMetadata={e=>{e.currentTarget.currentTime=Math.min(.1,e.currentTarget.duration/2);}} src={"rcmedia://media/"+encodeURIComponent(a.media.path)}/>:a.missing?"失联":"音频"}<small>{clockLabel(a.media.durationSec)}</small></span>
+      <span className="asset-thumb">{/\.(png|jpe?g|webp)$/i.test(a.media.path)&&!a.missing?<img alt="" src={"rcmedia://media/"+encodeURIComponent(a.media.path)}/>:a.media.video&&!a.missing?<video muted preload="metadata" onLoadedMetadata={e=>{e.currentTarget.currentTime=Math.min(.1,e.currentTarget.duration/2);}} src={"rcmedia://media/"+encodeURIComponent(a.media.path)}/>:a.missing?"失联":"音频"}<small>{clockLabel(a.media.durationSec)}</small></span>
       <strong>{basename(a.media.path)}</strong><span className="asset-duration">时长：{clockLabel(a.media.durationSec,true)}{preparing.has(a.media.path)?" · 准备中":""}</span>
     </button>)}
     {menu&&<div ref={popup} role="menu" onKeyDown={e=>{

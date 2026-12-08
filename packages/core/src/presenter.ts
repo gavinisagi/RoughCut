@@ -12,6 +12,8 @@ export function circleGeometry(circle: PresenterCircle, width: number, height: n
 }
 
 export interface VisualClip {
+  instanceId?:string;
+  framing?:{x:number;y:number;scale:number};
   circle?: PresenterCircle;
   path: string;
   kind: "image" | "video";
@@ -48,6 +50,7 @@ export function validateLayout(layout: PresenterLayout, duration: number): void 
   }
   let previousEnd = 0;
   for (const c of [...layout.clips].sort((a,b) => a.start-b.start)) {
+    if(c.framing && (![c.framing.x,c.framing.y,c.framing.scale].every(n=>Number.isFinite(n)&&n>=0&&n<=1)||c.framing.scale<.2))throw Error("背景构图参数无效");
     if (!c.path || !["image","video"].includes(c.kind) || ![c.start,c.from,c.to].every(Number.isFinite) ||
         c.from < 0 || c.to <= c.from || c.start < 0) throw Error("请填写有效的素材和起止时间");
     if (c.sourceDuration !== undefined && c.to > c.sourceDuration + 1e-6) throw Error("出点超出素材结尾");

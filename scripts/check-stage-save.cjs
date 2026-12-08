@@ -50,11 +50,19 @@ async function check(win) {
   await js(button+".click()");
   await js("document.querySelector('.rough-confirm .primary').click()");
   const history = () => js(`window.roughcut.stages(${JSON.stringify(source)},undefined,undefined,undefined,undefined,undefined,"first")`);
-  await wait("document.querySelector('.stage-menu select')?.value==='2'");
+  await wait("document.querySelector('.history-item[aria-current=step]')?.dataset.stage==='2'");
+  if(process.env.ROUGHCUT_UI_EVIDENCE){
+    await js("document.querySelector('.save-menu summary').click()");
+    const bounds=await js("document.querySelector('.save-menu>div').getBoundingClientRect().toJSON()");
+    assert.ok(bounds.width>200 && bounds.bottom<win.getContentBounds().height);
+    await new Promise(resolve=>setTimeout(resolve,250));
+    const image=await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true});
+    fs.writeFileSync(path.join(process.env.ROUGHCUT_UI_EVIDENCE,"stage-menu.png"),image.toPNG());
+  }
   const saved = await history();
   assert.deepEqual(saved.plan.confirmedStage.sourceKeep,[[0,3],[5,6],[7,10]]);
   assert.equal(saved.plan.input.path,source);
-  await js(`{const select=document.querySelector('.stage-menu select');select.value='1';select.dispatchEvent(new Event('change',{bubbles:true}));}`);
+  await js(`{document.querySelector('.save-menu').open=true;document.querySelector('.history-item[data-stage=\"1\"]').click();}`);
   await wait(button+"?.disabled===false");
   assert.equal((await history()).head,1);
   assert.equal(mediaJobs,jobs,"confirm and rollback started media processing");

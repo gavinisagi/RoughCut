@@ -7,11 +7,21 @@ const {pathToFileURL}=require("node:url");
 const assert=require("node:assert/strict");
 const dir=fs.mkdtempSync(path.join(tmpdir(),"roughcut-track-lint-"));
 app.disableHardwareAcceleration();
+process.env.ROUGHCUT_CODEX=path.join(dir,"absent-codex");
 const frames=process.env.ROUGHCUT_UI_EVIDENCE;
 app.setPath("userData",path.join(dir,"profile"));
 app.on("quit",()=>fs.rmSync(dir,{recursive:true,force:true}));
 const sources=[path.join(dir,"A.mp4"),path.join(dir,"B.mp4")];
-dialog.showSaveDialog=async(_,opts)=>({canceled:false,filePath:path.join(dir,opts.defaultPath.endsWith(".json")?"project.json":"result.mp4")});
+let subtitleDialogCount=0;
+dialog.showSaveDialog=async(_,opts)=>{
+  if(opts.defaultPath.endsWith(".srt")){
+    subtitleDialogCount++;
+    if(subtitleDialogCount===1)return {canceled:true};
+    const folder=subtitleDialogCount===2?path.join(dir,"missing-folder"):dir;
+    return {canceled:false,filePath:path.join(folder,"timeline.srt")};
+  }
+  return {canceled:false,filePath:path.join(dir,opts.defaultPath.endsWith(".json")?"project.json":"result.mp4")};
+};
 shell.showItemInFolder=()=>{};
 dialog.showOpenDialog=async()=>({canceled:false,filePaths:sources});
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -50,6 +60,7 @@ async function inspect(win){
   };
   const rect=selector=>js("document.querySelector("+JSON.stringify(selector)+").getBoundingClientRect().toJSON()");
   await wait("document.querySelector('.track-clips')?.clientWidth>innerWidth*.85 && document.querySelector('.track-sheet').clientWidth>innerWidth*.85");
+  await wait("document.querySelector('.logo img')?.naturalWidth>0");await shot("brand-empty");
   await button("添加素材");
   await wait("document.querySelectorAll('.asset-card').length===2");
   assert.ok(await js("!!document.querySelector('.track-hint') && !document.querySelector('.track-item')"));
@@ -75,9 +86,11 @@ async function inspect(win){
   assert.deepEqual(labels.slice(0,5),["00:00","00:05","00:10","00:15","00:20"]);
   await shot("empty");
   await drag(0);await drop(1);
-  await button("导出成片");await wait("!!document.querySelector('.modal')");await shot("export");await button("取消");
+  await button("导出成片");await wait("!!document.querySelector('.modal')");await shot("export");await button("仅字幕");
+  assert.ok(await js("document.querySelector('.modal').innerText.includes('当前主轨道没有可导出的字幕')"));
+  await button("取消");
   await js("document.querySelector('.monitor-options summary').click()");await button("画面编排");
-  await wait("!!document.querySelector('.presenter-editor')");await shot("presenter");await button("取消");
+  await wait("!!document.querySelector('.bg-monitor-tools')");await shot("presenter");await button("取消");
   await js("document.querySelector('[aria-label=静音]').click()");
   await wait("document.querySelector('[aria-label=预览音量]').value==='0'");
   await js("document.querySelector('[aria-label=静音]').click()");
@@ -85,7 +98,7 @@ async function inspect(win){
   assert.ok((await rect(".track-item")).width>(await rect(".track-clips")).width*.95);
   const clipMenu=i=>js("document.querySelectorAll('.track-item')["+i+"].dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:40,clientY:120}))");
   await clipMenu(0);await button("实际比例");
-  await button("编排片段");await wait("!!document.querySelector('.composition-title')");await shot("arrange");await button("取消");
+  await button("＋ 背景");await wait("!!document.querySelector('.bg-monitor-tools')");await shot("arrange");await button("取消");
   await js("document.querySelector('.subtitle-menu summary').click()");
   await js("document.querySelector('.subtitle-menu input[type=checkbox]').click()");
   await wait("document.querySelector('.subtitle-menu').open");
@@ -147,7 +160,7 @@ async function inspect(win){
   assert.ok(Math.abs(left.sourceRange[1]-4)<.06);
   assert.equal(left.sourceRange[1],right.sourceRange[0]);
   assert.ok(Math.abs(left.stats.outputDuration+middle.stats.outputDuration+right.stats.outputDuration-15)<.01);
-  await button("导出成片");
+  await button("导出成片");await button("开始导出");
   const output=path.join(dir,"result.mp4");
   for(let i=0;i<300&&!fs.existsSync(output);i++)await sleep(50);
   const {ffmpegPath}=await import("@roughcut/core");
@@ -156,7 +169,9 @@ async function inspect(win){
     assert.ok(rgb[channel]>200);
   }
 
+  win.setContentSize(1100,700);
   await require("./check-batch-edits.cjs")({js,wait,button,shot,saved,dir,sleep});
+  win.setContentSize(1440,900);
   if(process.env.ROUGHCUT_VISUAL_REFERENCE){
     const fixture=fs.mkdtempSync(path.join(dir,"landscape-"));
     const names=["01_漓江晨景","02_山峰云海","03_江湾远景"];
@@ -179,7 +194,7 @@ async function inspect(win){
       {id:2,start:3,end:4.5,text:"嗯，前面就是山峰。",reason:"停顿和语气词",verdict:"review",dropped:false}]};
     await js(`{const input=document.querySelector('.topbar input[type=file]'),d=new DataTransfer();d.items.add(new File([${JSON.stringify(JSON.stringify(data))}],'山水旅行粗剪.roughcut.json'));input.files=d.files;input.dispatchEvent(new Event('change',{bubbles:true}));}`);
     await wait("document.querySelector('.project-name').textContent.includes('山水旅行') && !document.querySelector('.banner.loading')");
-    await js("document.querySelector('.asset-card').click();Array.from(document.querySelectorAll('.side-tab')).find(b=>b.textContent.includes('AI 剪辑')).click()");
+    await js("document.querySelector('.asset-card').click();document.querySelector('.spoken-card>.spoken-disclosure').click();document.querySelectorAll('.spoken-options>.spoken-disclosure')[1].click()");
     await wait("document.querySelectorAll('.track-item canvas[data-ready]').length===3");await shot("workspace-landscape");
     await context(0);await shot("library-landscape-menu");await js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
     win.setContentSize(1100,700);await shot("workspace-minimum");

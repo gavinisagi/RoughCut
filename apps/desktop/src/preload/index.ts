@@ -10,7 +10,7 @@ export interface RoughcutApi {
   layoutFrames(path: string): Promise<number[]>;
   layoutAsset(): Promise<unknown>;
   releaseLayoutPreview(url: string): Promise<void>;
-  layoutPreview(plan: unknown, layout: unknown): Promise<string>;
+  layoutPreview(plan: unknown, layout: unknown,curves?:[number,number][][]): Promise<string>;
   selectVideo(): Promise<string | null>;
       selectAssets(): Promise<string[] | null>;
       recomputeClip(plan:import("@roughcut/core").CutPlan, params:import("@roughcut/core").AnalysisParams): Promise<import("@roughcut/core").CutPlan>;
@@ -20,6 +20,7 @@ export interface RoughcutApi {
       activateSource(path:string,needThumbs:boolean):Promise<{proxy?:string;thumbs?:import("../main/session").ThumbsPayload}|null>;
       probeAsset(path:string):Promise<import("@roughcut/core").MediaInfo>;
       renderTrack(clips:import("../main/project-render").RenderClip[],output?:string):Promise<string>;
+  writeSubtitles(path:string,text:string): Promise<void>;
   selectSavePath(defaultPath: string): Promise<string | null>;
   openVideo(path: string,warm?:boolean): Promise<unknown>;
   exportCut(plan: unknown, opts: unknown): Promise<unknown>;
@@ -27,8 +28,9 @@ export interface RoughcutApi {
   reveal(path: string): Promise<void>;
   asrAvailable(override?: string): Promise<boolean>;
   transcribe(opts: unknown): Promise<unknown>;
-  proofread(path:string, rows:import("@roughcut/core").SpeechSegment[]): Promise<Record<number,import("@roughcut/core").CaptionFix[]>>;
-  testLlm(config: LlmConfig | "codex"): Promise<ReviewTestResult>;
+  proofread(path:string, rows:import("@roughcut/core").SpeechSegment[]): Promise<{fixes:Record<number,import("@roughcut/core").CaptionFix[]>;boundaries:NonNullable<import("@roughcut/core").Transcript["boundaries"]>}>;
+  codexAvailable(): Promise<boolean>;
+      testLlm(config: LlmConfig | "codex"): Promise<ReviewTestResult>;
   llmReviewRun(segments: unknown, config: unknown, plan: unknown, opts: unknown, requestId: string, batch?:boolean): Promise<unknown>;
   onReviewProgress(cb: (id: string, stage: string, done: number, total: number) => void): () => void;
   onAsrProgress(cb: (ratio: number) => void): () => void;
@@ -49,7 +51,7 @@ const api: RoughcutApi = {
   layoutFrames: path => ipcRenderer.invoke("layout:frames", path),
   layoutAsset: () => ipcRenderer.invoke("layout:asset"),
   releaseLayoutPreview: url => ipcRenderer.invoke("layout:release",url),
-  layoutPreview: (plan, layout) => ipcRenderer.invoke("layout:preview", plan, layout),
+  layoutPreview: (plan, layout,curves) => ipcRenderer.invoke("layout:preview", plan, layout,curves),
   selectAssets: () => ipcRenderer.invoke("dialog:selectVideo",true),
   recomputeClip:(...args)=>ipcRenderer.invoke("project:recompute",...args),
   prepareClip: (path,size,params) => ipcRenderer.invoke("project:prepareClip",path,size,params),
@@ -59,6 +61,7 @@ const api: RoughcutApi = {
   probeAsset: path => ipcRenderer.invoke("project:probe",path),
   renderTrack: (clips,output) => ipcRenderer.invoke("project:render",clips,output),
   selectVideo: () => ipcRenderer.invoke("dialog:selectVideo"),
+  writeSubtitles: (path,text) => ipcRenderer.invoke("subtitles:write",path,text),
   selectSavePath: (defaultPath) => ipcRenderer.invoke("dialog:selectSave", defaultPath),
   openVideo: (path,warm) => ipcRenderer.invoke("session:open", path,warm),
   exportCut: (plan, opts) => ipcRenderer.invoke("session:export", plan, opts),
@@ -67,6 +70,7 @@ const api: RoughcutApi = {
   asrAvailable: (override) => ipcRenderer.invoke("asr:available", override),
   transcribe: (opts) => ipcRenderer.invoke("asr:transcribe", opts),
   proofread:(path,rows)=>ipcRenderer.invoke("asr:proofread",path,rows),
+  codexAvailable: () => ipcRenderer.invoke("asr:codex-available"),
   testLlm: (config) => ipcRenderer.invoke("asr:test-llm", config),
   llmReviewRun: (...args) => ipcRenderer.invoke("asr:llm-review", ...args),
   onReviewProgress: cb => {

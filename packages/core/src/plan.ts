@@ -263,6 +263,12 @@ function timedCuts(existing: Cut[], transcript: Transcript, duration: number): C
 }
 
 /** Full pipeline: analysis frames + params -> CutPlan. */
+export function uncutPlan(input:MediaInfo,params:AnalysisParams,generator="roughcut-gui@0.2.0"):CutPlan {
+  const keepSegments=computeKeepSegments([],input.durationSec);
+  return {schemaVersion:SCHEMA_VERSION,generator,createdAt:new Date().toISOString(),
+    input,params,cuts:[],keepSegments,stats:computeStats([],keepSegments,input.durationSec)};
+}
+
 export function buildPlan(
   input: MediaInfo,
   analysis: AudioAnalysis,
@@ -392,7 +398,7 @@ export function normalizePlan(plan: CutPlan): CutPlan {
 export function assertPlan(value: unknown): CutPlan {
   const plan = value as CutPlan;
   if (!plan || typeof plan !== "object") throw new Error("Plan is not an object");
-  if (plan.schemaVersion !== SCHEMA_VERSION && plan.schemaVersion !== 1 && plan.schemaVersion !== 2 && plan.schemaVersion !== 3 && plan.schemaVersion !== 4 && plan.schemaVersion !== 5 && plan.schemaVersion !== 6) {
+  if (plan.schemaVersion !== SCHEMA_VERSION && plan.schemaVersion !== 1 && plan.schemaVersion !== 2 && plan.schemaVersion !== 3 && plan.schemaVersion !== 4 && plan.schemaVersion !== 5 && plan.schemaVersion !== 6 && plan.schemaVersion !== 7) {
     throw new Error(
       `Unsupported plan schemaVersion ${String(plan.schemaVersion)} (supported: 1 to ${SCHEMA_VERSION})`,
     );

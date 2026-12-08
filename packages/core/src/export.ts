@@ -16,7 +16,7 @@ import type { CutPlan, CutReport, ExportOptions, ExportResult } from "./types.js
 /** Build the filtergraph text for the kept segments. */
 export function buildFilterScript(
   keepSegments: [number, number][],
-  opts: { video: boolean; audio: boolean },
+  opts: { video: boolean; audio: boolean; seamCurves?: [number,number][][] },
 ): string {
   if (keepSegments.length === 0) throw new Error("Nothing to keep: keepSegments is empty");
   if (!opts.video && !opts.audio) throw new Error("At least one of video/audio required");
@@ -28,7 +28,19 @@ export function buildFilterScript(
       lines.push(`[0:v]trim=start=${fmt(s)}:end=${fmt(e)},setpts=PTS-STARTPTS[v${i}]`);
     }
     if (opts.audio) {
-      lines.push(`[0:a]atrim=start=${fmt(s)}:end=${fmt(e)},asetpts=PTS-STARTPTS[a${i}]`);
+      const points=opts.seamCurves?.[i]??[];
+      let expr="1";
+      if(points.length){
+        if(points.some(([t,g])=>!Number.isFinite(t)||!Number.isFinite(g)||g<0||g>1))throw Error("Invalid seam envelope");
+        expr=String(points.at(-1)![1]);
+        for(let j=points.length-1;j>0;j--){
+          const [a,v]=points[j-1],[b,w]=points[j];
+          if(b>a)expr=`if(lt(t,${b}),${v}+(${w-v})*(t-${a})/${b-a},${expr})`;
+        }
+        expr=`if(lt(t,${points[0][0]}),1,${expr})`;
+      }
+      const gain=points.length?`,aeval=exprs='val(ch)*(${expr})':c=same`:"";
+      lines.push(`[0:a]atrim=start=${fmt(s)}:end=${fmt(e)},asetpts=PTS-STARTPTS${gain}[a${i}]`);
     }
     concatInputs.push(
       opts.video && opts.audio ? `[v${i}][a${i}]` : opts.video ? `[v${i}]` : `[a${i}]`,
@@ -80,7 +92,7 @@ export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<Exp
   const tmp = mkdtempSync(join(tmpdir(), "roughcut-"));
   try {
     if (opts.output) {
-      const script = buildFilterScript(keepSegments, { video: hasVideo, audio: true });
+      const script = buildFilterScript(keepSegments, { video: hasVideo, audio: true, seamCurves:opts.seamCurves });
       const scriptPath = join(tmp, "graph.txt");
       const layout = opts.presenter;
       const compose = layout?.mode === "circle" && layout.clips.length && input.video;
@@ -163,7 +175,7 @@ export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<Exp
     }
 
     if (opts.audioOutput) {
-      const script = buildFilterScript(keepSegments, { video: false, audio: true });
+      const script = buildFilterScript(keepSegments, { video: false, audio: true, seamCurves:opts.seamCurves });
       const scriptPath = join(tmp, "graph-audio.txt");
       writeFileSync(scriptPath, script, "utf8");
       const codecArgs = audioCodecArgs(opts.audioOutput, opts.audioBitrate);
