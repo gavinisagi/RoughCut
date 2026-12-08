@@ -7,7 +7,7 @@
 [![GUI](https://img.shields.io/badge/GUI-Windows%20(Electron)-0078d4.svg)](#desktop-app)
 [![CLI](https://img.shields.io/badge/CLI-cross--platform-lightgrey.svg)](#cli)
 
-[中文文档 →](README.zh-CN.md)
+[中文文档 →](README.zh-CN.md) · [For agents](#for-agents)
 
 ![RoughCut main window](docs/design/screenshot-app.png)
 
@@ -129,6 +129,39 @@ LLM config: `--llm-base-url/--llm-key/--llm-model` or env `ROUGHCUT_LLM_BASE_URL
 | `--plan PATH` | — | Execute a saved/edited plan instead of detecting |
 | `--report PATH` | `<out>.report.json` | Where to write the cut report |
 | `--dry-run` / `--json` | — | Plan only / machine-readable output |
+
+## For agents
+
+To deliver a finished cut, run `cut` once with the input path, output path and `--result`. It detects pauses, exports the media and writes the edit report in the same invocation. Run the examples from the repository root after `npm install` and `npm run build`. Media processing requires FFmpeg and ffprobe. If the CLI is on PATH, use `roughcut` in place of `node packages/cli/bin/roughcut.js`.
+
+```sh
+# Discover
+node packages/cli/bin/roughcut.js capabilities
+
+# Export
+node packages/cli/bin/roughcut.js cut "input.mp4" -o "final.mp4" --result
+```
+
+**Discover commands.** `capabilities` returns `protocolVersion` and a `commands` array. Each entry has a `name` and an `example` argument array. Replace the example paths and pass each argument separately when spawning the CLI. Use `probe` for metadata, `analyze` for a cut plan, `transcribe` for timed text, and `review` for transcript suggestions.
+
+**Read the result.** Wait for the process to exit and parse stdout as one JSON document. On exit code 0, expect a result like this:
+
+```json
+{
+  "protocolVersion": 1,
+  "ok": true,
+  "artifacts": {
+    "output": "/work/final.mp4",
+    "audio": null,
+    "report": "/work/final.mp4.report.json"
+  },
+  "durationSec": 2.315
+}
+```
+
+Return `artifacts.output` to the caller. For a standalone audio file, use `--audio final.wav` and return `artifacts.audio`. You can request both outputs. Paths are absolute, unused media fields are null, and `durationSec` is null if the exported duration could not be measured. Read `artifacts.report` when you need individual cuts and timing.
+
+**Handle failure.** On a nonzero exit, read `error.code` and `error.message` from the `--result` response. For example, omitting both output options produces `COMMAND_FAILED` with a message requesting `-o` or `--audio`. If the process could not start, report the launcher error. Use distinct input, plan and output paths. For a plan-only preview, invoke `cut input.mp4 --dry-run --json` separately.
 
 ## How it works
 

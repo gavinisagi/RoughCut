@@ -19,6 +19,7 @@ import {
   transcribeAudio,
   withTranscript,
 } from "@roughcut/core";
+import { resolve } from "node:path";
 import { num, parseArgv } from "./args.js";
 
 const VERSION = "0.2.0";
@@ -26,6 +27,7 @@ const VERSION = "0.2.0";
 const HELP = `roughcut ${VERSION} — one-click rough cut for talking-head videos
 
 Usage:
+  roughcut capabilities
   roughcut probe <input> [--json]
   roughcut analyze <input> [detection options] [--json] [-o plan.json]
   roughcut transcribe <input> [detection options] [--whisper-model PATH]
@@ -62,6 +64,7 @@ Cut options:
   --crf N              x264 CRF (default 18)
   --preset NAME        x264 preset (default veryfast)
   --dry-run            plan only, write no media
+  --result             cut only: return final artifact paths or a JSON error
   --json               machine-readable output on stdout
 
 External tools: ffmpeg/ffprobe via ROUGHCUT_FFMPEG > PATH;
@@ -70,6 +73,7 @@ whisper-cli via ROUGHCUT_WHISPER > PATH (transcribe only).
 
 const BOOLEAN_FLAGS = new Set([
   "json",
+  "result",
   "dry-run",
   "help",
   "version",
@@ -180,11 +184,34 @@ function planSummary(plan: CutPlan): string {
 
 export async function main(argv: string[]): Promise<void> {
   const { positionals, options, flags } = parseArgv(argv, BOOLEAN_FLAGS);
+  const command = positionals[0];
+  const resultMode = flags.has("result");
+  if (resultMode) {
+    const allowed = new Set(["output", "audio", "report", "plan", "crf", "preset", "target-gap",
+      "min-silence", "threshold", "pad-before", "pad-after"]);
+    if (command !== "cut" || positionals.length !== 2 || !(options.get("output") || options.get("audio")))
+      throw new Error("--result requires cut <input> with -o PATH or --audio PATH");
+    for (const key of options.keys()) {
+      if (!allowed.has(key)) throw new Error("Unsupported cut option: --" + key);
+    }
+    for (const flag of flags) {
+      if (!["result", "quiet", "apply-review"].includes(flag)) throw new Error("Incompatible flag: --" + flag);
+    }
+    for (const key of ["target-gap", "min-silence", "threshold", "pad-before", "pad-after", "crf"]) {
+      if (options.has(key) && !Number.isFinite(num(options, key))) throw new Error("Expected finite --" + key);
+    }
+    const primary = options.get("output") || options.get("audio");
+    const destinations = [options.get("output"), options.get("audio"), options.get("report") ?? primary + ".report.json"]
+      .filter((path): path is string => path !== undefined).map(path => resolve(path));
+    const sources = [positionals[1], options.get("plan")].filter((path): path is string => !!path);
+    if (new Set(destinations).size !== destinations.length || sources.some(path => destinations.includes(resolve(path))))
+      throw new Error("Input, plan and artifact paths must be distinct");
+    flags.add("quiet");
+  }
   if (flags.has("version")) {
     console.log(VERSION);
     return;
   }
-  const command = positionals[0];
   if (flags.has("help") || !command) {
     console.log(HELP);
     return;
@@ -198,6 +225,15 @@ export async function main(argv: string[]): Promise<void> {
   const input = positionals[1];
 
   switch (command) {
+    case "capabilities":
+      console.log(JSON.stringify({protocolVersion: 1, commands: [
+        {name: "probe", example: ["probe", "input.mp4", "--json"]},
+        {name: "analyze", example: ["analyze", "input.mp4", "-o", "plan.json", "--json"]},
+        {name: "transcribe", example: ["transcribe", "input.mp4", "-o", "transcript.json", "--json"]},
+        {name: "review", example: ["review", "--plan", "transcript.json", "-o", "reviewed.json", "--json"]},
+        {name: "cut", example: ["cut", "input.mp4", "-o", "final.mp4", "--result"]},
+      ]}));
+      return;
     case "probe": {
       if (!input) throw new Error("probe: missing <input>");
       const media = await probeMedia(input);
@@ -375,7 +411,13 @@ export async function main(argv: string[]): Promise<void> {
         options.get("report") ?? (output ? `${output}.report.json` : audioOutput ? `${audioOutput}.report.json` : null);
       if (reportPath) writeFileSync(reportPath, JSON.stringify(report, null, 2), "utf8");
 
-      if (flags.has("json")) {
+      if (resultMode && reportPath) {
+        console.log(JSON.stringify({protocolVersion: 1, ok: true, artifacts: {
+          output: result.output ? resolve(result.output) : null,
+          audio: result.audioOutput ? resolve(result.audioOutput) : null,
+          report: resolve(reportPath),
+        }, durationSec: result.outputDurationSec}));
+      } else if (flags.has("json")) {
         console.log(JSON.stringify(report, null, 2));
       } else {
         console.log(

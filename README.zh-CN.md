@@ -7,7 +7,7 @@
 [![GUI](https://img.shields.io/badge/GUI-Windows%20(Electron)-0078d4.svg)](#桌面端)
 [![CLI](https://img.shields.io/badge/CLI-%E8%B7%A8%E5%B9%B3%E5%8F%B0-lightgrey.svg)](#命令行)
 
-[English docs →](README.md)
+[English docs →](README.md) · [Agent 调用指南](#agent-调用指南)
 
 ![RoughCut 主界面](docs/design/screenshot-app.png)
 
@@ -131,6 +131,39 @@ LLM 配置：`--llm-base-url/--llm-key/--llm-model` 或环境变量 `ROUGHCUT_LL
 | `--plan 路径` | — | 按（人工改过的）计划执行而非重新检测 |
 | `--report 路径` | `<输出>.report.json` | 剪辑报告输出位置 |
 | `--dry-run` / `--json` | — | 只出计划不写媒体 / 机器可读输出 |
+
+## Agent 调用指南
+
+需要交付成片时，执行一次 `cut`，传入素材路径、输出路径和 `--result`。RoughCut 会检测停顿、导出媒体并写入剪辑报告。在仓库根目录完成 `npm install` 和 `npm run build` 后即可运行以下命令。处理媒体需要 FFmpeg 和 ffprobe。若 PATH 中已有 CLI，可把 `node packages/cli/bin/roughcut.js` 换成 `roughcut`。
+
+```sh
+# 发现命令
+node packages/cli/bin/roughcut.js capabilities
+
+# 导出成片
+node packages/cli/bin/roughcut.js cut "input.mp4" -o "final.mp4" --result
+```
+
+**发现命令。** `capabilities` 返回 `protocolVersion` 和 `commands` 数组，每项包含命令名 `name` 和参数数组 `example`。替换示例路径后，启动子进程时逐项传入参数。需要元数据时用 `probe`，需要剪辑计划时用 `analyze`，需要带时间戳的转写时用 `transcribe`，需要转写审查建议时用 `review`。
+
+**读取结果。** 等待进程退出，把标准输出解析为一个 JSON 对象。退出码为 0 时，返回值如下例所示。
+
+```json
+{
+  "protocolVersion": 1,
+  "ok": true,
+  "artifacts": {
+    "output": "/work/final.mp4",
+    "audio": null,
+    "report": "/work/final.mp4.report.json"
+  },
+  "durationSec": 2.315
+}
+```
+
+将 `artifacts.output` 指向的文件交给调用方。单独导出音频时用 `--audio final.wav`，从 `artifacts.audio` 取路径；也可以同时请求两种输出。产物均使用绝对路径，未请求的媒体字段为 null。若无法测得成片时长，`durationSec` 为 null。需要逐个核对切点和时间时，读取 `artifacts.report` 指向的报告。
+
+**处理失败。** 退出码非零时，从 `--result` 响应读取 `error.code` 和 `error.message`。例如，遗漏输出路径会返回 `COMMAND_FAILED`，消息中会提示指定 `-o` 或 `--audio`。如果进程未能启动，报告启动器错误。为素材、计划和输出指定不同路径。只需预览计划时，单独调用 `cut input.mp4 --dry-run --json`。
 
 ## 工作原理
 
