@@ -1,3 +1,4 @@
+import {t} from "../interface-language";
 import {useDismissDetails} from "./useDismissDetails";
 import { useEffect, useState } from "react";
 
@@ -57,21 +58,21 @@ export function SubtitleStyleMenu({ settings }: { settings: ReturnType<typeof us
   const { style, setStyle, fallback } = settings;
   const preset = Object.keys(presets).find(k => Object.entries(presets[k]).every(([key,v]) => style[key as keyof Style] === v));
   const ref=useDismissDetails();
-  return <details ref={ref} className="subtitle-menu"><summary className="btn small">字幕样式</summary>
+  return <details ref={ref} className="subtitle-menu"><summary className="btn small">{t("字幕样式")}</summary>
     <div className="subtitle-fields">
-      <strong>字幕样式</strong>
-      <div className="subtitle-sample"><span style={{fontFamily:settings.family,fontWeight:settings.weight,fontSize:18*style.scale,color:style.color,textShadow:style.outline?"0 1px 3px #000, 1px 0 2px #000":undefined,background:style.plate?"#0009":undefined}}>字幕预览</span></div>
-      <label>预设<select value={preset ?? ""} onChange={e => setStyle(presets[e.target.value])}>
-        <option value="" disabled>自定义</option>{Object.keys(presets).map(k => <option key={k}>{k}</option>)}</select></label>
-      <label>字体<select value={style.font} onChange={e => setStyle({ ...style, font: e.target.value as Font })}>
-        {Object.entries(fonts).map(([id,name]) => <option key={id} value={id}>{name}</option>)}</select></label>
-      <label>字号<select value={style.scale} onChange={e => setStyle({ ...style, scale: Number(e.target.value) })}>
-        <option value="0.8">小</option><option value="1">标准</option><option value="1.25">大</option></select></label>
-      <label>字色<input type="color" value={style.color} onChange={e => setStyle({ ...style, color:e.target.value })}/></label>
-      <label>深色描边<input type="checkbox" checked={style.outline} onChange={e => setStyle({ ...style, outline:e.target.checked })}/></label>
-      <label>半透明底板<input type="checkbox" checked={style.plate} onChange={e => setStyle({ ...style, plate:e.target.checked })}/></label>
-      {fallback && <span role="status">字体不可用，已使用系统字体</span>}
-      <button className="btn small" onClick={() => setStyle(standard)}>恢复默认</button>
+      <strong>{t("字幕样式")}</strong>
+      <div className="subtitle-sample"><span style={{fontFamily:settings.family,fontWeight:settings.weight,fontSize:18*style.scale,color:style.color,textShadow:style.outline?"0 1px 3px #000, 1px 0 2px #000":undefined,background:style.plate?"#0009":undefined}}>{t("字幕预览")}</span></div>
+      <label>{t("预设")}<select value={preset ?? ""} onChange={e => setStyle(presets[e.target.value])}>
+        <option value="" disabled>{t("自定义")}</option>{Object.keys(presets).map(k => <option key={k} value={k}>{t(k)}</option>)}</select></label>
+      <label>{t("字体")}<select value={style.font} onChange={e => setStyle({ ...style, font: e.target.value as Font })}>
+        {Object.entries(fonts).map(([id,name]) => <option key={id} value={id}>{t(name)}</option>)}</select></label>
+      <label>{t("字号")}<select value={style.scale} onChange={e => setStyle({ ...style, scale: Number(e.target.value) })}>
+        <option value="0.8">{t("小")}</option><option value="1">{t("标准")}</option><option value="1.25">{t("大")}</option></select></label>
+      <label>{t("字色")}<input type="color" value={style.color} onChange={e => setStyle({ ...style, color:e.target.value })}/></label>
+      <label>{t("深色描边")}<input type="checkbox" checked={style.outline} onChange={e => setStyle({ ...style, outline:e.target.checked })}/></label>
+      <label>{t("半透明底板")}<input type="checkbox" checked={style.plate} onChange={e => setStyle({ ...style, plate:e.target.checked })}/></label>
+      {fallback && <span role="status">{t("字体不可用，已使用系统字体")}</span>}
+      <button className="btn small" onClick={() => setStyle(standard)}>{t("恢复默认")}</button>
     </div>
   </details>;
 }

@@ -6,6 +6,9 @@ import "./styles.css";
 import {detectModels} from "./model-health";
 import {httpReviewConfig,useStore} from "./store";
 
+import {initializeInterfaceLanguage} from "./interface-language";
+
+initializeInterfaceLanguage();
 detectModels(httpReviewConfig(useStore.getState().settings));
 useStore.subscribe((next,previous)=>{
   const a=next.settings,b=previous.settings;

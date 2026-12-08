@@ -1,6 +1,6 @@
 # RoughCut · 粗剪
 
-[![CI](https://github.com/gavinisagi/RoughCut/actions/workflows/spec-visuals.yml/badge.svg)](https://github.com/gavinisagi/RoughCut/actions/workflows/spec-visuals.yml) [![Node.js 20+](https://img.shields.io/badge/Node.js-20%2B-417e38)](package.json) [![MIT License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![CI](https://github.com/gavinisagi/RoughCut/actions/workflows/spec-visuals.yml/badge.svg)](https://github.com/gavinisagi/RoughCut/actions/workflows/spec-visuals.yml) [![Workflow: OpenSpec](https://img.shields.io/badge/workflow-OpenSpec-2563eb)](CONTRIBUTING.md#spec-driven-changes) [![Node.js 20+](https://img.shields.io/badge/Node.js-20%2B-417e38)](package.json) [![MIT License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [English](README.md) · [Agent 剪辑](#cut-for-agents--让-agent-直接交付成片) · [桌面剪辑](#桌面剪辑) · [从源码运行](#从源码运行)
 
@@ -49,6 +49,8 @@ roughcut cut "docs/examples/Studio-take.mp4" -o "final.mp4" --result
 </details>
 
 ## 桌面剪辑
+
+顶栏可随时切换「简体中文」和「English」，下次启动沿用上次选择。
 
 ### 导入这段口播
 

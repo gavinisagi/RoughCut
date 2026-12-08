@@ -25,6 +25,7 @@ export interface ExportOutcome {
 declare global {
   interface Window {
     roughcut: {
+      setInterfaceLanguage(language:"en"|"zh-CN"):void;
       confirmStage(plan:import("@roughcut/core").CutPlan, revision:number, clipId?:string, base?:import("@roughcut/core").CutPlan): Promise<ReturnType<typeof import("../../main/stages").editStages>>;
   stages(media: string, revision?: number, plan?: import("@roughcut/core").CutPlan, target?: number, name?: string, cutGroup?: "pause" | "segment", clipId?:string, inheritLegacy?:boolean): Promise<ReturnType<typeof import("../../main/stages").editStages>>;
       subtitleFont(id: string): Promise<ArrayBuffer>;

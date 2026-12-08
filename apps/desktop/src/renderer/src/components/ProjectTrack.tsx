@@ -1,3 +1,4 @@
+import {selectedClips,statusText,t} from "../interface-language";
 import {BackgroundLane} from "./BackgroundLane";
 import {roughDraft,useDraftRevision} from "../rough-draft";
 import {outputTime} from "../stage-time";
@@ -135,10 +136,10 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
   }
   let end=0;
   return <section className="project-dock" data-multiselect={!!selection}>
-    <div className="project-row"><strong title="⌘/Ctrl 单击多选，Shift 单击连续选择">主轨道 · 已选 {picked.length} 段</strong><div ref={viewport} onScroll={e=>setScroll(e.currentTarget.scrollLeft)} className="track-clips" onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setCaret(null);}} onDragOver={e=>{e.preventDefault();if(e.target===e.currentTarget)setCaret("end");}} onDrop={e=>drop(e)} onDragEnd={()=>setCaret(null)}>
+    <div className="project-row"><strong title={t("⌘/Ctrl 单击多选，Shift 单击连续选择")}>{selectedClips(picked.length,true)}</strong><div ref={viewport} onScroll={e=>setScroll(e.currentTarget.scrollLeft)} className="track-clips" onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setCaret(null);}} onDragOver={e=>{e.preventDefault();if(e.target===e.currentTarget)setCaret("end");}} onDrop={e=>drop(e)} onDragEnd={()=>setCaret(null)}>
     <div className="track-sheet" style={{backgroundSize:(tick*pixelsPerSecond)+"px 100%",width:Math.max(width,total*pixelsPerSecond,(caret?insertion+dragDuration:0)*pixelsPerSecond)}}
       onDragOver={e=>{if(e.target===e.currentTarget){e.preventDefault();setCaret("end");}}}>
-    <div className="track-ruler" style={{backgroundSize:(tick*pixelsPerSecond/5)+"px 5px"}} title="点击或拖动定位 · 滚轮缩放" aria-label={"每格 "+tick+" 秒"}
+    <div className="track-ruler" style={{backgroundSize:(tick*pixelsPerSecond/5)+"px 5px"}} title={t("点击或拖动定位 · 滚轮缩放")} aria-label={t("每格 ")+tick+t(" 秒")}
       onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);perform(locate(e.clientX));}}
       onPointerMove={e=>{if(e.buttons===1)perform(locate(e.clientX));}} onPointerUp={e=>perform(locate(e.clientX))}>
       {Array.from({length:Math.ceil(width/(tick*pixelsPerSecond))+2},(_,i)=>Number((firstTick+tick*i).toFixed(2))).map(t=><b key={t} style={{left:t*pixelsPerSecond}}>{clockLabel(t)}{tick<1?"."+Math.round((t%1)*10):""}</b>)}
@@ -162,37 +163,37 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
       const x=p.offset*pixelsPerSecond,w=(p.b-p.a)*pixelsPerSecond;
       if(x+w<scroll||x>scroll+width)return null;
       return <span key={i} className="seam-part" style={{left:x,width:w}}
-        aria-label={`第 ${i+1} 段，原片 ${fmtTime(p.a)} 至 ${fmtTime(p.b)}`}>{i+1} · {fmtTime(p.a)} – {fmtTime(p.b)}</span>;
+        aria-label={(t("第 ") + (i+1) + t(" 段，原片 ") + (fmtTime(p.a)) + t(" 至 ") + (fmtTime(p.b)))}>{i+1} · {fmtTime(p.a)} – {fmtTime(p.b)}</span>;
     })}
     {smoothSeams && parts.map((p,i)=>{
       const x=p.offset*pixelsPerSecond;
       if(x<scroll-10||x>scroll+width+10)return null;
-      return joins[i]?<button key={i} className="seam-pin" style={{left:x}} title={"试听接缝 · "+fmtTime(p.offset)}
-        aria-label={"试听接缝 "+fmtTime(p.offset)} onClick={()=>{useStore.getState().stopPlayback();setListen(i);}}/>:
+      return joins[i]?<button key={i} className="seam-pin" style={{left:x}} title={t("试听接缝 · ")+fmtTime(p.offset)}
+        aria-label={t("试听接缝 ")+fmtTime(p.offset)} onClick={()=>{useStore.getState().stopPlayback();setListen(i);}}/>:
         <span key={i} className="seam-divider" style={{left:x}}/>;
     })}
-    {!clips.length && !caret && <div className="track-hint">拖素材到这里开始剪辑</div>}
-    {caret && dragDuration>0 && <div className="track-ghost" style={{left:insertion*pixelsPerSecond,width:dragDuration*pixelsPerSecond}}>{dragged.map((a,i)=>{const shift=dragged.slice(0,i).reduce((sum,item)=>sum+item.media.durationSec,0)*pixelsPerSecond;return <div className="ghost-strip" key={a.id} style={{left:shift}}><TrackStrip media={a.media} left={insertion*pixelsPerSecond+shift} scroll={scroll} width={width} scale={pixelsPerSecond}/></div>;})}<strong>{dragged.length===1?basename(dragged[0].media.path):dragged.length+" 个素材"}</strong><small>{fmtTime(dragDuration)}</small></div>}
+    {!clips.length && !caret && <div className="track-hint">{t("拖素材到这里开始剪辑")}</div>}
+    {caret && dragDuration>0 && <div className="track-ghost" style={{left:insertion*pixelsPerSecond,width:dragDuration*pixelsPerSecond}}>{dragged.map((a,i)=>{const shift=dragged.slice(0,i).reduce((sum,item)=>sum+item.media.durationSec,0)*pixelsPerSecond;return <div className="ghost-strip" key={a.id} style={{left:shift}}><TrackStrip media={a.media} left={insertion*pixelsPerSecond+shift} scroll={scroll} width={width} scale={pixelsPerSecond}/></div>;})}<strong>{dragged.length===1?basename(dragged[0].media.path):dragged.length+t(" 个素材")}</strong><small>{fmtTime(dragDuration)}</small></div>}
     </div></div>
-    <button className="btn small" disabled={!canSplit} onClick={()=>selected&&perform(splitClip(selected,offset))}>分割片段</button>
+    <button className="btn small" disabled={!canSplit} onClick={()=>selected&&perform(splitClip(selected,offset))}>{t("分割片段")}</button>
 
     <button className="btn small seam-toggle" aria-pressed={!!smoothSeams} disabled={!clips.length||busy}
-      onClick={()=>{useStore.getState().stopPlayback();project.setState({smoothSeams:!smoothSeams});}}>平滑接缝</button>
-    {smoothSeams&&<small>{parts.length} 段 · {joins.filter(Boolean).length} 处接缝</small>}
+      onClick={()=>{useStore.getState().stopPlayback();project.setState({smoothSeams:!smoothSeams});}}>{t("平滑接缝")}</button>
+    {smoothSeams&&<small>{parts.length}{t(" 段 · ")}{joins.filter(Boolean).length}{t(" 处接缝")}</small>}
     {smoothSeams&&listen!==null&&parts[listen]&&<SeamAudition parts={parts} index={listen} close={closeListen}/>}</div>
     {menu&&<div role="menu" className="asset-menu clip-menu" style={{left:menu.x,top:menu.y}} onClick={()=>setMenu(null)}>
-      <button onClick={()=>setScale(scaleOverride===null?24:null)}>{scaleOverride===null?"实际比例":"适配轨道"}</button>
-      <button disabled={busy} onClick={()=>perform(removeClip(menu.id))}>移除片段</button>
-      <button disabled={busy} onClick={()=>perform(renderTrack(true).then(url=>url&&setPreview(url)))}>整轨预览</button>
+      <button onClick={()=>setScale(scaleOverride===null?24:null)}>{scaleOverride===null?t("实际比例"):t("适配轨道")}</button>
+      <button disabled={busy} onClick={()=>perform(removeClip(menu.id))}>{t("移除片段")}</button>
+      <button disabled={busy} onClick={()=>perform(renderTrack(true).then(url=>url&&setPreview(url)))}>{t("整轨预览")}</button>
     </div>}
     {!!rows.length && (document.getElementById("task-results") || window.roughcutInspectorResults?.()) && createPortal(<div className="batch-results" aria-live="polite">
       {rows.map(row=><div key={row.id}><button className="btn small" disabled={busy||!clips.some(c=>c.id===row.id)}
-        onClick={()=>perform(single(row.id).then(()=>useStore.getState().setActiveTab(action==="精剪"?"review":"params")))}>{row.label}</button> {row.status} {row.detail}
+        onClick={()=>perform(single(row.id).then(()=>useStore.getState().setActiveTab(action==="精剪"?"review":"params")))}>{row.label}</button> {t(row.status)} {row.detail && statusText(row.detail)}
         {row.status==="失败" && params && <button className="btn small" disabled={running||busy||!clips.some(c=>c.id===row.id)}
-          onClick={()=>void runBatch([row.id],action,params,true)}>重试</button>}</div>)}
-      {!running && <button className="btn small" onClick={()=>batch.setState({rows:[]})}>关闭结果</button>}
+          onClick={()=>void runBatch([row.id],action,params,true)}>{t("重试")}</button>}</div>)}
+      {!running && <button className="btn small" onClick={()=>batch.setState({rows:[]})}>{t("关闭结果")}</button>}
     </div>,(document.getElementById("task-results") || window.roughcutInspectorResults?.())!)}
-    {preview&&<div className="modal-backdrop"><div className="modal"><video controls autoPlay src={preview} style={{width:"100%"}}/><button className="btn" onClick={()=>{perform(window.roughcut.releaseLayoutPreview(preview));setPreview("");}}>关闭预览</button></div></div>}
+    {preview&&<div className="modal-backdrop"><div className="modal"><video controls autoPlay src={preview} style={{width:"100%"}}/><button className="btn" onClick={()=>{perform(window.roughcut.releaseLayoutPreview(preview));setPreview("");}}>{t("关闭预览")}</button></div></div>}
   </section>;
 }
 
@@ -222,7 +223,7 @@ export function ProjectLibrary({onDragAssets}:{onDragAssets:(ids:string[])=>void
     if(ids.length>1) {
       const badge=document.createElement("div");
       badge.className="asset-drag-count";
-      badge.textContent=ids.length+" 个素材";
+      badge.textContent=ids.length+t(" 个素材");
       document.body.append(badge);
       e.dataTransfer.setDragImage(badge,12,12);
       requestAnimationFrame(()=>badge.remove());
@@ -247,25 +248,25 @@ export function ProjectLibrary({onDragAssets}:{onDragAssets:(ids:string[])=>void
   return <div className="project-library" onDragOver={e=>e.preventDefault()} onDrop={e=>{
     e.preventDefault();perform(addAssets(Array.from(e.dataTransfer.files,f=>window.roughcut.getPathForFile(f))));
   }}>
-    <header><strong>素材库 <span className="asset-count">({assets.length})</span></strong>
-      <button className="btn small" disabled={busy} onClick={()=>perform(addAssets())}>＋ 添加素材</button></header>
+    <header><strong>{t("素材库 ")}<span className="asset-count">({assets.length})</span></strong>
+      <button className="btn small" disabled={busy} onClick={()=>perform(addAssets())}>{t("＋ 添加素材")}</button></header>
     {assets.map(a=><button type="button" key={a.id} className="asset-card" title={basename(a.media.path)}
       aria-pressed={selected.includes(a.id)} data-selected={selected.includes(a.id)} aria-haspopup="menu"
       draggable={!a.missing&&!busy} onDragEnd={()=>onDragAssets([])} onDragStart={e=>startDrag(e,a.id)}
       onContextMenu={e=>{e.preventDefault();openMenu(a.id,e.clientX,e.clientY,e.currentTarget);}}
       onKeyDown={e=>{if(e.key==="ContextMenu"||(e.shiftKey&&e.key==="F10")){e.preventDefault();const r=e.currentTarget.getBoundingClientRect();openMenu(a.id,r.left+12,r.bottom,e.currentTarget);}}}
       onClick={e=>choose(a.id,e.shiftKey,e.metaKey||e.ctrlKey)}>
-      <span className="asset-thumb">{/\.(png|jpe?g|webp)$/i.test(a.media.path)&&!a.missing?<img alt="" src={"rcmedia://media/"+encodeURIComponent(a.media.path)}/>:a.media.video&&!a.missing?<video muted preload="metadata" onLoadedMetadata={e=>{e.currentTarget.currentTime=Math.min(.1,e.currentTarget.duration/2);}} src={"rcmedia://media/"+encodeURIComponent(a.media.path)}/>:a.missing?"失联":"音频"}<small>{clockLabel(a.media.durationSec)}</small></span>
-      <strong>{basename(a.media.path)}</strong><span className="asset-duration">时长：{clockLabel(a.media.durationSec,true)}{preparing.has(a.media.path)?" · 准备中":""}</span>
+      <span className="asset-thumb">{/\.(png|jpe?g|webp)$/i.test(a.media.path)&&!a.missing?<img alt="" src={"rcmedia://media/"+encodeURIComponent(a.media.path)}/>:a.media.video&&!a.missing?<video muted preload="metadata" onLoadedMetadata={e=>{e.currentTarget.currentTime=Math.min(.1,e.currentTarget.duration/2);}} src={"rcmedia://media/"+encodeURIComponent(a.media.path)}/>:a.missing?t("失联"):t("音频")}<small>{clockLabel(a.media.durationSec)}</small></span>
+      <strong>{basename(a.media.path)}</strong><span className="asset-duration">{t("时长：")}{clockLabel(a.media.durationSec,true)}{preparing.has(a.media.path)?t(" · 准备中"):""}</span>
     </button>)}
     {menu&&<div ref={popup} role="menu" onKeyDown={e=>{
         const buttons=Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
         if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();buttons[(buttons.indexOf(document.activeElement as HTMLButtonElement)+(e.key==="ArrowDown"?1:-1)+buttons.length)%buttons.length]?.focus();}
         if(e.key==="Tab")setMenu(null);
       }} className="asset-menu" style={{left:menu.x,top:menu.y}} onClick={closeMenu}>
-      <button role="menuitem" disabled={busy} onClick={()=>perform(insertClips(menu.ids))}>加入轨道（{menu.ids.length}）</button>
-      {menu.ids.length===1&&assets.find(a=>a.id===menu.ids[0])?.missing&&<button role="menuitem" onClick={()=>perform(relink(menu.ids[0]))}>重新定位</button>}
-      <button role="menuitem" disabled={busy} onClick={()=>{removeLibraryAssets(menu.ids);setPicked([]);anchor.current=null;}}>从素材库移除（{menu.ids.length}）</button>
+      <button role="menuitem" disabled={busy} onClick={()=>perform(insertClips(menu.ids))}>{t("加入轨道（")}{menu.ids.length}）</button>
+      {menu.ids.length===1&&assets.find(a=>a.id===menu.ids[0])?.missing&&<button role="menuitem" onClick={()=>perform(relink(menu.ids[0]))}>{t("重新定位")}</button>}
+      <button role="menuitem" disabled={busy} onClick={()=>{removeLibraryAssets(menu.ids);setPicked([]);anchor.current=null;}}>{t("从素材库移除（")}{menu.ids.length}）</button>
     </div>}
   </div>;
 }

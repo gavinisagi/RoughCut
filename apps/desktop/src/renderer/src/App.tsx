@@ -1,3 +1,4 @@
+import {statusText,t} from "./interface-language";
 import {batch} from "./batch-edit";
 import {SpokenCard} from "./components/ParamsPanel";
 import {ProjectTrack,ProjectLibrary} from "./components/ProjectTrack";
@@ -12,7 +13,10 @@ import { TrimWorkspace } from "./components/TrimWorkspace";
 import { ExportDialog } from "./components/ExportDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 
+import {useInterfaceLanguage} from "./interface-language";
+
 export function App() {
+  useInterfaceLanguage(s=>s.language);
   const multi=batch(s=>s.selection);
   const [dragAssets,setDragAssets]=useState<string[]>([]);
   const hasAssets=project(p=>!!p.assets.length);
@@ -95,15 +99,15 @@ export function App() {
       <TopBar />
       {error && (
         <div className="banner error">
-          <span>{error}</span>
-          <button onClick={dismissError}>关闭</button>
+          <span>{error && statusText(error)}</span>
+          <button onClick={dismissError}>{t("关闭")}</button>
         </div>
       )}
-      {loading && <div className="banner loading">{loading}</div>}
+      {loading && <div className="banner loading">{statusText(loading)}</div>}
       <div className="project-workspace">
         <ProjectLibrary onDragAssets={setDragAssets}/>
         {session ? <TrimWorkspace multi={multi}/> : multi ? <SpokenCard/> : hasAssets
-          ? <div className="empty-state">从素材库拖入片段，选择轨道片段开始剪辑</div>
+          ? <div className="empty-state">{t("从素材库拖入片段，选择轨道片段开始剪辑")}</div>
           : <EmptyState/>}
       </div>
 
@@ -126,10 +130,10 @@ function EmptyState() {
       }}
     >
       <div className="empty-card">
-        <h1 className="empty-logo">剪辑你的口播视频</h1>
-        <p className="empty-sub">看波形收紧停顿，让 AI 根据字幕找出重复表达。</p>
-        <button className="btn primary big" onClick={() => perform(addAssets())} disabled={!!loading}>导入口播素材</button>
-        <p className="empty-hint">也可以把视频或音频拖到这里</p>
+        <h1 className="empty-logo">{t("剪辑你的口播视频")}</h1>
+        <p className="empty-sub">{t("看波形收紧停顿，让 AI 根据字幕找出重复表达。")}</p>
+        <button className="btn primary big" onClick={() => perform(addAssets())} disabled={!!loading}>{t("导入口播素材")}</button>
+        <p className="empty-hint">{t("也可以把视频或音频拖到这里")}</p>
       </div>
     </div>
   );
