@@ -1,18 +1,27 @@
 # RoughCut
 
-[简体中文](README.zh-CN.md)
+[![CI](https://github.com/gavinisagi/RoughCut/actions/workflows/spec-visuals.yml/badge.svg)](https://github.com/gavinisagi/RoughCut/actions/workflows/spec-visuals.yml) [![Node.js 20+](https://img.shields.io/badge/Node.js-20%2B-417e38)](package.json) [![MIT License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+[简体中文](README.zh-CN.md) · [Cut for agents](#cut-for-agents) · [Desktop editing](#desktop-editing) · [Run from source](#run-from-source)
 
 RoughCut edits talking-head video and spoken audio. An agent can pass it a recording and get back a finished cut in one command. The desktop editor adds a timeline for reviewing cuts, correcting captions and arranging multiple clips.
 
 ## Cut for agents
 
 ```sh
-roughcut cut "input.mp4" -o "final.mp4" --result
+roughcut cut "docs/examples/Studio-take.mp4" -o "final.mp4" --result
 ```
 
-This detects pauses, shortens them to the target gap using room tone from the recording, and exports the cut. Set `--target-gap 0.5` for a half-second gap. For a standalone audio file, use `--audio final.wav`; you can also request both outputs in one call.
+![Source and export waveforms on a shared time scale](docs/images/studio-cut.png)
 
-Wait for the process to exit and parse stdout as one JSON document. On success (exit 0), return the file at `artifacts.output` for `-o`, or `artifacts.audio` for `--audio`. Example response:
+*Two spoken lines, one cut. RoughCut removed 1.290 s between the lines. The 5.379 s source exported to a 4.124 s MP4.*
+
+[Original take](docs/examples/Studio-take.mp4) · [Finished cut](docs/examples/Studio-cut.mp4)
+
+Parse stdout as one JSON document. On exit 0, return the file at `artifacts.output`. For audio alone, use `--audio final.wav` and read `artifacts.audio`.
+
+<details>
+<summary>Result format, errors and other CLI commands</summary>
 
 ```json
 {
@@ -23,7 +32,7 @@ Wait for the process to exit and parse stdout as one JSON document. On success (
     "audio": null,
     "report": "/work/final.mp4.report.json"
   },
-  "durationSec": 2.315
+  "durationSec": 4.124
 }
 ```
 
@@ -37,6 +46,38 @@ Artifact paths are absolute. The report records cut intervals and timing. Unrequ
 | Export an edited plan | `roughcut cut input.mp4 --plan plan.json -o final.mp4 --result` |
 | Transcribe and flag possible retakes for review | `roughcut transcribe input.mp4 --review -o reviewed.json --json` |
 
+</details>
+
+## Desktop editing
+
+### Import the take
+
+Run `npm run dev:desktop` from a built checkout. Choose **添加素材** in the library, open `docs/examples/Studio-take.mp4`, then drag its card onto the main track. Select the clip to inspect it. For several takes, arrange them in speaking order before reviewing the joins.
+
+![RoughCut showing Studio-take.mp4 in the library, the presenter in the preview and two phrases on the waveform](docs/images/studio-workspace.jpg)
+
+*The editor shows the same take as the CLI example. The flat stretch between phrases is the pause highlighted above. The clip uses a generated presenter still and synthesized narration.*
+
+### Tighten the pauses
+
+Select a clip and open **粗剪** (rough cut) in the inspector. The target gap controls how long a shortened pause sounds. The minimum pause and silence threshold control which gaps are candidates. Analyze, audition the joins, then disable any cut that removes a deliberate beat. Confirm the rough cut to continue editing on the shortened timeline.
+
+<img src="docs/images/rough-cut-controls.png" alt="Rough-cut inspector with target gap, minimum pause, silence threshold and speech padding controls" width="400">
+
+*The example targets a 0.30-second gap and considers pauses of at least 0.45 seconds.*
+
+### Review speech and captions
+
+Run transcription on the selected clips. Audition suggested retakes against the recording before accepting them. For a precise manual cut, select the words or drag a waveform range, adjust its edges and listen across the join. In the captions inspector you can correct one line or replace a recurring term throughout the captions. Save the project to resume with the same track order and edits.
+
+### Compose and deliver
+
+To show a slide or illustration behind the speaker, add an image or video on the background lane and frame the speaker in a circular inset for that interval. Play across clip boundaries to check the composition and caption timing. Choose **导出成片** to render the sequence, or **仅字幕** to save an SRT timed to the edited track.
+
+<img src="docs/images/subtitle-export.png" alt="Export dialog with subtitles only selected, two timeline captions and project.srt as the filename" width="560">
+
+*The SRT covers the whole track. The dialog shows the final caption count before saving.*
+
 ## Run from source
 
 Use Node.js 20 or newer and put FFmpeg and ffprobe on PATH. From the repository root:
@@ -48,14 +89,5 @@ node packages/cli/bin/roughcut.js capabilities
 ```
 
 Use `node packages/cli/bin/roughcut.js` wherever the examples say `roughcut`, or run `npm link -w @roughcut/cli` to install the short command. For transcription, provide whisper.cpp's `whisper-cli` on PATH and a local model via `ROUGHCUT_WHISPER_MODEL`. Pause cutting works with FFmpeg alone (including ffprobe).
-
-## Desktop editing
-
-Start the editor with `npm run dev:desktop` after building. A typical session goes from imported clips to a reviewed timeline and then to export.
-
-- **Assemble the timeline.** Add multiple sources, split or reorder clips, and save the project to resume later. Select several clips to run rough or fine editing in a batch.
-- **Review cuts by ear.** Adjust pause detection, audition a join, and keep or disable individual cuts. Select a range in the waveform or transcript to make a manual cut. Confirm the rough cut before continuing on the shortened timeline.
-- **Edit speech and captions.** Transcribe locally, review suggested retakes, and correct captions individually or by text replacement. Export the final timeline's subtitles as an SRT file.
-- **Compose and export.** Place the speaker over a still or video background, adjust framing by interval, preview the sequence and export the finished track.
 
 [Editing specifications](openspec/specs/) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
