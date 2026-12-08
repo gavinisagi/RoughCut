@@ -12,7 +12,7 @@ RoughCut edits talking-head video and spoken audio. An agent can pass it a recor
 roughcut cut "docs/examples/Studio-take.mp4" -o "final.mp4" --result
 ```
 
-![Source and export waveforms on a shared time scale](docs/images/studio-cut.png)
+![Source and export waveforms on a shared time scale](docs/images/en/studio-cut.png)
 
 *Two spoken lines, one cut. RoughCut removed 1.290 s between the lines. The 5.379 s source exported to a 4.124 s MP4.*
 
@@ -56,7 +56,7 @@ Use the language selector in the top bar to switch between English and Simplifie
 
 Run `npm run dev:desktop` from a built checkout. Choose **Add media** in the library, open `docs/examples/Studio-take.mp4`, then drag its card onto the main track. Select the clip to inspect it. For several takes, arrange them in speaking order before reviewing the joins.
 
-![RoughCut showing Studio-take.mp4 in the library, the presenter in the preview and two phrases on the waveform](docs/images/studio-workspace.jpg)
+![RoughCut showing Studio-take.mp4 in the library, the presenter in the preview and two phrases on the waveform](docs/images/en/studio-workspace.jpg)
 
 *The editor shows the same take as the CLI example. The flat stretch between phrases is the pause highlighted above. The clip uses a generated presenter still and synthesized narration.*
 
@@ -64,7 +64,7 @@ Run `npm run dev:desktop` from a built checkout. Choose **Add media** in the lib
 
 Select a clip and open **Rough cut** in the inspector. The target gap controls how long a shortened pause sounds. The minimum pause and silence threshold control which gaps are candidates. Analyze, audition the joins, then disable any cut that removes a deliberate beat. Confirm the rough cut to continue editing on the shortened timeline.
 
-<img src="docs/images/rough-cut-controls.png" alt="Rough-cut inspector with target gap, minimum pause, silence threshold and speech padding controls" width="400">
+<img src="docs/images/en/rough-cut-controls.png" alt="Rough-cut inspector with target gap, minimum pause, silence threshold and speech padding controls" width="400">
 
 *The example targets a 0.30-second gap and considers pauses of at least 0.45 seconds.*
 
@@ -76,7 +76,7 @@ Run transcription on the selected clips. Audition suggested retakes against the 
 
 To show a slide or illustration behind the speaker, add an image or video on the background lane and frame the speaker in a circular inset for that interval. Play across clip boundaries to check the composition and caption timing. Choose **Export video** to render the sequence, or **Subtitles only** to save an SRT timed to the edited track.
 
-<img src="docs/images/subtitle-export.png" alt="Export dialog with subtitles only selected, two timeline captions and project.srt as the filename" width="560">
+<img src="docs/images/en/subtitle-export.png" alt="Export dialog with subtitles only selected, two timeline captions and project.srt as the filename" width="560">
 
 *The SRT covers the whole track. The dialog shows the final caption count before saving.*
 
