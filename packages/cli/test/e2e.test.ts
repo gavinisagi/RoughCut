@@ -283,3 +283,31 @@ process.stdin.on("end", () => require("node:fs").writeFileSync(process.argv[proc
   expect(readFileSync(planPath, "utf8")).toBe(source);
   expect(readFileSync(reviewedPath, "utf8")).toBe(previous);
 });
+
+it("discovers a cut and returns paths to finished artifacts", () => {
+  const catalog = JSON.parse(runCli(["capabilities"]).stdout);
+  const command = catalog.commands.find((item: {name:string}) => item.name === "cut");
+  const output = join(dir, "agent final.mp4");
+  const args = command.example.map((arg: string) => arg === "input.mp4" ? inputPath : arg === "final.mp4" ? output : arg);
+  const run = runCli(args);
+  expect(run.status).toBe(0);
+  const result = JSON.parse(run.stdout);
+  expect(result).toMatchObject({protocolVersion:1,ok:true,artifacts:{output,audio:null,report:output+".report.json"}});
+  expect(existsSync(output)).toBe(true);
+  expect(JSON.parse(readFileSync(result.artifacts.report,"utf8")).export.output).toBe(output);
+  expect(result.durationSec).toBeGreaterThan(0);
+  expect(result.durationSec).toBeLessThan(DURATION);
+});
+
+it("reports a standalone audio export and structured failures", () => {
+  const audio = join(dir,"agent.wav");
+  const run = runCli(["cut", inputPath, "--audio", audio, "--result"]);
+  expect(run.status).toBe(0);
+  expect(JSON.parse(run.stdout).artifacts).toMatchObject({output:null,audio});
+  expect(existsSync(audio)).toBe(true);
+  for (const args of [["cut", inputPath, "--result"], ["cut",join(dir,"absent.mp4"),"-o",audio,"--result"]]) {
+    const failed = runCli(args);
+    expect(failed.status).not.toBe(0);
+    expect(JSON.parse(failed.stdout)).toMatchObject({ok:false,error:{code:"COMMAND_FAILED",message:expect.any(String)}});
+  }
+});
