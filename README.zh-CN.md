@@ -1,6 +1,6 @@
 # RoughCut · 粗剪
 
-[![CI](https://github.com/gavinisagi/RoughCut/actions/workflows/spec-visuals.yml/badge.svg)](https://github.com/gavinisagi/RoughCut/actions/workflows/spec-visuals.yml) [![Workflow: OpenSpec](https://img.shields.io/badge/workflow-OpenSpec-2563eb)](CONTRIBUTING.md#spec-driven-changes) [![Node.js 20+](https://img.shields.io/badge/Node.js-20%2B-417e38)](package.json) [![MIT License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![CI](https://github.com/gavinisagi/RoughCut/actions/workflows/spec-visuals.yml/badge.svg)](https://github.com/gavinisagi/RoughCut/actions/workflows/spec-visuals.yml) [![规格维护：OpenSpec](https://img.shields.io/badge/%E8%A7%84%E6%A0%BC%E7%BB%B4%E6%8A%A4-OpenSpec-2563eb)](CONTRIBUTING.md#spec-driven-changes) [![Node.js 20+](https://img.shields.io/badge/Node.js-20%2B-417e38)](package.json) [![MIT 许可证](https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-MIT-blue)](LICENSE)
 
 [English](README.md) · [Agent 剪辑](#cut-for-agents--让-agent-直接交付成片) · [桌面剪辑](#桌面剪辑) · [从源码运行](#从源码运行)
 
@@ -12,7 +12,7 @@ RoughCut 用于剪辑口播视频和语音录音。Agent 传入素材，一条�
 roughcut cut "docs/examples/Studio-take.mp4" -o "final.mp4" --result
 ```
 
-![原片和成片在同一时间刻度上的波形，棕色标记被删停顿](docs/images/studio-cut.png)
+![原片和成片在同一时间刻度上的波形，棕色标记被删停顿](docs/images/zh-CN/studio-cut.png)
 
 *两句口播，一处剪辑。RoughCut 从句间剪去 1.290 秒，5.379 秒原片导出为 4.124 秒 MP4。*
 
@@ -56,7 +56,7 @@ roughcut cut "docs/examples/Studio-take.mp4" -o "final.mp4" --result
 
 在已构建的仓库中运行 `npm run dev:desktop`。点击素材库的**添加素材**，打开 `docs/examples/Studio-take.mp4`，再将素材卡片拖到主轨。点选片段即可在右侧检查器操作。如果有多条录制素材，先按讲述顺序排列，再试听接点。
 
-![实机编辑器已导入 Studio-take.mp4，预览区显示主持人，下方主轨波形分为两段语音](docs/images/studio-workspace.jpg)
+![实机编辑器已导入 Studio-take.mp4，预览区显示主持人，下方主轨波形分为两段语音](docs/images/zh-CN/studio-workspace.jpg)
 
 *这里打开的是上方 CLI 示例的原片。两段语音之间的平坦区域，对应前后对照图中标出的停顿。演示素材使用合成主持人静帧与语音合成旁白。*
 
@@ -64,7 +64,7 @@ roughcut cut "docs/examples/Studio-take.mp4" -o "final.mp4" --result
 
 选择主轨片段，在检查器中打开**粗剪**。「目标停顿」决定剪完留多长的气口，「最短停顿」和「静音阈值」决定哪些停顿会被选中。分析后逐个试听接点，遇到刻意留白的地方就禁用该切点。确认粗剪后，可以沿收紧的时间线继续精剪。
 
-<img src="docs/images/rough-cut-controls.png" alt="粗剪检查器中的目标停顿、最短停顿、静音阈值和段首段尾保留参数" width="400">
+<img src="docs/images/zh-CN/rough-cut-controls.png" alt="粗剪检查器中的目标停顿、最短停顿、静音阈值和段首段尾保留参数" width="400">
 
 *图中将目标停顿设为 0.30 秒，最短停顿设为 0.45 秒。两项参数分别控制剪后节奏和检测范围。*
 
@@ -76,7 +76,7 @@ roughcut cut "docs/examples/Studio-take.mp4" -o "final.mp4" --result
 
 需要边讲边展示图片或视频时，将素材放入背景轨，为对应区间圈选人物圆窗并调整位置。连续播放主轨，检查跨片段的画面与字幕衔接。点击**导出成片**生成媒体；只需交付字幕时，在导出面板选择**仅字幕**，即可保存与成片时间对齐的 SRT。
 
-<img src="docs/images/subtitle-export.png" alt="仅字幕导出面板，显示主轨有两条字幕，文件名为 project.srt" width="560">
+<img src="docs/images/zh-CN/subtitle-export.png" alt="仅字幕导出面板，显示主轨有两条字幕，文件名为 project.srt" width="560">
 
 *字幕导出覆盖整条主轨。保存前可以在面板中核对有效字幕条数和文件名。*
 
