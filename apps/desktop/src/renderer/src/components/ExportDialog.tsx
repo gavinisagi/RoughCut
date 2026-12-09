@@ -3,19 +3,20 @@ import { useEffect, useMemo, useState } from "react";
 import { useStore } from "../store";
 import { basename, fmtTime } from "../util";
 
-import {projectSubtitles} from "@roughcut/core/pure";
+import {projectCues} from "../project-captions";
+import {projectSubtitles,subtitleDocument} from "@roughcut/core/pure";
 import {project} from "../project";
 import {renderTrack} from "../project-actions";
 
 export function ExportDialog(){
-  const {clips,name}=project();
+  const {clips,name,captionChanges}=project();
   const plan=useStore(s=>s.plan), session=useStore(s=>s.session);
   const mediaState=useStore(s=>s.exportState);
   const [mode,setMode]=useState<"media"|"srt">("media");
   const [busy,setBusy]=useState(false),[error,setError]=useState(""),[saved,setSaved]=useState("");
   const [file,setFile]=useState((name||basename(plan?.input.path??"").replace(/\.[^.]+$/,"")||t("成片"))+".srt");
   const [approved,setApproved]=useState("");
-  const captions=useMemo(()=>projectSubtitles(clips.length?clips.flatMap(c=>c.plan?[c.plan]:[]):plan?[plan]:[]),[clips,plan]);
+  const captions=useMemo(()=>captionChanges?subtitleDocument(projectCues(clips,captionChanges)):projectSubtitles(clips.length?clips.flatMap(c=>c.plan?[c.plan]:[]):plan?[plan]:[]),[clips,plan,captionChanges]);
   const missing=clips.some(c=>!c.plan);
   const track=clips.length>1 || (!!clips.length && !session?.media.audio);
   const locked=busy||mediaState.running;
@@ -33,11 +34,6 @@ export function ExportDialog(){
       if(write){await window.roughcut.writeSubtitles(path,captions.text);setSaved(path);}
     }catch(e){setError(t("字幕保存失败，请检查保存位置后重试。")+String(e));}finally{setBusy(false);}
   }
-  async function exportTrack(){
-    setBusy(true);setError("");
-    try{const path=await renderTrack(false);if(path){await window.roughcut.reveal(path);useStore.getState().setExportState({open:false});}}
-    catch(e){setError(String(e));}finally{setBusy(false);}
-  }
   return <div className="modal-backdrop" onClick={close}><div className="modal" role="dialog" aria-label={t("导出")} onClick={e=>e.stopPropagation()}>
     <h3 className="card-title">{t("导出")}</h3>
     {!saved&&!mediaState.done&&<div className="export-modes">{(["media","srt"] as const).map(value=><button key={value} disabled={locked}
@@ -45,13 +41,13 @@ export function ExportDialog(){
     {mode==="srt"?(saved?<><p>{t("字幕已导出")}</p><p className="mono">{saved}</p><div className="modal-actions"><button className="btn" onClick={()=>void window.roughcut.reveal(saved)}>{t("打开所在文件夹")}</button><button className="btn primary" onClick={close}>{t("完成")}</button></div></>:
     <><p>{t("主轨道 · ")}{captions.count}{t(" 条字幕")}</p><label className="field"><span>{t("SubRip 字幕（.srt）")}</span><div className="path-row"><input aria-label={t("字幕文件名")} value={file} disabled={busy} onChange={e=>{setApproved("");setFile(e.target.value);}}/><button className="btn" disabled={busy} onClick={()=>void subtitleAction(false)}>{t("浏览")}</button></div></label>
     {(missing||!captions.count)&&<p>{missing?t("请先定位或打开缺失的轨道片段"):t("当前主轨道没有可导出的字幕")}</p>}<div className="modal-actions"><button className="btn" disabled={busy} onClick={close}>{t("取消")}</button><button className="btn primary" disabled={busy||missing||!captions.count||!file.trim()} onClick={()=>void subtitleAction(true)}>{t("导出字幕")}</button></div></>):
-    track?<div className="modal-actions"><button className="btn" disabled={busy} onClick={close}>{t("取消")}</button><button className="btn primary" disabled={busy} onClick={()=>void exportTrack()}>{t("开始导出")}</button></div>:<MediaExport/>}
+    <MediaExport track={track}/>}
     {error&&<p role="alert" className="banner error">{error && statusText(error)}</p>}
   </div></div>;
 }
 
-function MediaExport() {
-  const session = useStore((s) => s.session);
+function MediaExport({track}:{track:boolean}) {
+  const {clips}=project();
   const plan = useStore((s) => s.plan);
   const exportState = useStore((s) => s.exportState);
   const setExportState = useStore((s) => s.setExportState);
@@ -60,19 +56,32 @@ function MediaExport() {
   const [output, setOutput] = useState("");
   const [crf, setCrf] = useState(18);
   const [preset, setPreset] = useState("veryfast");
-  const [alsoAudio, setAlsoAudio] = useState(true);
+  const [alsoAudio, setAlsoAudio] = useState(!track);
+  const first=track?clips.find(c=>c.plan)?.plan:plan;
 
   useEffect(() => {
-    if (session && !output) {
-      const base = session.media.path.replace(/\.[^.]+$/, "") + "_rough";
-      setOutput(base + (session.media.video ? ".mp4" : ".wav"));
+    if (first && !output) {
+      const base = first.input.path.replace(/\.[^.]+$/, "") + "_rough";
+      setOutput(base + (track||first.input.video ? ".mp4" : ".wav"));
     }
-  }, [session, output]);
+  }, [first,track,output]);
 
-  if (!session || !plan) return null;
+  if(!first)return null;
   const { running, ratio, done, error } = exportState;
   // Audio-only sources have no video to encode: export an audio file instead.
-  const audioOnly = !session.media.video;
+  const audioOnly = !track && !first.input.video;
+  const stats=track?clips.reduce((sum,c)=>({originalDuration:sum.originalDuration+(c.plan?.sourceRange?c.plan.sourceRange[1]-c.plan.sourceRange[0]:c.plan?.stats.originalDuration??0),
+    outputDuration:sum.outputDuration+(c.plan?.stats.outputDuration??0),cutCount:sum.cutCount+(c.plan?.stats.cutCount??0)}),
+    {originalDuration:0,outputDuration:0,cutCount:0}):first.stats;
+  async function submit(){
+    if(!track)return runExport({output:output.trim(),alsoAudio,crf,preset});
+    setExportState({running:true,ratio:0,done:null,error:null});
+    const dest=output.trim(),audioOutput=alsoAudio?dest.replace(/\.mp4$/i,"")+".wav":undefined;
+    try{
+      await renderTrack(false,{output:dest,crf,preset,audioOutput});
+      setExportState({running:false,ratio:1,done:{output:dest,audioOutput:audioOutput??null,reportPath:null}});
+    }catch(error){setExportState({running:false,error:String(error)});}
+  }
   const ext = (output.match(/\.[^.]+$/)?.[0] ?? ".wav").toLowerCase();
   const setExt = (next: string) =>
     setOutput(output.replace(/\.[^.]+$/, "") + next);
@@ -91,8 +100,8 @@ function MediaExport() {
         {!done && (
           <>
             <div className="export-summary mono">
-              {fmtTime(plan.stats.originalDuration)} → {fmtTime(plan.stats.outputDuration)} ·{" "}
-              {plan.stats.cutCount}{t(" 处切点 ")}</div>
+              {fmtTime(stats.originalDuration)} → {fmtTime(stats.outputDuration)} ·{" "}
+              {stats.cutCount}{t(" 处切点 ")}</div>
             <label className="field">
               <span>{t("输出文件")}</span>
               <div className="path-row">
@@ -155,7 +164,7 @@ function MediaExport() {
               <button
                 className="btn primary"
                 disabled={running || !output.trim()}
-                onClick={() => void runExport({ output: output.trim(), alsoAudio, crf, preset })}
+                onClick={() => void submit()}
               >
                 {running ? t("导出中 …") : t("开始导出")}
               </button>

@@ -1,4 +1,4 @@
-import {bg,splitBackground} from "../background";
+import {bg,commitBlock,splitBackground} from "../background";
 import {clipEnd} from "@roughcut/core/pure";
 import {selectedClips,statusText,t} from "../interface-language";
 import {BackgroundLane} from "./BackgroundLane";
@@ -9,7 +9,7 @@ import {batch,runBatch} from "../batch-edit";
 import {useEffect,useRef,useState,type DragEvent} from "react";
 import {instanceSourceTime} from "@roughcut/core/pure";
 import {project} from "../project";
-import {addAssets,insertClips,moveClip,perform,relink,removeLibraryAssets,removeClip,renderTrack,selectClip,splitClip} from "../project-actions";
+import {addAssets,deleteSelectedClips,insertClips,moveClip,perform,relink,removeLibraryAssets,removeClip,renderTrack,selectClip,splitClip} from "../project-actions";
 import {preparingMedia,useStore} from "../store";
 import {basename,clockLabel,fmtTime} from "../util";
 
@@ -119,6 +119,16 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
   const background=project(s=>s.backgrounds.find(b=>b.id===backgroundId));
   const [pickedMain,setPickedMain]=useState<string|null>(null);
   const mainTarget=clips.some(c=>c.id===pickedMain)?pickedMain:selected;
+  const deletion=useRef<HTMLDialogElement>(null);
+  const [targets,setTargets]=useState<{ids:string[];background:boolean}|null>(null);
+  useEffect(()=>{if(targets)deletion.current?.showModal();},[targets]);
+  function deleteKey(e:React.KeyboardEvent){
+    if(!["Delete","Backspace"].includes(e.key)||e.repeat||busy||targets||!(e.target instanceof Element)||
+      e.target.closest("input,textarea,[contenteditable=true],dialog"))return;
+    const ids=backgroundId?[backgroundId]:selection??(mainTarget?[mainTarget]:[]);
+    if(!ids.length)return;
+    e.preventDefault();setTargets({ids,background:!!backgroundId});
+  }
   const canSplit=!busy && (backgroundId ? !!background && cursor>background.start+.001 && cursor<clipEnd(background)-.001 : mainTarget===selected && !selection && !!currentPlan && offset>.001 && offset<currentPlan.stats.outputDuration-.001);
   function split(){
     if(background){splitBackground(background,cursor);return;}
@@ -144,8 +154,23 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
     await single(clip.id);
     if(project.getState().selected===clip.id)useStore.getState().seek(instanceSourceTime(clip.plan,time));
   }
+  const [seamChoices,setSeamChoices]=useState<{indices:number[];x:number;y:number}|null>(null);
+  const markerGroups:{x:number;indices:number[]}[]=[];
+  if(smoothSeams)parts.forEach((part,index)=>{
+    const x=part.offset*pixelsPerSecond;
+    if(!joins[index]||x<scroll-10||x>scroll+width)return;
+    const group=markerGroups.at(-1);
+    if(group&&x-group.x<10)group.indices.push(index);else markerGroups.push({x,indices:[index]});
+  });
   let end=0;
-  return <section className="project-dock" data-multiselect={!!selection}>
+  return <section onKeyDown={deleteKey} className="project-dock" data-multiselect={!!selection}>
+    {targets&&<dialog className="modal delete-selection" ref={deletion} onClose={()=>setTargets(null)}>
+      <h3>{t("删除片段")}</h3><p>{targets.background?t("背景轨"):t("主轨道")} · {targets.ids.length}{t(" 个片段")}</p>
+      <div className="modal-actions"><button autoFocus className="btn" onClick={()=>deletion.current?.close()}>{t("取消")}</button>
+      <button className="btn primary" onClick={()=>{
+        if(targets.background){const b=project.getState().backgrounds.find(v=>v.id===targets.ids[0]);if(b)commitBlock(b,null);}
+        else perform(deleteSelectedClips(targets.ids));deletion.current?.close();
+      }}>{t("确认删除")}</button></div></dialog>}
     <div className="project-row"><strong title={t("⌘/Ctrl 单击多选，Shift 单击连续选择")}>{backgroundId?t("背景轨"):selectedClips(picked.length,true)}</strong><div ref={viewport} onScroll={e=>setScroll(e.currentTarget.scrollLeft)} className="track-clips" onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setCaret(null);}} onDragOver={e=>{e.preventDefault();if(e.target===e.currentTarget)setCaret("end");}} onDrop={e=>drop(e)} onDragEnd={()=>setCaret(null)}>
     <div className="track-sheet" style={{backgroundSize:(tick*pixelsPerSecond)+"px 100%",width:Math.max(width,total*pixelsPerSecond,(caret?insertion+dragDuration:0)*pixelsPerSecond)}}
       onDragOver={e=>{if(e.target===e.currentTarget){e.preventDefault();setCaret("end");}}}>
@@ -171,17 +196,18 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
     })}
     {smoothSeams && parts.map((p,i)=>{
       const x=p.offset*pixelsPerSecond,w=(p.b-p.a)*pixelsPerSecond;
-      if(x+w<scroll||x>scroll+width)return null;
+      if(w<22||x+w<scroll||x>scroll+width)return null;
       return <span key={i} className="seam-part" style={{left:x,width:w}}
         aria-label={(t("第 ") + (i+1) + t(" 段，原片 ") + (fmtTime(p.a)) + t(" 至 ") + (fmtTime(p.b)))}>{i+1} · {fmtTime(p.a)} – {fmtTime(p.b)}</span>;
     })}
-    {smoothSeams && parts.map((p,i)=>{
-      const x=p.offset*pixelsPerSecond;
-      if(x<scroll-10||x>scroll+width+10)return null;
-      return joins[i]?<button key={i} className="seam-pin" style={{left:x}} title={t("试听接缝 · ")+fmtTime(p.offset)}
-        aria-label={t("试听接缝 ")+fmtTime(p.offset)} onClick={()=>{useStore.getState().stopPlayback();setListen(i);}}/>:
-        <span key={i} className="seam-divider" style={{left:x}}/>;
-    })}
+    {markerGroups.map(({x,indices})=><button key={indices[0]} className="seam-pin"
+      style={{left:x,width:Math.min(10,total*pixelsPerSecond-x)}} title={t("试听接缝 · ")+fmtTime(parts[indices[0]].offset)}
+      aria-label={t("试听接缝 ")+indices.map(i=>fmtTime(parts[i].offset)).join(", ")} onClick={e=>{
+        useStore.getState().stopPlayback();
+        if(indices.length===1){setListen(indices[0]);return;}
+        const r=e.currentTarget.getBoundingClientRect();
+        setSeamChoices({indices,x:Math.min(r.left,innerWidth-170),y:Math.min(r.bottom,innerHeight-160)});
+      }}/>)}
     {!clips.length && !caret && <div className="track-hint">{t("拖素材到这里开始剪辑")}</div>}
     {caret && dragDuration>0 && <div className="track-ghost" style={{left:insertion*pixelsPerSecond,width:dragDuration*pixelsPerSecond}}>{dragged.map((a,i)=>{const shift=dragged.slice(0,i).reduce((sum,item)=>sum+item.media.durationSec,0)*pixelsPerSecond;return <div className="ghost-strip" key={a.id} style={{left:shift}}><TrackStrip media={a.media} left={insertion*pixelsPerSecond+shift} scroll={scroll} width={width} scale={pixelsPerSecond}/></div>;})}<strong>{dragged.length===1?basename(dragged[0].media.path):dragged.length+t(" 个素材")}</strong><small>{fmtTime(dragDuration)}</small></div>}
     </div></div>
@@ -191,6 +217,9 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
       onClick={()=>{useStore.getState().stopPlayback();project.setState({smoothSeams:!smoothSeams});}}>{t("平滑接缝")}</button>
     {smoothSeams&&<small>{parts.length}{t(" 段 · ")}{joins.filter(Boolean).length}{t(" 处接缝")}</small>}
     {smoothSeams&&listen!==null&&parts[listen]&&<SeamAudition parts={parts} index={listen} close={closeListen}/>}</div>
+    {seamChoices&&<div className="asset-menu clip-menu" role="menu" style={{left:seamChoices.x,top:seamChoices.y,maxHeight:145,overflowY:"auto"}}
+      onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setSeamChoices(null);}} onKeyDown={e=>{if(e.key==="Escape")setSeamChoices(null);}}>
+      {seamChoices.indices.map((index,i)=><button autoFocus={!i} key={index} onClick={()=>{setSeamChoices(null);setListen(index);}}>{t("试听接缝 ")}{fmtTime(parts[index]?.offset??0)}</button>)}</div>}
     {menu&&<div role="menu" className="asset-menu clip-menu" style={{left:menu.x,top:menu.y}} onClick={()=>setMenu(null)}>
       <button onClick={()=>setScale(scaleOverride===null?24:null)}>{scaleOverride===null?t("实际比例"):t("适配轨道")}</button>
       <button disabled={busy} onClick={()=>perform(removeClip(menu.id))}>{t("移除片段")}</button>

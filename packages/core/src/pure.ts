@@ -11,4 +11,4 @@ export * from "./presenter.js";
 export * from "./caption-text.js";
 
 export * from "./timeline-captions.js";
-export {projectSubtitles} from "./caption-srt.js";
+export {projectSubtitles,subtitleDocument} from "./caption-srt.js";

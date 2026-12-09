@@ -1,3 +1,4 @@
+import {recordEdit} from "../timeline-history";
 import {t} from "../interface-language";
 import {checkedModel,modelHealth} from "../model-health";
 import {AiStatus,type Timing} from "./AiStatus";
@@ -204,17 +205,30 @@ function SegmentReview({stage,setStage,run,locked,configured}:{stage:Stage;setSt
   const [confirmation,setConfirmation]=useState<CutPlan|null>(null);
   const [undo,setUndo]=useState<{before:CutPlan;after:CutPlan;count:number}|null>(null);
   const cuts=recommendedCuts.filter(s=>s.verdict==="drop"&&!s.restoredByUser);
-  const total=pendingFixes+cuts.length;
-  function adopted(){
-    const ids=new Set(segments.map(s=>s.id)), cutIds=new Set(cuts.map(s=>s.id));
-    return withTranscript(plan!,{...transcript,segments:transcript.segments.map(s=>ids.has(s.id)?
-      {...s,dropped:s.dropped||cutIds.has(s.id),captionFixes:s.captionFixes?.map(f=>f.skippedByUser?f:{...f,accepted:true})}:s)});
+  const pendingBoundaries=(transcript.boundaries??[]).filter(m=>!m.accepted&&segments.some(s=>s.id===m.previous)&&segments.some(s=>s.id===m.next));
+  const acceptText=(s:typeof segments[number])=>({...s,captionFixes:s.captionFixes?.map(f=>f.skippedByUser?f:{...f,accepted:true})});
+  const ready=new Map<typeof pendingBoundaries[number],number>();
+  for(const boundary of pendingBoundaries){
+    const index=segments.findIndex(s=>s.id===boundary.next),row=segments[index],left=segments[index-1];
+    if(!row||left?.id!==boundary.previous||row.dropped||left.dropped)continue;
+    const at=mergeBoundary(acceptText(row),boundary.prefix);
+    if(at!==undefined&&at>row.start&&at<=row.end&&plan!.keepSegments.some(([a,b])=>left.end>a&&row.start>=a&&at<=b))ready.set(boundary,at);
   }
-  function applyAll(){
-    if(useStore.getState().plan!==plan||!total)return;
-    const after=adopted();
-    setUndo({before:plan!,after,count:total});setConfirmation(null);
+  const proofCount=pendingFixes+ready.size,unresolved=pendingBoundaries.length-ready.size;
+  const total=proofCount+cuts.length;
+  function adopted(includeCuts=true){
+    const ids=new Set(segments.map(s=>s.id)),cutIds=new Set(includeCuts?cuts.map(s=>s.id):[]);
+    const nextTranscript={...transcript,boundaries:transcript.boundaries?.map(m=>ready.has(m)?{...m,accepted:true,at:ready.get(m)}:m),
+      segments:transcript.segments.map(s=>ids.has(s.id)?{...acceptText(s),dropped:s.dropped||cutIds.has(s.id)}:s)};
+    return cutIds.size?withTranscript(plan!,nextTranscript):{...plan!,transcript:nextTranscript};
+  }
+  function applyAll(includeCuts=true){
+    if(useStore.getState().plan!==plan||!(includeCuts?total:proofCount))return;
+    const after=adopted(includeCuts);
+    setUndo({before:plan!,after,count:includeCuts?total:proofCount});setConfirmation(null);
     useStore.setState({plan:after});
+    recordEdit({valid:redo=>useStore.getState().plan===(redo?plan:after),
+      apply:redo=>useStore.setState({plan:redo?after:plan})});
   }
   const playingId =
     playMode !== "idle"
@@ -232,14 +246,15 @@ function SegmentReview({stage,setStage,run,locked,configured}:{stage:Stage;setSt
   return (
     <div className="review-panel">
       {transcript.reviewedBy&&!locked&&<section className="adopt-summary" aria-label={t("全部建议")}>
+        {unresolved>0&&<small>{unresolved}{t(" 处归并待手动确认")}</small>}
         {undo?.after===plan&&undo?<><span>{t("已采纳 ")}{undo.count}{t(" 项")}</span><button className="btn small" onClick={()=>{useStore.setState({plan:undo.before});setUndo(null);}}>{t("撤销本次采纳")}</button></>:
-          confirmation===plan&&plan?<><span>{t("修正 ")}{pendingFixes}{t(" 处字幕，剪除 ")}{cuts.length}{t(" 段，共缩短 ")}{Math.max(0,plan.stats.outputDuration-adopted().stats.outputDuration).toFixed(1)}{t(" 秒")}</span><button className="btn small" onClick={()=>setConfirmation(null)}>{t("取消")}</button><button className="btn small primary" onClick={applyAll}>{t("确认采纳")}</button></>:
-          <><span>{total?((pendingFixes) + t(" 处字幕修正 · ") + (cuts.length) + t(" 处建议剪除")):t("无待采纳建议")}</span>{total>0&&<button className="btn small primary" onClick={()=>cuts.length?setConfirmation(plan!):applyAll()}>{t("采纳全部 ")}{total}{t(" 项")}</button>}</>}
+          confirmation===plan&&plan?<><span>{t("修正 ")}{proofCount}{t(" 处字幕，剪除 ")}{cuts.length}{t(" 段，共缩短 ")}{Math.max(0,plan.stats.outputDuration-adopted().stats.outputDuration).toFixed(1)}{t(" 秒")}</span><button className="btn small" onClick={()=>setConfirmation(null)}>{t("取消")}</button><button className="btn small primary" onClick={()=>applyAll()}>{t("确认采纳")}</button></>:
+          <><span>{total?((proofCount) + t(" 处字幕校对 · ") + (cuts.length) + t(" 处建议剪除")):unresolved?t("待手动确认"):t("无待采纳建议")}</span>{total>0&&<button className="btn small primary" onClick={()=>cuts.length?setConfirmation(plan!):applyAll()}>{t("采纳全部 ")}{total}{t(" 项")}</button>}</>}
       </section>}
       <details className="ai-details"><summary>{t("查看详情")}</summary>
       {(configured||transcript.proofread)&&<StageNav stage={active} choose={value=>{if(!locked&&!asrError)setStage(value)}} transcribed proofread={!!transcript.proofread}/>}
       <div hidden={active!=="proof"} className="proof-pane">
-        <header className="proof-heading"><strong>{t("字幕校对")}</strong><span>{transcript.proofread ? count+t(" 处建议") : segments.length+t(" 段转录")}</span>{transcript.proofread && <button className="btn small primary bulk-adopt" title={t("采用当前片段所有待处理的文字修正，含待确认项")} disabled={!pendingFixes || !!asrBusy} onClick={()=>useStore.getState().acceptCaptionFixes(segments.map(s=>s.id))}>{pendingFixes?(t("一键采纳（") + (pendingFixes) + "）"):count?t("已全部采纳"):t("暂无文字修正")}</button>}</header>
+        <header className="proof-heading"><strong>{t("字幕校对")}</strong><span>{transcript.proofread ? (count+(transcript.boundaries?.length??0))+t(" 处建议") : segments.length+t(" 段转录")}</span>{transcript.proofread && <button className="btn small primary bulk-adopt" title={t("采用当前片段所有待处理的文字修正，含待确认项")} disabled={!proofCount || !!asrBusy} onClick={()=>applyAll(false)}>{proofCount?(t("一键采纳（") + (proofCount) + "）"):unresolved?t("待手动确认"):count||transcript.boundaries?.length?t("已全部采纳"):t("暂无文字修正")}</button>}</header>
         {!transcript.proofread ? <button className="btn primary wide" disabled={locked||!!asrBusy} onClick={run}>{asrBusy==="proofread" ? t("正在核对全文…") : t("检查语音歧义")}</button> :
           <div className="proof-list">{!count && !transcript.boundaries?.length && <p className="param-note">{t("校对完成，没有修改建议。")}</p>}
           {transcript.boundaries?.map(m=>{

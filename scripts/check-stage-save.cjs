@@ -42,7 +42,7 @@ async function check(win) {
     throw Error("Timed out: "+code+" "+await js("document.body.innerText"));
   };
   await require("./import-test-project.cjs")(js,dir,"project.json",project);
-  await js("document.querySelector('.spoken-card>.spoken-disclosure').click();Array.from(document.querySelectorAll('.spoken-options>.spoken-disclosure')).find(b=>b.textContent.startsWith('粗剪')).click()");
+  await js("Array.from(document.querySelectorAll('.spoken-tabs button')).find(b=>b.textContent==='粗剪').click()");
   const button = "Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='确认粗剪')";
   await wait(button+"?.disabled===false && document.querySelectorAll('.track-item canvas[data-ready]').length===2");
   const jobs = mediaJobs;

@@ -12,16 +12,20 @@ function stamp(seconds: number) {
 
 /** Keep cue numbering and output time continuous across clip instances. */
 export function projectSubtitles(plans: readonly CutPlan[]) {
-  const blocks: string[] = [];
+  const rows:{start:number;end:number;text:string}[]=[];
   let offset = 0;
   for (const plan of plans) {
     for (const cue of timelineCues(plan)) {
       const text = cue.text.trim().replace(/\s*\n\s*/g, " ");
       if (!text) continue;
-      blocks.push(`${blocks.length + 1}\n${stamp(offset + cue.outputStart)} --> ${stamp(offset + cue.outputEnd)}\n${text}\n`);
+      rows.push({start:offset+cue.outputStart,end:offset+cue.outputEnd,text});
     }
     offset += plan.stats.outputDuration;
   }
+  return subtitleDocument(rows);
+}
+export function subtitleDocument(rows:readonly {start:number;end:number;text:string}[]){
+  const blocks=rows.filter(row=>row.text.trim()).map((row,i)=>`${i+1}\n${stamp(row.start)} --> ${stamp(row.end)}\n${row.text.trim()}\n`);
   return {count: blocks.length, text: blocks.join("\n")};
 }
 

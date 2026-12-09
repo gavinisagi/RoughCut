@@ -137,7 +137,8 @@ module.exports=async function checkBatch({js,wait,button,shot,saved,dir,sleep}){
     await js("document.querySelector('.track-item').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true}))");await button("整轨预览");await wait("!!document.querySelector('.modal video')?.src");
     await js("document.querySelector('.modal button').click()");
     const output=path.join(dir,"result.mp4");
-    fs.unlinkSync(output);await button("导出成片");await button("开始导出");
+    fs.unlinkSync(output);await button("导出成片");await js("document.querySelector('.modal .path-row button').click()");await wait("document.querySelector('.modal .path-row input').value.endsWith('result.mp4')");
+  await button("开始导出");await wait("!!document.querySelector('.export-done')");await js("document.querySelector('.modal-actions .primary').click()");
     for(let i=0;i<300&&!fs.existsSync(output);i++)await sleep(50);
     const expected=applied.clips.reduce((total,c)=>total+c.plan.stats.outputDuration,0);
     assert.ok(Math.abs((await probeMedia(output)).durationSec-expected)<.15);

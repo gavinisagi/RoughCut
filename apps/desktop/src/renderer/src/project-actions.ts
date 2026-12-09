@@ -90,7 +90,7 @@ export async function splitClip(id:string,offset:number) {
   const clip=p.clips[index];
   if(!clip?.plan)return;
   const [left,right]=splitInstance(clip.plan,offset);
-  const next={...clip,id:crypto.randomUUID(),history:undefined,plan:right};
+  const next={...clip,captionOrigin:clip.captionOrigin??clip.id,id:crypto.randomUUID(),history:undefined,plan:right};
   const clips=[...p.clips];
   clips.splice(index,1,{...clip,plan:left},next);
   const cutTime=right.keepSegments[0][0];
@@ -125,6 +125,20 @@ export async function removeClip(id:string) {
   void window.roughcut.retainSources(project.getState().assets.map(a=>a.media.path));
   if(p.selected===id){clearEditor();project.setState({selected:null});if(clips.length) await selectClip(clips[Math.min(i,clips.length-1)].id);}
 }
+export async function deleteSelectedClips(ids:string[]){
+  const before=project.getState(),remaining=before.clips.filter(c=>!ids.includes(c.id));
+  if(remaining.length===before.clips.length)return;
+  const index=before.clips.findIndex(c=>ids.includes(c.id));
+  const next=remaining.find(c=>c.id===before.selected)?.id??remaining[Math.min(index,remaining.length-1)]?.id??null;
+  async function install(clips:Clip[],selected:string|null){
+    clearEditor();batch.setState({selection:null});project.setState({clips,selected});
+    if(selected)await selectClip(selected);
+  }
+  await install(remaining,next);
+  const same=(a:Clip[],b:Clip[])=>a.length===b.length&&a.every((c,i)=>c.id===b[i].id&&c.plan===b[i].plan);
+  recordEdit({valid:redo=>same(project.getState().clips,redo?before.clips:remaining),
+    apply:redo=>install(redo?remaining:before.clips,redo?next:before.selected)});
+}
 async function restoreProject(p:ReturnType<typeof readProject>,name:string,legacy:boolean,migrate:boolean) {
   for(const a of p.assets) {
     try {const actual=await window.roughcut.probeAsset(a.media.path);a.missing=actual.sizeBytes!==a.media.sizeBytes;}
@@ -139,7 +153,7 @@ async function restoreProject(p:ReturnType<typeof readProject>,name:string,legac
   }
   if(migrate)p.backgrounds=migrateBackgrounds(p.clips);
   p.clips=p.clips.map(({layout,...clip})=>clip);
-  clearTimelineHistory();clearEditor();batch.setState({selection:null,rows:[]});project.setState({...p,name:name.replace(/(?:\.roughcut)?\.json$/i,"")});
+  clearTimelineHistory();clearEditor();batch.setState({selection:null,rows:[]});project.setState({...p,captionChanges:p.captionChanges,name:name.replace(/(?:\.roughcut)?\.json$/i,"")});
   await window.roughcut.retainSources(p.assets.map(a=>a.media.path));
   if(p.selected) await selectClip(p.selected);
   // Prepare the remaining online assets without delaying the restored editor.
@@ -177,22 +191,22 @@ export async function saveProject() {
   if(path){await remember(path);savedContents=contents(p);}
   return path;
 }
-export async function renderTrack(preview:boolean) {
+export async function renderTrack(preview:boolean,options?:{output:string;crf:number;preset:string;audioOutput?:string}) {
   flushCutParams();
   const p=project.getState();
   if(!p.clips.length) return;
-  const output=preview?undefined:await window.roughcut.selectSavePath("轨道成片.mp4");
+  const output=preview?undefined:options?.output??await window.roughcut.selectSavePath("轨道成片.mp4");
   if(output===null)return;
-  if(p.assets.some(a=>a.media.path===output))throw Error("请选择与项目素材不同的输出文件");
+  if(p.assets.some(a=>a.media.path===output||a.media.path===options?.audioOutput))throw Error("请选择与项目素材不同的输出文件");
   const clips=await Promise.all(p.clips.map(async c=>{
     if(!c.plan || p.assets.find(a=>a.id===c.asset)?.missing) throw Error("请先定位或打开轨道上的缺失素材");
-    return {seamCurves:await clipEnvelopes(c.id,p),plan:c.plan,presenter:windowLayout(p.backgrounds,clipStart(p.clips,c.id),c.plan.stats.outputDuration),captionImages:captureCaptions(c.plan)};
+    return {seamCurves:await clipEnvelopes(c.id,p),plan:c.plan,presenter:windowLayout(p.backgrounds,clipStart(p.clips,c.id),c.plan.stats.outputDuration),captionImages:captureCaptions(c.plan,c.id)};
   }));
   const state=useStore.getState();
   state.stopPlayback();
   useStore.setState({loading:"正在生成整轨"+(preview?"预览":"成片")+"…"});
-  const off=window.roughcut.onExportProgress(r=>useStore.setState({loading:"正在生成整轨 · "+Math.round(r*100)+"%"}));
-  try {return await window.roughcut.renderTrack(clips,output);}
+  const off=window.roughcut.onExportProgress(r=>{useStore.setState({loading:"正在生成整轨 · "+Math.round(r*100)+"%"});if(options)state.setExportState({ratio:r});});
+  try {return await window.roughcut.renderTrack(clips,output,options);}
   finally {off();useStore.setState({loading:null});}
 }
 export function perform(work:Promise<unknown>) {void work.catch(e=>useStore.setState({error:String(e)}));}
@@ -200,8 +214,8 @@ export function perform(work:Promise<unknown>) {void work.catch(e=>useStore.setS
 
 type RecentProject={path:string;time:number};
 export const library=create<{recent:RecentProject[];busy:boolean}>(()=>({recent:[],busy:false}));
-function contents({assets,clips,backgrounds,smoothSeams}:ReturnType<typeof project.getState>){
-  return JSON.stringify([assets,clips,backgrounds,!!smoothSeams]);
+function contents({assets,clips,backgrounds,smoothSeams,captionChanges}:ReturnType<typeof project.getState>){
+  return JSON.stringify([assets,clips,backgrounds,!!smoothSeams,captionChanges]);
 }
 let savedContents=contents(project.getInitialState());
 async function remember(path:string,previous?:string){

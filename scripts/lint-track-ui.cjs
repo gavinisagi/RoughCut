@@ -164,7 +164,8 @@ async function inspect(win){
   assert.ok(Math.abs(left.sourceRange[1]-4)<.06);
   assert.equal(left.sourceRange[1],right.sourceRange[0]);
   assert.ok(Math.abs(left.stats.outputDuration+middle.stats.outputDuration+right.stats.outputDuration-15)<.01);
-  await button("导出成片");await button("开始导出");
+  await button("导出成片");await js("document.querySelector('.modal .path-row button').click()");await wait("document.querySelector('.modal .path-row input').value.endsWith('result.mp4')");
+  await button("开始导出");await wait("!!document.querySelector('.export-done')");await js("document.querySelector('.modal-actions .primary').click()");
   const output=path.join(dir,"result.mp4");
   for(let i=0;i<300&&!fs.existsSync(output);i++)await sleep(50);
   const {ffmpegPath}=await import("@roughcut/core");
@@ -181,15 +182,29 @@ async function inspect(win){
     for(const type of ["mouseDown","mouseUp"])win.webContents.sendInputEvent({type,button:"left",clickCount:1,
       x:Math.round(r.x+r.width*fraction),y:Math.round(r.y+r.height*.5)});
   };
-  await pointer(".bg-block",.3);await pointer(".track-ruler",.4);
+  await pointer(".bg-block",.3);await wait("!!document.querySelector('.bg-block[aria-pressed=true]') && !document.querySelector('.banner.loading')");await pointer(".track-ruler",.4);
+  await wait("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='分割片段'&&!b.disabled)");
   await wait("!!document.querySelector('.bg-block[aria-pressed=true]')");
   await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'b',metaKey:true}))");
   await wait("document.querySelectorAll('.bg-block').length===2 && document.querySelectorAll('.track-item').length===3");
   await shot("background-split");
+  const deleteKey=selector=>js(`document.querySelector(${JSON.stringify(selector)}).dispatchEvent(new KeyboardEvent('keydown',{key:'Backspace',bubbles:true}))`);
+  await deleteKey(".bg-block[aria-pressed=true]");
+  await wait("!!document.querySelector('dialog[open]')");
+  await js("document.querySelector('dialog .btn').click()");
+  assert.equal(await js("document.querySelectorAll('.bg-block').length"),2);
+  await deleteKey(".bg-block[aria-pressed=true]");await button("确认删除");
+  await wait("document.querySelectorAll('.bg-block').length===1");
+  await history(false);await wait("document.querySelectorAll('.bg-block').length===2");
+
   await history(false);await wait("document.querySelectorAll('.bg-block').length===1");
   await history(true);await wait("document.querySelectorAll('.bg-block').length===2");
   await pointer(".track-item",.5);
   await wait("!document.querySelector('.bg-block[aria-pressed=true]')");
+  await deleteKey(".track-item[aria-pressed=true]");await button("确认删除");
+  await wait("document.querySelectorAll('.track-item').length===2 && !document.querySelector('.banner.loading')");
+  await history(false);await wait("document.querySelectorAll('.track-item').length===3");
+  await pointer(".track-item",.5);
   await button("分割片段");
   await wait("document.querySelectorAll('.track-item').length===4 && document.querySelectorAll('.bg-block').length===2");
   const historyKey=redo=>js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'z',metaKey:true,shiftKey:"+redo+"}))");
@@ -220,7 +235,8 @@ async function inspect(win){
   assert.deepEqual(trimmed[1],split[1]);
   // The main track is blue at six seconds, while the background source is yellow.
   fs.unlinkSync(output);
-  await button("导出成片");await button("开始导出");
+  await button("导出成片");await js("document.querySelector('.modal .path-row button').click()");await wait("document.querySelector('.modal .path-row input').value.endsWith('result.mp4')");
+  await button("开始导出");await wait("!!document.querySelector('.export-done')");await js("document.querySelector('.modal-actions .primary').click()");
   await wait("!document.querySelector('.banner.loading') && !document.querySelector('.modal')");
   for(let i=0;i<200&&!fs.existsSync(output);i++)await sleep(50);
   const frame=require("node:child_process").execFileSync(ffmpegPath(),["-v","error","-ss","6.5","-i",output,
@@ -258,6 +274,7 @@ async function inspect(win){
   win.setContentSize(1100,700);
   await require("./check-batch-edits.cjs")({js,wait,button,shot,saved,dir,sleep});
   win.setContentSize(1440,900);
+  await require("./check-free-captions.cjs")({js,wait,button,shot,saved,dir});
   if(process.env.ROUGHCUT_VISUAL_REFERENCE){
     const fixture=fs.mkdtempSync(path.join(dir,"landscape-"));
     const names=["01_漓江晨景","02_山峰云海","03_江湾远景"];
@@ -280,7 +297,7 @@ async function inspect(win){
       {id:2,start:3,end:4.5,text:"嗯，前面就是山峰。",reason:"停顿和语气词",verdict:"review",dropped:false}]};
     await require("./import-test-project.cjs")(js,dir,"山水旅行粗剪.roughcut.json",data);
     await wait("document.querySelector('.project-name').textContent.includes('山水旅行') && !document.querySelector('.banner.loading')");
-    await js("document.querySelector('.asset-card').click();document.querySelector('.spoken-card>.spoken-disclosure').click();document.querySelectorAll('.spoken-options>.spoken-disclosure')[1].click()");
+    await js("document.querySelector('.asset-card').click();document.querySelectorAll('.spoken-tabs button')[2].click()");
     await wait("document.querySelectorAll('.track-item canvas[data-ready]').length===3");await shot("workspace-landscape");
     await context(0);await shot("library-landscape-menu");await js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
     win.setContentSize(1100,700);await shot("workspace-minimum");

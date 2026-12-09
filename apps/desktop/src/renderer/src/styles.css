@@ -1641,3 +1641,8 @@ select:focus {
 .recent-projects button{background:transparent;color:inherit;border:0;text-align:left;padding:6px;cursor:pointer}
 .recent-projects button:first-child{flex:1;min-width:0}
 .recent-projects small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#aab4c4}
+.caption-editor .caption-row{display:flex;flex-direction:column;align-items:stretch;gap:4px;padding-block:5px}
+.caption-times{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.caption-editor .caption-times input{width:calc(9ch + 18px);flex:none}
+.track-sheet .seam-pin,.track-sheet .seam-divider{height:12px}
+.track-sheet .seam-part{padding-inline:0;white-space:nowrap;min-width:0}

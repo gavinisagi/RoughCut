@@ -305,9 +305,9 @@ void app.whenReady().then(async () => {
   });
   ipcMain.handle("project:overview", (_e,path:string,level:"wave"|"coarse"|"detail")=>trackOverview(path,level));
   ipcMain.handle("project:probe", (_e,path:string)=>sourceData(path).media);
-  ipcMain.handle("project:render", async (_e, clips:RenderClip[], output?:string)=>{
+  ipcMain.handle("project:render", async (_e, clips:RenderClip[], output?:string,options?:Parameters<typeof renderProject>[3])=>{
     const dest=output ?? session.previewPath();
-    try {await renderProject(clips,dest,r=>win.webContents.send("export:progress",r));}
+    try {await renderProject(clips,dest,r=>win.webContents.send("export:progress",r),options);}
     catch(e){if(!output) session.releasePreview(dest);throw e;}
     return output ?? toMediaUrl(dest);
   });
