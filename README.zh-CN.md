@@ -8,6 +8,14 @@ RoughCut 用于剪辑口播视频和语音录音。Agent 传入素材，一条�
 
 ## Cut for agents · 让 Agent 直接交付成片
 
+**一键口播剪辑。** 把素材和下面这段提示词一起交给 Agent：
+
+> 请执行 `roughcut auto-edit "<素材路径>"`。成功后交付 `artifacts.output` 指向的成片，纯音频则交付 `artifacts.audio`。失败时告诉我 `error.message`。
+
+命令会收紧停顿、转录粗剪后的音频，在原片旁另存成片。审查模型可用时，还会校对字幕并把语义剪辑建议写入报告，供确认后采纳。转录需要本地 Whisper 和模型，macOS 可直接使用 RoughCut.app 自带的工具。在已构建的源码目录中，可用 `node packages/cli/bin/roughcut.js` 代替 `roughcut`。
+
+**仅收紧停顿的示例**
+
 ```sh
 roughcut cut "docs/examples/Studio-take.mp4" -o "final.mp4" --result
 ```

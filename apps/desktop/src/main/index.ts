@@ -1,19 +1,14 @@
-import {timelineCues} from "@roughcut/core/pure";
 import {sourceData,sourceKey,sourceAudio,releaseAnalysis} from "./source-analysis";
 import type {SessionPayload,ThumbsPayload} from "./session";
 import {trackOverview} from "./track-overview";
 import {renderProject,type RenderClip} from "./project-render";
-import { proofread } from "./proofread";
 import { editStages } from "./stages";
-import { reviewBatches } from "./review-batches";
 import {writeFile,rename,rm} from "node:fs/promises";
-import { randomUUID,createHash } from "node:crypto";
-import type { VerdictItem } from "@roughcut/core";
+import { randomUUID } from "node:crypto";
 import semanticPolicy from "../../../../docs/policies/semantic-edit-v1.md?raw";
-import { verifySemantic } from "./verify-semantic";
 import type { CutPlan, TranscribeOptions } from "@roughcut/core";
-import { accessSync, constants, existsSync, createReadStream, statSync, writeFileSync } from "node:fs";
-import { dirname,delimiter, extname, join, resolve } from "node:path";
+import { existsSync, createReadStream, statSync, writeFileSync } from "node:fs";
+import { dirname, extname, join, resolve } from "node:path";
 import { Readable } from "node:stream";
 import {
   BrowserWindow,
@@ -31,7 +26,7 @@ import {
   buildReport,
   exportCut,
   isAudioOnlyPath,
-  llmReview,
+  proofread, codexExecutable, createSpokenReviewer,
   codexReview,
   reviewTestSamples,
   testReviewSettings,
@@ -320,7 +315,7 @@ void app.whenReady().then(() => {
     if (plan && (plan.confirmedStage?.original ?? plan.input.path) !== session.currentPath) throw new Error("素材已切换");
     return editStages(join(app.getPath("userData"), "edit-stages"),media,revision,plan,target,name,cutGroup,undefined,clipId,inheritLegacy);
   });
-  let checkpoint: { key: string; batches: Map<number, VerdictItem[]> } | undefined;
+  let reviewSpoken = createSpokenReviewer();
 
   ipcMain.handle("project:retain",(_e,paths:string[])=>{
     const keep=new Set(paths);releaseAnalysis(keep);
@@ -332,7 +327,7 @@ void app.whenReady().then(() => {
   ipcMain.handle("session:activate",(_e,path:string,needThumbs:boolean)=>{
     const item=prepared.get(path);
     if(!item||item.key!==sourceKey(path))return null;
-    session=item.owner;checkpoint=undefined;
+    session=item.owner;reviewSpoken=createSpokenReviewer();
     return {proxy:item.proxy,thumbs:needThumbs?item.thumbs:undefined};
   });
   ipcMain.handle("session:open",async (_e,path:string,warm=false)=>{
@@ -352,7 +347,7 @@ void app.whenReady().then(() => {
       item={key,owner,payload};prepared.set(path,item);
       payload.catch(()=>{if(prepared.get(path)===item)prepared.delete(path);owner.dispose();});
     }
-    if(!warm){checkpoint=undefined;session=item.owner;}
+    if(!warm){reviewSpoken=createSpokenReviewer();session=item.owner;}
     const source=await item.payload;
     return item.proxy?{...source,videoUrl:item.proxy,proxyPending:false}:source;
   });
@@ -437,13 +432,6 @@ void app.whenReady().then(() => {
   );
 
   // LLM review runs in main: the renderer's CSP blocks external API calls.
-  function codexExecutable() {
-    const bundled = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex";
-    const name=process.platform==="win32"?"codex.exe":"codex";
-    const candidates=process.env.ROUGHCUT_CODEX?[process.env.ROUGHCUT_CODEX]:[bundled,"/Applications/Codex.app/Contents/Resources/codex",...(process.env.PATH??"").split(delimiter).filter(Boolean).map(dir=>join(dir,name)), "/opt/homebrew/bin/codex","/usr/local/bin/codex"];
-    return candidates.find(path=>{try{accessSync(path,constants.X_OK);return statSync(path).isFile();}catch{return false;}});
-
-  }
   ipcMain.handle("asr:codex-available",()=>!!codexExecutable());
   ipcMain.handle("asr:proofread", (_event, path:string, rows:SpeechSegment[]) => {
     if (session.currentPath !== path) throw new Error("素材已切换");
@@ -458,50 +446,12 @@ void app.whenReady().then(() => {
       const source = assertPlan(plan);
       const path = batch ? (source.confirmedStage?.original ?? source.input.path) : session.currentPath;
       if (!path || path !== (plan.confirmedStage?.original ?? plan.input.path)) throw new Error("素材已切换");
-      const adjusted=source.transcript?.boundaries?.some(m=>m.accepted)||Object.keys(source.transcript?.cueEdits??{}).length;
-      const captionContext=adjusted?"\n以下为当前保留字幕，仅用于理解断句。删除决定仍必须按原始段号及原音范围核对："+JSON.stringify(timelineCues(source).map(c=>[c.id,c.text])):"";
-      const instructions = semanticPolicy + captionContext + "\n按提供的时间段作为最小编辑单元。跨段短语可连续标记，不能安全分开的保留。逐条返回 JSON 数组，每项含 id、verdict、reason。keep 表示保留，drop 表示候选删除，review 仅用于有明确删减价值但需试听的候选。keep 的 reason 返回空字符串；drop 和 review 用一句短语说明理由。";
-
       const current = () => !event.sender.isDestroyed();
       const report = (stage: string, done: number, total: number) => {
         if (!current()) throw new Error("素材或分析任务已切换");
         event.sender.send("asr:review-progress", requestId, stage, done, total);
       };
-      if (config === "codex") {
-        report("模型分析",0,1);
-        const prompt = semanticPolicy + captionContext + '\n通读全文，已有时间段是最小编辑单元。只返回有明确删减价值的候选，其余默认保留。纯 JSON 对象 {"last":最后段号,"edits":[{"id":段号,"verdict":"drop或review","anchor":"逐字原文","reason":"简短原因"}]}。每个段号只输出一次。完整可删段用drop，需试听用review。';
-        const verdicts = await desktopCodex(segments,prompt,true);
-        report("模型分析",1,1);
-        return verifySemantic(path,plan,verdicts,opts,current,(done,count)=>report("切口复核",done,count));
-      }
-      const key = createHash("sha256").update(JSON.stringify([path, statSync(path).mtimeMs, segments, config, instructions])).digest("hex");
-      if (checkpoint?.key !== key) checkpoint = { key, batches: new Map() };
-      const saved = checkpoint;
-      const size = 20;
-      const total = Math.ceil(segments.length / size);
-      const batches = await reviewBatches(total, saved.batches, async n => {
-        if (!current()) throw new Error("素材已切换");
-        const start = n * size;
-        const batch = segments.slice(start, start + size);
-        const context = (rows: SpeechSegment[]) => rows.map(s => s.text).join(" ");
-        const prompt = instructions + "\n仅评判本批编号；以下相邻原话仅供理解。前文：" +
-          context(segments.slice(Math.max(0,start-2),start)) + "\n后文：" + context(segments.slice(start+size,start+size+2));
-        try {
-          const result = await llmReview(batch, config, fetch, prompt);
-          const ids = new Set(result.map(v => v.id));
-          if (result.length !== batch.length || batch.some(s => !ids.has(s.id))) throw new Error("模型返回的段落编号不完整");
-          if (!current()) throw new Error("素材已切换");
-          return result;
-        } catch (error) {
-          const detail = error instanceof Error ? error.message : String(error);
-          const reason = /timed out|timeout/i.test(detail) ? "等待模型超时" : /authentication|401/i.test(detail) ? "模型认证失败" : "模型请求失败";
-          throw new Error(`第 ${n+1}/${total} 批：${reason}。可重试未完成批次。`);
-        }
-      }, done => report("模型分析", done, total));
-      const verified = await verifySemantic(path, plan, structuredClone(batches.flat()), opts, current,
-        (done, count) => report("切口复核", done, count));
-      if (current()) checkpoint = undefined;
-      return verified;
+      return reviewSpoken(path,source,segments,config,opts,semanticPolicy,codexExecutable(),current,report);
     },
   );
 

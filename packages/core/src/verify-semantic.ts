@@ -1,7 +1,11 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { extractPcm, transcribeAudio, withSegmentDropped, type CutPlan, type TranscribeOptions, type VerdictItem } from "@roughcut/core";
+import {extractPcm} from "./ffmpeg.js";
+import {transcribeAudio, type TranscribeOptions} from "./transcribe.js";
+import {withSegmentDropped} from "./plan.js";
+import type {CutPlan} from "./types.js";
+import type {VerdictItem} from "./review.js";
 
 const rate = 16000;
 const normalize = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
