@@ -8,11 +8,12 @@ const input=path.join(dir,"speech.mp4"),saved=path.join(dir,"project.json");
 dialog.showOpenDialog=async()=>({canceled:false,filePaths:[input]});
 dialog.showSaveDialog=async()=>({canceled:false,filePath:saved});
 const calls=[];
-let fail=false, badConfig=false;
+let fail=false, codexPresent=false, badConfig=false;
 const handle=ipcMain.handle.bind(ipcMain);
 ipcMain.handle=(channel,callback)=>handle(channel,async(event,...args)=>{
   if(channel==="layout:preview")throw Error("Timeline preview invoked offline rendering");
-  if(channel==="asr:test-llm"){calls.push(0);return badConfig?{ok:false,message:"测试凭据无效"}:{ok:true};}
+  if(channel==="asr:codex-available")return codexPresent;
+  if(channel==="asr:test-llm"){calls.push(0);return badConfig && args[0]==="codex"?{ok:false,message:"测试凭据无效"}:{ok:true};}
   if(channel==="asr:available")return true;
   if(channel==="asr:transcribe"){calls.push(1);event.sender.send("asr:progress",.42);await sleep(450);return {engine:"fixture",segments:[{id:1,start:.1,end:.8,text:"hack hack",dropped:false},{id:2,start:1,end:1.5,text:"其他",words:[{text:"其",start:1,end:1.2},{text:"他",start:1.2,end:1.5}],dropped:false}]};}
   if(channel==="asr:proofread"){calls.push(2);await sleep(450);return {boundaries:[{previous:1,next:2,prefix:"其",accepted:false}],fixes:{1:[{start:0,end:1,original:"hack hack",replacement:"hack hack!",uncertain:true,accepted:false,reason:"合成测试"}]}};}
@@ -115,27 +116,29 @@ async function run(win){
     await click("继续 AI 剪辑");
   }
   if(depth===2){
-    await click("模型设置");
-    await js("{const select=document.querySelector('.settings-dialog select');select.value='codex';select.dispatchEvent(new Event('change',{bubbles:true}));}");
+    codexPresent=true;badConfig=true;
+    await click("⚙ 模型配置");
+    await js("const key=document.querySelector('.settings-dialog input[type=password]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(key,'synthetic');key.dispatchEvent(new Event('input',{bubbles:true}))");
     await click("保存");
     await click("独立窗口 ↗");await wait("!!document.querySelector('.trim-workspace.detached')");
     const inspector=BrowserWindow.getAllWindows().find(w=>w!==win);
     await inspector.webContents.executeJavaScript("document.querySelector('.inspector-grip button').click()");
     await wait("!!document.querySelector('.inspector-anchor .pipeline-card')");
     badConfig=true;await click("开始 AI 剪辑");await wait("document.querySelector('[role=alert]')?.textContent.includes('测试凭据无效')");
-    assert.deepEqual(calls,[0]);badConfig=false;await click("从未完成步骤重试");
+    assert.deepEqual(calls,[0,0]);badConfig=false;
+    await click("⚙ 模型配置");await click("重新检测");await click("保存");await js("document.querySelector('.pipeline-card[data-phase=failure] footer .primary').click()");
     await wait("document.querySelector('.pipeline-meter')?.getAttribute('aria-valuenow')==='42'");
-    await wait("document.querySelector('.pipeline-meter')?.getAttribute('aria-label')==='校对进度'");
+    await wait("!!document.querySelector('.pipeline-card[data-phase=proofread] [role=progressbar]')");
     await shot("proof-progress");
     await wait("document.querySelector('.pipeline-meter')?.getAttribute('aria-valuenow')==='50'");
   }
   if(depth===3){
     fail=true;await click("开始 AI 剪辑");await wait("document.querySelector('[role=alert]')?.textContent.includes('测试审查失败')");
-    assert.equal(await js("document.querySelector('.review-stages [aria-pressed=true]').textContent"),"审查");
-    await shot("review-failed");fail=false;await click("从未完成步骤重试");
+    assert.equal(await js("document.querySelector('.pipeline-card[data-phase=failure] h3').textContent.trim()"),"!审查 失败");
+    await shot("review-failed");fail=false;await js("document.querySelector('.pipeline-card[data-phase=failure] footer .primary').click()");
   }
-  await wait("document.querySelector('.pipeline-card .wide').textContent==='已完成'");
-  assert.deepEqual(calls,depth===1?[1,1]:depth===2?[0,0,1,2,3]:[0,1,2,3,0,3]);
+  await wait("document.querySelector('.pipeline-card[data-phase=complete] h3')?.textContent.includes('AI 剪辑完成')");
+  assert.deepEqual(calls,depth===1?[1,1]:depth===2?[0,0,0,0,1,2,3]:[1,2,3,3]);
   if(depth===2){
     await shot("completion");
     await click("采纳全部 2 项");await click("确认采纳");await click("撤销本次采纳");
@@ -168,8 +171,10 @@ async function run(win){
  win.webContents.setBackgroundThrottling(false);
  await wait("!!document.querySelector('button[title^=紧凑预览]') && !document.querySelector('.banner.loading')");
  await win.webContents.executeJavaScript("document.querySelector('button[title^=紧凑预览]').click()",true);
- await wait("document.querySelectorAll('.track-item')[3].getAttribute('aria-pressed')==='true'");
- await wait("document.querySelectorAll('.track-item')[4].getAttribute('aria-pressed')==='true'");
+ // Transport advances independently of the clip selected for editing.
+ const playheadInside=index=>wait(`(()=>{const x=document.querySelector('.track-playhead').getBoundingClientRect().left;
+   const clip=document.querySelectorAll('.track-item')[${index}].getBoundingClientRect();return x>=clip.left && x<clip.right;})()`);
+ await playheadInside(3);await playheadInside(4);
  await wait("!!document.querySelector('button[title^=停止]')");
  await wait("!!document.querySelector('button[title^=紧凑预览]')");
  await locate(2,.5);
