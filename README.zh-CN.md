@@ -8,9 +8,15 @@ RoughCut 用于剪辑口播视频和语音录音。Agent 传入素材，一条�
 
 ## Cut for agents · 让 Agent 直接交付成片
 
-**一键口播剪辑。** 把素材和下面这段提示词一起交给 Agent：
+**一键口播剪辑**
 
-> 请执行 `roughcut auto-edit "<素材路径>"`。成功后交付 `artifacts.output` 指向的成片，纯音频则交付 `artifacts.audio`。失败时告诉我 `error.message`。
+把下面的命令和素材交给 Agent：将引号内的视频路径换成实际路径，执行后读取 JSON，将 `artifacts.output` 指向的成片交给我。纯音频取 `artifacts.audio`，失败时告诉我 `error.message`。
+
+```sh
+npx --yes --allow-git=root "git+https://github.com/gavinisagi/RoughCut.git#328010459203c2c8b2725f3934ce374b078774f8" auto-edit "/路径/口播视频.mp4"
+```
+
+需要 Node.js 20 或更高版本、带 npx 的 npm，以及 Git。首次执行时，npx 会从 GitHub 获取指定版本的 RoughCut 并准备好 CLI。
 
 命令会收紧停顿、转录粗剪后的音频，在原片旁另存成片。审查模型可用时，还会校对字幕并把语义剪辑建议写入报告，供确认后采纳。转录需要本地 Whisper 和模型，macOS 可直接使用 RoughCut.app 自带的工具。在已构建的源码目录中，可用 `node packages/cli/bin/roughcut.js` 代替 `roughcut`。
 
