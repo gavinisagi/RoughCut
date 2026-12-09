@@ -236,7 +236,10 @@ async function inspect(win){
   dialog.showOpenDialog=async()=>({canceled:false,filePaths:[moved]});
   await button("Relink");await wait("document.querySelectorAll('.bg-block').length===2");
   dialog.showOpenDialog=openDialog;
-  await handles("last",-12);
+  await wait("!Array.from(document.querySelectorAll('.file-menu button')).find(b=>b.textContent==='Close project').disabled");
+  const seamState=await js("document.querySelector('.seam-toggle').getAttribute('aria-pressed')");
+  await js("document.querySelector('.seam-toggle').click()");
+  await wait("document.querySelector('.seam-toggle').getAttribute('aria-pressed')!=="+JSON.stringify(seamState));
   const originalMessage=dialog.showMessageBox;
   dialog.showMessageBox=async()=>({response:2});
   await button("Close project");await sleep(100);assert.equal(await js("document.querySelectorAll('.bg-block').length"),2);
