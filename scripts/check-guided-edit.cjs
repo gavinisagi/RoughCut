@@ -26,7 +26,7 @@ async function run(win){
  const js=code=>win.webContents.executeJavaScript(code).catch(e=>{throw Error(code+" · "+e.message);});
  const wait=async code=>{for(let i=0;i<200;i++){if(await js(code))return;await sleep(50);}throw Error(code);};
  const click=label=>js("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==="+JSON.stringify(label)+").click()");
- const openSection=async name=>{await wait("!!document.querySelector('.spoken-card')");await js(`{const a=document.querySelector('.spoken-card>.spoken-disclosure');if(a.getAttribute('aria-expanded')!=='true')a.click();}`);await js(`{const b=Array.from(document.querySelectorAll('.spoken-options>.spoken-disclosure')).find(b=>b.textContent.startsWith(${JSON.stringify(name)}));if(b.getAttribute('aria-expanded')!=='true')b.click();}`);};
+ const openSection=async name=>{if(await js("!!document.querySelector('.spoken-tabs')")){await click(name);return;}await wait("!!document.querySelector('.spoken-card')");await js(`{const a=document.querySelector('.spoken-card>.spoken-disclosure');if(a.getAttribute('aria-expanded')!=='true')a.click();}`);await js(`{const b=Array.from(document.querySelectorAll('.spoken-options>.spoken-disclosure')).find(b=>b.textContent.startsWith(${JSON.stringify(name)}));if(b.getAttribute('aria-expanded')!=='true')b.click();}`);};
  const snapshot=async()=>{if(fs.existsSync(saved))fs.unlinkSync(saved);await click("保存项目");for(let i=0;i<100&&!fs.existsSync(saved);i++)await sleep(30);return JSON.parse(fs.readFileSync(saved)).clips[0].plan;};
  const shot=async label=>{if(process.env.ROUGHCUT_UI_EVIDENCE){await sleep(150);fs.writeFileSync(path.join(process.env.ROUGHCUT_UI_EVIDENCE,label+".png"),(await win.webContents.capturePage()).toPNG());}};
  await js("localStorage.setItem('roughcut-settings',JSON.stringify({reviewProvider:'http'}));location.reload()");
@@ -141,8 +141,9 @@ async function run(win){
     await click("采纳全部 2 项");await click("确认采纳");await click("撤销本次采纳");
     await click("校对");await click("一键采纳（1）");await wait("document.querySelector('.proof-heading button').textContent==='已全部采纳'");await click("撤销修改");await click("确认断句");await click("字幕");
     await wait("Array.from(document.querySelectorAll('.caption-row input')).some(el=>el.value==='hack hack其')");
-    await click("返回 AI 剪辑");await click("校对");await click("撤销归并");
+    await click("AI 剪辑");await click("校对");await click("撤销归并");
   }
+  if(depth===1){assert.equal(await js("document.querySelectorAll('.spoken-tabs button').length"),3);continue;}
   await click("字幕");await wait("!!document.querySelector('.caption-editor')");
   await js("let field=document.querySelector('.caption-search input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,'hack');field.dispatchEvent(new Event('input',{bubbles:true}))".replace("let field","var field"));
   await wait("document.querySelectorAll('.caption-row').length===" + depth + " && document.querySelector('.caption-count').textContent.includes('" + (depth*2) + " 处')");
