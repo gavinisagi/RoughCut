@@ -56,7 +56,7 @@ async function run(win){
     await wait("!!document.querySelector('button[title^=停止]') && !!document.querySelector('.bg-monitor canvas')");
     await js("document.querySelector('button[title^=停止]').click()");
     await click("移除背景");await wait("!document.querySelector('.bg-block')");
-    await click("撤销背景编辑");await wait("!!document.querySelector('.bg-block')");
+    await click("撤销");await wait("!!document.querySelector('.bg-block')");
     await click("重做");await wait("!document.querySelector('.bg-block')");
     const still=path.join(dir,"background.png");
     await runFfmpeg(["-f","lavfi","-i","color=red:s=160x90","-frames:v","1",still]);
@@ -110,7 +110,7 @@ async function run(win){
   calls.length=0;
   if(depth===1){
     await click("开始 AI 剪辑");await wait("!!document.querySelector('.pipeline-meter')");
-    await js("document.querySelector('.run-controls .btn:last-child').click()");
+    await js("document.querySelector('.pipeline-card footer .btn').click()");
     await sleep(500);await wait("!document.querySelector('.review-panel')");
     await click("继续 AI 剪辑");
   }
@@ -189,8 +189,7 @@ async function run(win){
  delete second.layout;
  const legacy={...fixture,clips:[first,second],selected:"first"};
  delete legacy.backgrounds;
- await js(`{const field=document.querySelector('input[type=file]'),dt=new DataTransfer();
- dt.items.add(new File([${JSON.stringify(JSON.stringify(legacy))}],'legacy.json',{type:'application/json'}));field.files=dt.files;field.dispatchEvent(new Event('change',{bubbles:true}));}`);
+ await require("./import-test-project.cjs")(js,dir,"legacy.json",legacy);
  await wait("document.querySelectorAll('.track-item').length===2 && document.querySelectorAll('.bg-block').length===1 && !document.querySelector('.banner.loading')");
  await js(`{const el=document.querySelector('.background-lane'),r=document.querySelector('.track-item').getBoundingClientRect(),dataTransfer=new DataTransfer();dataTransfer.setData('roughcut/assets',JSON.stringify([${JSON.stringify(first.asset)}]));el.dispatchEvent(new DragEvent('drop',{bubbles:true,clientX:r.right-r.width*.15,dataTransfer}));}`);
  await wait("!!Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='确认人像')");

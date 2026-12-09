@@ -1,3 +1,5 @@
+import {bg,splitBackground} from "../background";
+import {clipEnd} from "@roughcut/core/pure";
 import {selectedClips,statusText,t} from "../interface-language";
 import {BackgroundLane} from "./BackgroundLane";
 import {roughDraft,useDraftRevision} from "../rough-draft";
@@ -113,16 +115,24 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
   const currentPlan=clips[selectedIndex]?.plan;
   const offset=currentPlan?.keepSegments.reduce((sum,[a,b])=>sum+Math.max(0,Math.min(b,sourceTime)-a),0)??0;
   const cursor=durations.slice(0,Math.max(0,selectedIndex)).reduce((sum,d)=>sum+d,0)+offset;
-  const canSplit=!selection && !!currentPlan && offset>.001 && offset<currentPlan.stats.outputDuration-.001 && !busy;
+  const backgroundId=bg(s=>s.selected);
+  const background=project(s=>s.backgrounds.find(b=>b.id===backgroundId));
+  const [pickedMain,setPickedMain]=useState<string|null>(null);
+  const mainTarget=clips.some(c=>c.id===pickedMain)?pickedMain:selected;
+  const canSplit=!busy && (backgroundId ? !!background && cursor>background.start+.001 && cursor<clipEnd(background)-.001 : mainTarget===selected && !selection && !!currentPlan && offset>.001 && offset<currentPlan.stats.outputDuration-.001);
+  function split(){
+    if(background){splitBackground(background,cursor);return;}
+    if(selected)perform(splitClip(selected,offset).then(()=>setPickedMain(project.getState().selected)));
+  }
   useEffect(()=>{
     const key=(e:KeyboardEvent)=>{
       if((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==="b" && canSplit && selected && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)){
-        e.preventDefault();perform(splitClip(selected,offset));
+        e.preventDefault();split();
       }
     };
     window.addEventListener("keydown",key);
     return ()=>window.removeEventListener("keydown",key);
-  },[selected,offset,canSplit]);
+  },[selected,offset,canSplit,background,cursor]);
   async function locate(x:number) {
     if(busy || !clips.length)return;
     const el=viewport.current!;
@@ -136,7 +146,7 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
   }
   let end=0;
   return <section className="project-dock" data-multiselect={!!selection}>
-    <div className="project-row"><strong title={t("⌘/Ctrl 单击多选，Shift 单击连续选择")}>{selectedClips(picked.length,true)}</strong><div ref={viewport} onScroll={e=>setScroll(e.currentTarget.scrollLeft)} className="track-clips" onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setCaret(null);}} onDragOver={e=>{e.preventDefault();if(e.target===e.currentTarget)setCaret("end");}} onDrop={e=>drop(e)} onDragEnd={()=>setCaret(null)}>
+    <div className="project-row"><strong title={t("⌘/Ctrl 单击多选，Shift 单击连续选择")}>{backgroundId?t("背景轨"):selectedClips(picked.length,true)}</strong><div ref={viewport} onScroll={e=>setScroll(e.currentTarget.scrollLeft)} className="track-clips" onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setCaret(null);}} onDragOver={e=>{e.preventDefault();if(e.target===e.currentTarget)setCaret("end");}} onDrop={e=>drop(e)} onDragEnd={()=>setCaret(null)}>
     <div className="track-sheet" style={{backgroundSize:(tick*pixelsPerSecond)+"px 100%",width:Math.max(width,total*pixelsPerSecond,(caret?insertion+dragDuration:0)*pixelsPerSecond)}}
       onDragOver={e=>{if(e.target===e.currentTarget){e.preventDefault();setCaret("end");}}}>
     <div className="track-ruler" style={{backgroundSize:(tick*pixelsPerSecond/5)+"px 5px"}} title={t("点击或拖动定位 · 滚轮缩放")} aria-label={t("每格 ")+tick+t(" 秒")}
@@ -151,7 +161,7 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
       const a=assets.find(a=>a.id===c.asset)!;
       const start=end;end+=c.plan?.stats.outputDuration??a.media.durationSec;
       const edge=(e:DragEvent)=>e.clientX>e.currentTarget.getBoundingClientRect().left+e.currentTarget.clientWidth/2?clips[i+1]?.id:c.id;
-      return <Fragment key={c.id}><button title={basename(a.media.path)+" · "+fmtTime(end-start)} style={{width:Math.max(1,(end-start)*pixelsPerSecond),left:start*pixelsPerSecond}} key={c.id} onContextMenu={e=>{e.preventDefault();perform(single(c.id));setMenu({id:c.id,x:Math.min(e.clientX,innerWidth-190),y:Math.min(e.clientY,innerHeight-126)});}} disabled={busy} draggable={!busy && !selection} aria-pressed={picked.includes(c.id)} className={"track-item "+(caret===c.id?"insert-before":"")} onDragOver={e=>{e.preventDefault();setCaret(edge(e)??"end");}} onDrop={e=>drop(e,edge(e))} onDragStart={e=>{drag(e,"clip",c.id);setDraggingClip(true);}} onClick={e=>{if(e.metaKey||e.ctrlKey||e.shiftKey)chooseClip(c.id,e.shiftKey);else perform(e.detail?locate(e.clientX):single(c.id));}}><TrackStrip media={a.media} plan={c.plan} left={start*pixelsPerSecond} scroll={scroll} width={width} scale={pixelsPerSecond}/><strong>{basename(a.media.path)}</strong><small>{fmtTime(end-start)}</small>
+      return <Fragment key={c.id}><button title={basename(a.media.path)+" · "+fmtTime(end-start)} style={{width:Math.max(1,(end-start)*pixelsPerSecond),left:start*pixelsPerSecond}} key={c.id} onContextMenu={e=>{e.preventDefault();bg.setState({selected:null});setPickedMain(c.id);perform(single(c.id));setMenu({id:c.id,x:Math.min(e.clientX,innerWidth-190),y:Math.min(e.clientY,innerHeight-126)});}} disabled={busy} draggable={!busy && !selection} aria-pressed={!backgroundId && (selection?picked.includes(c.id):c.id===mainTarget)} className={"track-item "+(caret===c.id?"insert-before":"")} onDragOver={e=>{e.preventDefault();setCaret(edge(e)??"end");}} onDrop={e=>drop(e,edge(e))} onDragStart={e=>{drag(e,"clip",c.id);setDraggingClip(true);}} onClick={e=>{bg.setState({selected:null});setPickedMain(c.id);if(e.metaKey||e.ctrlKey||e.shiftKey)chooseClip(c.id,e.shiftKey);else perform(e.detail?locate(e.clientX):single(c.id));}}><TrackStrip media={a.media} plan={c.plan} left={start*pixelsPerSecond} scroll={scroll} width={width} scale={pixelsPerSecond}/><strong>{basename(a.media.path)}</strong><small>{fmtTime(end-start)}</small>
         {c.plan&&roughDraft(c.plan)?.cuts.filter(cut=>cut.kind==="pause"&&cut.enabled).map(cut=>{
           const ranges=c.plan!.keepSegments;
           const from=outputTime(ranges,cut.remove[0]),to=outputTime(ranges,cut.remove[1]);
@@ -175,7 +185,7 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
     {!clips.length && !caret && <div className="track-hint">{t("拖素材到这里开始剪辑")}</div>}
     {caret && dragDuration>0 && <div className="track-ghost" style={{left:insertion*pixelsPerSecond,width:dragDuration*pixelsPerSecond}}>{dragged.map((a,i)=>{const shift=dragged.slice(0,i).reduce((sum,item)=>sum+item.media.durationSec,0)*pixelsPerSecond;return <div className="ghost-strip" key={a.id} style={{left:shift}}><TrackStrip media={a.media} left={insertion*pixelsPerSecond+shift} scroll={scroll} width={width} scale={pixelsPerSecond}/></div>;})}<strong>{dragged.length===1?basename(dragged[0].media.path):dragged.length+t(" 个素材")}</strong><small>{fmtTime(dragDuration)}</small></div>}
     </div></div>
-    <button className="btn small" disabled={!canSplit} onClick={()=>selected&&perform(splitClip(selected,offset))}>{t("分割片段")}</button>
+    <button className="btn small" disabled={!canSplit} onClick={split}>{t("分割片段")}</button>
 
     <button className="btn small seam-toggle" aria-pressed={!!smoothSeams} disabled={!clips.length||busy}
       onClick={()=>{useStore.getState().stopPlayback();project.setState({smoothSeams:!smoothSeams});}}>{t("平滑接缝")}</button>

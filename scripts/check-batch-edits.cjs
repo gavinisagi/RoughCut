@@ -29,9 +29,7 @@ module.exports=async function checkBatch({js,wait,button,shot,saved,dir,sleep}){
   const open=async data=>{
     await js("location.reload()");
     await wait("!!document.querySelector('.track-hint')");
-    await js(`{const input=document.querySelector('.topbar input[type=file]'),d=new DataTransfer();
-      d.items.add(new File([${JSON.stringify(JSON.stringify(data))}],'project.json'));input.files=d.files;
-      input.dispatchEvent(new Event('change',{bubbles:true}));}`);
+    await require("./import-test-project.cjs")(js,dir,"project.json",data);
     await wait("document.querySelectorAll('.track-item').length===3 && !document.querySelector('.banner.loading')");
   };
   const pick=async (index,modifier="")=>{

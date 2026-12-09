@@ -3,15 +3,15 @@ import type {SessionPayload,ThumbsPayload} from "./session";
 import {trackOverview} from "./track-overview";
 import {renderProject,type RenderClip} from "./project-render";
 import { editStages } from "./stages";
-import {writeFile,rename,rm} from "node:fs/promises";
+import {readFile,writeFile,rename,rm} from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import semanticPolicy from "../../../../docs/policies/semantic-edit-v1.md?raw";
 import type { CutPlan, TranscribeOptions } from "@roughcut/core";
-import { existsSync, createReadStream, statSync, writeFileSync } from "node:fs";
+import { existsSync, createReadStream, statSync, writeFileSync, renameSync } from "node:fs";
 import { dirname, extname, join, resolve } from "node:path";
 import { Readable } from "node:stream";
 import {
-  BrowserWindow,
+  BrowserWindow, Menu, type MenuItemConstructorOptions,
   app,
   dialog,
   ipcMain,
@@ -146,7 +146,7 @@ async function captureSmoke(win: BrowserWindow): Promise<void> {
   app.exit(1);
 }
 
-void app.whenReady().then(() => {
+void app.whenReady().then(async () => {
   const MIME: Record<string, string> = {
     ".png":"image/png", ".jpg":"image/jpeg", ".jpeg":"image/jpeg", ".webp":"image/webp",
     ".mp4": "video/mp4",
@@ -215,6 +215,56 @@ void app.whenReady().then(() => {
     return Uint8Array.from(await readFile(join(app.getPath("appData"), "RoughCut", "fonts", id, filename))).buffer;
   });
   const win = createWindow();
+  const historyItem=(redo:boolean):MenuItemConstructorOptions=>({
+    label:redo?"Redo":"Undo",accelerator:redo?"CmdOrCtrl+Shift+Z":"CmdOrCtrl+Z",
+    click:async (_item,focused)=>{
+      const contents=(focused instanceof BrowserWindow?focused:win).webContents;
+      const editable=await contents.executeJavaScript("!!document.activeElement?.closest('input,textarea,[contenteditable=true]')");
+      if(editable || contents!==win.webContents){if(redo)contents.redo();else contents.undo();}
+      else contents.send("timeline:history",redo);
+    }
+  });
+  const menu:MenuItemConstructorOptions[]=[
+    {role:"fileMenu"},{label:"Edit",submenu:[historyItem(false),historyItem(true),{type:"separator"},
+      {role:"cut"},{role:"copy"},{role:"paste"},{role:"pasteAndMatchStyle"},{role:"delete"},{role:"selectAll"}]},
+    {role:"viewMenu"},{role:"windowMenu"}
+  ];
+  if(process.platform==="darwin")menu.unshift({role:"appMenu"});
+  Menu.setApplicationMenu(Menu.buildFromTemplate(menu));
+
+  // Only JSON files previously chosen in a native dialog can be reopened by path.
+  const indexFile=join(app.getPath("userData"),"recent-projects.json");
+  type Recent={path:string;time:number};
+  let recent:Recent[]=[];
+  try{const rows=JSON.parse(await readFile(indexFile,"utf8"));if(Array.isArray(rows))
+    recent=rows.filter(r=>typeof r?.path==="string"&&Number.isFinite(r.time));}catch{/* First launch. */}
+  const allowed=new Set(recent.map(r=>r.path));
+  function storeRecent(rows:Recent[]){
+    const tmp=indexFile+".new";
+    writeFileSync(tmp,JSON.stringify(rows),"utf8");
+    renameSync(tmp,indexFile);
+    recent=rows;
+    return recent;
+  }
+  ipcMain.handle("project:list",()=>recent);
+  ipcMain.handle("project:forget",(_,path:string)=>storeRecent(recent.filter(r=>r.path!==path)));
+  ipcMain.handle("project:remember",(_,path:string,previous?:string)=>{
+    if(!allowed.has(path))throw Error("Unknown project path");
+    return storeRecent([{path,time:Date.now()},...recent.filter(r=>r.path!==path&&r.path!==previous)]);
+  });
+  ipcMain.handle("project:open",async (_,path?:string)=>{
+    if(!path){
+      const chosen=await dialog.showOpenDialog(win,{properties:["openFile"],filters:[{name:"RoughCut",extensions:["json"]}]});
+      if(chosen.canceled)return null;
+      path=chosen.filePaths[0];
+      allowed.add(path);
+    }
+    if(!allowed.has(path)||extname(path).toLowerCase()!==".json")throw Error("Invalid project path");
+    return {path,text:await readFile(path,"utf8")};
+  });
+  ipcMain.handle("project:unsaved",async ()=> (await dialog.showMessageBox(win,{type:"question",
+    message:dialogLabel("保存当前项目的修改？"),buttons:["保存","放弃修改","取消"].map(dialogLabel),cancelId:2,defaultId:0})).response);
+
 
   ipcMain.handle("layout:release", (_e, url: string) => session.releasePreview(fromMediaUrl(url)));
   ipcMain.handle("layout:frames", (_e, path: string) => videoFrameTimes(path));
@@ -393,7 +443,12 @@ void app.whenReady().then(() => {
       filters: [{ name: dialogLabel("RoughCut 计划"), extensions: ["json"] }],
     });
     if (res.canceled || !res.filePath) return null;
-    writeFileSync(res.filePath, JSON.stringify(planJson, null, 2), "utf8");
+    const temporary=res.filePath+"."+randomUUID()+".tmp";
+    try{
+      await writeFile(temporary,JSON.stringify(planJson,null,2),"utf8");
+      await rename(temporary,res.filePath);
+    }finally{await rm(temporary,{force:true});}
+    allowed.add(res.filePath);
     return res.filePath;
   });
 

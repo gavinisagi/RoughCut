@@ -25,6 +25,12 @@ export interface RoughcutApi {
   selectSavePath(defaultPath: string): Promise<string | null>;
   openVideo(path: string,warm?:boolean): Promise<unknown>;
   exportCut(plan: unknown, opts: unknown): Promise<unknown>;
+  recentProjects():Promise<{path:string;time:number}[]>;
+  forgetProject(path:string):Promise<{path:string;time:number}[]>;
+  rememberProject(path:string,previous?:string):Promise<{path:string;time:number}[]>;
+  openProjectFile(path?:string):Promise<{path:string;text:string}|null>;
+  unsavedProject():Promise<number>;
+  onTimelineHistory(cb:(redo:boolean)=>void):()=>void;
   savePlan(plan: unknown, defaultPath: string): Promise<string | null>;
   reveal(path: string): Promise<void>;
   asrAvailable(override?: string): Promise<boolean>;
@@ -67,6 +73,16 @@ const api: RoughcutApi = {
   selectSavePath: (defaultPath) => ipcRenderer.invoke("dialog:selectSave", defaultPath),
   openVideo: (path,warm) => ipcRenderer.invoke("session:open", path,warm),
   exportCut: (plan, opts) => ipcRenderer.invoke("session:export", plan, opts),
+  recentProjects:()=>ipcRenderer.invoke("project:list"),
+  forgetProject:path=>ipcRenderer.invoke("project:forget",path),
+  rememberProject:(path,previous)=>ipcRenderer.invoke("project:remember",path,previous),
+  openProjectFile:path=>ipcRenderer.invoke("project:open",path),
+  unsavedProject:()=>ipcRenderer.invoke("project:unsaved"),
+  onTimelineHistory:cb=>{
+    const handler=(_:Electron.IpcRendererEvent,redo:boolean)=>cb(redo);
+    ipcRenderer.on("timeline:history",handler);
+    return ()=>{ipcRenderer.off("timeline:history",handler);};
+  },
   savePlan: (plan, defaultPath) => ipcRenderer.invoke("plan:save", plan, defaultPath),
   reveal: (path) => ipcRenderer.invoke("shell:reveal", path),
   asrAvailable: (override) => ipcRenderer.invoke("asr:available", override),

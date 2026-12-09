@@ -146,6 +146,10 @@ async function inspect(win){
   await wait("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='分割片段'&&!b.disabled)");
   await button("分割片段");
   await wait("document.querySelectorAll('.track-item').length===3 && !document.querySelector('.banner.loading')");
+  const editMenu=require("electron").Menu.getApplicationMenu().items.find(item=>item.label==="Edit").submenu;
+  const history=async redo=>editMenu.items.find(item=>item.label===(redo?"Redo":"Undo")).click(undefined,win);
+  await history(false);await wait("document.querySelectorAll('.track-item').length===2");
+  await history(true);await wait("document.querySelectorAll('.track-item').length===3");
   await js(`{const clips=document.querySelectorAll('.track-item'),d=new DataTransfer();
     clips[2].dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:d}));
     clips[1].dispatchEvent(new DragEvent('drop',{bubbles:true,clientX:clips[1].getBoundingClientRect().left+1,dataTransfer:d}));
@@ -169,6 +173,85 @@ async function inspect(win){
     assert.ok(rgb[channel]>200);
   }
 
+  const background={id:"background",kind:"video",path:sources[0],start:0,from:0,to:10,holds:[],visibleDuration:10};
+  await require("./import-test-project.cjs")(js,dir,"timeline.json",{...saved,backgrounds:[background]});
+  await wait("!!document.querySelector('.bg-block')");
+  const pointer=async(selector,fraction)=>{
+    const r=await rect(selector);
+    for(const type of ["mouseDown","mouseUp"])win.webContents.sendInputEvent({type,button:"left",clickCount:1,
+      x:Math.round(r.x+r.width*fraction),y:Math.round(r.y+r.height*.5)});
+  };
+  await pointer(".bg-block",.3);await pointer(".track-ruler",.4);
+  await wait("!!document.querySelector('.bg-block[aria-pressed=true]')");
+  await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'b',metaKey:true}))");
+  await wait("document.querySelectorAll('.bg-block').length===2 && document.querySelectorAll('.track-item').length===3");
+  await shot("background-split");
+  await history(false);await wait("document.querySelectorAll('.bg-block').length===1");
+  await history(true);await wait("document.querySelectorAll('.bg-block').length===2");
+  await pointer(".track-item",.5);
+  await wait("!document.querySelector('.bg-block[aria-pressed=true]')");
+  await button("分割片段");
+  await wait("document.querySelectorAll('.track-item').length===4 && document.querySelectorAll('.bg-block').length===2");
+  const historyKey=redo=>js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'z',metaKey:true,shiftKey:"+redo+"}))");
+  await historyKey(false);await wait("document.querySelectorAll('.track-item').length===3");
+  await historyKey(true);await wait("document.querySelectorAll('.track-item').length===4");
+  await historyKey(false);await wait("document.querySelectorAll('.track-item').length===3");
+  await button("保存项目");await sleep(250);
+  const split=JSON.parse(fs.readFileSync(path.join(dir,"project.json"))).backgrounds;
+  assert.equal(split[1].offset,split[0].visibleDuration);
+  assert.equal(split[1].visibleDuration+split[0].visibleDuration,10);
+  await js("document.querySelector('.file-menu summary').click()");await button("关闭项目");
+  await wait("!!document.querySelector('.recent-projects button')");
+  await shot("recent-projects");
+  await js("location.reload()");await wait("!!document.querySelector('.recent-projects button')");
+  await js("document.querySelector('.recent-projects button').click()");
+  await wait("document.querySelectorAll('.bg-block').length===2");
+  const handles=async(edge,dx)=>{
+    const r=await rect(".bg-block i:"+edge+"-child");
+    const x=Math.round(r.x+r.width/2),y=Math.round(r.y+r.height/2);
+    for(const [type,shift] of [["mouseDown",0],["mouseMove",dx],["mouseUp",dx]]){
+      win.webContents.sendInputEvent({type,button:"left",clickCount:1,x:x+shift,y});await sleep(45);
+    }
+  };
+  await handles("first",16);await handles("last",-16);
+  await button("保存项目");await sleep(250);
+  const trimmed=JSON.parse(fs.readFileSync(path.join(dir,"project.json"))).backgrounds;
+  assert.ok(trimmed[0].start>0 && trimmed[0].offset>0 && trimmed[0].visibleDuration<split[0].visibleDuration);
+  assert.deepEqual(trimmed[1],split[1]);
+  // The main track is blue at six seconds, while the background source is yellow.
+  fs.unlinkSync(output);
+  await button("导出成片");await button("开始导出");
+  await wait("!document.querySelector('.banner.loading') && !document.querySelector('.modal')");
+  for(let i=0;i<200&&!fs.existsSync(output);i++)await sleep(50);
+  const frame=require("node:child_process").execFileSync(ffmpegPath(),["-v","error","-ss","6.5","-i",output,
+    "-vf","crop=2:2:8:8","-frames:v","1","-pix_fmt","rgb24","-f","rawvideo","-"]);
+  assert.ok(frame[0]>180&&frame[1]>180&&frame[2]<80);
+
+  await js("document.querySelector('.interface-language').value='en';document.querySelector('.interface-language').dispatchEvent(new Event('change',{bubbles:true}))");
+  await button("Close project");await wait("document.querySelector('.recent-projects')?.innerText.includes('Recent projects')");
+  const savedPath=path.join(dir,"project.json"),moved=path.join(dir,"moved.json");
+  fs.renameSync(savedPath,moved);
+  await js("document.querySelector('.recent-projects button').click()");await wait("!!document.querySelector('.banner.error')");
+  const openDialog=dialog.showOpenDialog;
+  dialog.showOpenDialog=async()=>({canceled:false,filePaths:[moved]});
+  await button("Relink");await wait("document.querySelectorAll('.bg-block').length===2");
+  dialog.showOpenDialog=openDialog;
+  await handles("last",-12);
+  const originalMessage=dialog.showMessageBox;
+  dialog.showMessageBox=async()=>({response:2});
+  await button("Close project");await sleep(100);assert.equal(await js("document.querySelectorAll('.bg-block').length"),2);
+  const saveDialog=dialog.showSaveDialog;
+  dialog.showMessageBox=async()=>({response:0});
+  dialog.showSaveDialog=async()=>({canceled:false,filePath:path.join(dir,"absent","failed.json")});
+  await button("Close project");await wait("!!document.querySelector('.banner.error')");
+  assert.equal(await js("document.querySelectorAll('.bg-block').length"),2);
+  dialog.showSaveDialog=saveDialog;
+  dialog.showMessageBox=async()=>({response:1});
+  await button("Close project");await wait("!!document.querySelector('.recent-projects')");
+  dialog.showMessageBox=originalMessage;
+  await button("Remove from list");await wait("!document.querySelector('.recent-projects')?.textContent.includes('moved.json')");
+  assert.ok(fs.existsSync(moved));fs.copyFileSync(moved,savedPath);
+  await js("document.querySelector('.interface-language').value='zh-CN';document.querySelector('.interface-language').dispatchEvent(new Event('change',{bubbles:true}))");
   win.setContentSize(1100,700);
   await require("./check-batch-edits.cjs")({js,wait,button,shot,saved,dir,sleep});
   win.setContentSize(1440,900);
@@ -192,7 +275,7 @@ async function inspect(win){
     data.clips[1].plan.transcript={engine:"fixture",reviewedBy:"fixture",proofread:true,timingSource:"whisper",segments:[
       {id:1,start:1,end:2,text:"我们沿江出发。",reason:"口语重复",verdict:"review",dropped:false},
       {id:2,start:3,end:4.5,text:"嗯，前面就是山峰。",reason:"停顿和语气词",verdict:"review",dropped:false}]};
-    await js(`{const input=document.querySelector('.topbar input[type=file]'),d=new DataTransfer();d.items.add(new File([${JSON.stringify(JSON.stringify(data))}],'山水旅行粗剪.roughcut.json'));input.files=d.files;input.dispatchEvent(new Event('change',{bubbles:true}));}`);
+    await require("./import-test-project.cjs")(js,dir,"山水旅行粗剪.roughcut.json",data);
     await wait("document.querySelector('.project-name').textContent.includes('山水旅行') && !document.querySelector('.banner.loading')");
     await js("document.querySelector('.asset-card').click();document.querySelector('.spoken-card>.spoken-disclosure').click();document.querySelectorAll('.spoken-options>.spoken-disclosure')[1].click()");
     await wait("document.querySelectorAll('.track-item canvas[data-ready]').length===3");await shot("workspace-landscape");

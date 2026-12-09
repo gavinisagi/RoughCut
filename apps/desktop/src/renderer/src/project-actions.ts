@@ -1,9 +1,11 @@
+import {create} from "zustand";
+import {recordEdit,clearTimelineHistory} from "./timeline-history";
 import {prepareOverview} from "./components/TrackStrip";
 import {batch} from "./batch-edit";
 import {project,readProject,type Clip} from "./project";
 import {useStore,flushCutParams,prepareSource,cancelSourceSwitch} from "./store";
 import {windowLayout} from "./background-track";
-import {migrateBackgrounds} from "./background";
+import {bg,migrateBackgrounds} from "./background";
 import {clipStart,sourceKeeps} from "./presenter-storage";
 import {splitInstance} from "@roughcut/core/pure";
 import {clipEnvelopes} from "./seams";
@@ -91,8 +93,21 @@ export async function splitClip(id:string,offset:number) {
   const next={...clip,id:crypto.randomUUID(),history:undefined,plan:right};
   const clips=[...p.clips];
   clips.splice(index,1,{...clip,plan:left},next);
+  const cutTime=right.keepSegments[0][0];
+  const originalTime=useStore.getState().playhead;
   project.setState({clips});
   await selectClip(next.id);
+  const completed=project.getState().clips;
+  const signature=(items:Clip[])=>JSON.stringify(items.map(c=>[c.id,c.asset,c.plan]));
+  recordEdit({
+    valid:redo=>signature(project.getState().clips)===signature(redo?p.clips:completed),
+    apply:async redo=>{
+      bg.setState({selected:null,draft:null});
+      project.setState({clips:redo?completed:p.clips});
+      await selectClip(redo?next.id:id);
+      useStore.getState().seek(redo?cutTime:originalTime);
+    }
+  });
   useStore.getState().seek(right.keepSegments[0][0]);
 }
 export function moveClip(id:string,before?:string) {
@@ -110,22 +125,21 @@ export async function removeClip(id:string) {
   void window.roughcut.retainSources(project.getState().assets.map(a=>a.media.path));
   if(p.selected===id){clearEditor();project.setState({selected:null});if(clips.length) await selectClip(clips[Math.min(i,clips.length-1)].id);}
 }
-export async function restoreProject(file:File) {
-  const data=JSON.parse(await file.text()),p=readProject(data);
+async function restoreProject(p:ReturnType<typeof readProject>,name:string,legacy:boolean,migrate:boolean) {
   for(const a of p.assets) {
     try {const actual=await window.roughcut.probeAsset(a.media.path);a.missing=actual.sizeBytes!==a.media.sizeBytes;}
     catch {a.missing=true;}
     if(a.missing) a.hidden=false;
   }
-  if(!data.format && !p.assets[0].missing) {
-    clearEditor();project.setState({selected:null});
+  if(legacy && !p.assets[0].missing) {
+
     const clip=p.clips[0],path=p.assets[0].media.path;
     const layout=localStorage.getItem("presenter-layout:"+path);
     if(layout){const saved=JSON.parse(layout);clip.layout={layout:saved.layout??saved,sourceCoordinates:saved.sourceCoordinates,keep:saved.keep??clip.plan!.keepSegments};}
   }
-  if(data.backgrounds===undefined)p.backgrounds=migrateBackgrounds(p.clips);
+  if(migrate)p.backgrounds=migrateBackgrounds(p.clips);
   p.clips=p.clips.map(({layout,...clip})=>clip);
-  clearEditor();batch.setState({selection:null,rows:[]});project.setState({...p,name:file.name.replace(/(?:\.roughcut)?\.json$/i,"")});
+  clearTimelineHistory();clearEditor();batch.setState({selection:null,rows:[]});project.setState({...p,name:name.replace(/(?:\.roughcut)?\.json$/i,"")});
   await window.roughcut.retainSources(p.assets.map(a=>a.media.path));
   if(p.selected) await selectClip(p.selected);
   // Prepare the remaining online assets without delaying the restored editor.
@@ -160,6 +174,8 @@ export async function saveProject() {
   });
   const path=await window.roughcut.savePlan({format:"roughcut-project-v1",...data,clips},(name||"剪辑项目")+".roughcut.json");
   if(path)project.setState({name:path.split("/").pop()?.replace(/(?:\.roughcut)?\.json$/i,"")});
+  if(path){await remember(path);savedContents=contents(p);}
+  return path;
 }
 export async function renderTrack(preview:boolean) {
   flushCutParams();
@@ -180,3 +196,47 @@ export async function renderTrack(preview:boolean) {
   finally {off();useStore.setState({loading:null});}
 }
 export function perform(work:Promise<unknown>) {void work.catch(e=>useStore.setState({error:String(e)}));}
+
+
+type RecentProject={path:string;time:number};
+export const library=create<{recent:RecentProject[];busy:boolean}>(()=>({recent:[],busy:false}));
+function contents({assets,clips,backgrounds,smoothSeams}:ReturnType<typeof project.getState>){
+  return JSON.stringify([assets,clips,backgrounds,!!smoothSeams]);
+}
+let savedContents=contents(project.getInitialState());
+async function remember(path:string,previous?:string){
+  library.setState({recent:await window.roughcut.rememberProject(path,previous)});
+}
+async function mayLeave(){
+  flushCutParams();
+  if(contents(project.getState())===savedContents)return true;
+  const choice=await window.roughcut.unsavedProject();
+  return choice===1 || (choice===0 && !!await saveProject());
+}
+export async function openSavedProject(path?:string,previous?:string){
+  if(library.getState().busy)return;
+  library.setState({busy:true});
+  try{
+    const file=await window.roughcut.openProjectFile(path);
+    if(!file)return;
+    const name=file.path.split(/[\\/]/).pop()!;
+    let parsed,projectFile;
+    try{parsed=JSON.parse(file.text);projectFile=readProject(parsed);}catch(error){throw Error(name+" · "+error);}
+    if(!await mayLeave())return;
+    await restoreProject(projectFile,name,!parsed.format,parsed.backgrounds===undefined);
+    savedContents=contents(project.getState());
+    await remember(file.path,previous);
+  }finally{library.setState({busy:false});}
+}
+export async function closeProject(){
+  if(library.getState().busy)return;
+  library.setState({busy:true});
+  try{
+    if(!await mayLeave())return;
+    clearEditor();clearTimelineHistory();
+    project.setState(project.getInitialState(),true);
+    batch.setState({selection:null,rows:[]});
+    savedContents=contents(project.getState());
+    await window.roughcut.retainSources([]);
+  }finally{library.setState({busy:false});}
+}

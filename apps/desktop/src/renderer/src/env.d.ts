@@ -47,7 +47,13 @@ declare global {
   selectSavePath(defaultPath: string): Promise<string | null>;
       openVideo(path: string,warm?:boolean): Promise<SessionPayload>;
       exportCut(plan: unknown, opts: ExportOpts): Promise<ExportOutcome>;
-      savePlan(plan: unknown, defaultPath: string): Promise<string | null>;
+      recentProjects():Promise<{path:string;time:number}[]>;
+  forgetProject(path:string):Promise<{path:string;time:number}[]>;
+  rememberProject(path:string,previous?:string):Promise<{path:string;time:number}[]>;
+  openProjectFile(path?:string):Promise<{path:string;text:string}|null>;
+  unsavedProject():Promise<number>;
+  onTimelineHistory(cb:(redo:boolean)=>void):()=>void;
+  savePlan(plan: unknown, defaultPath: string): Promise<string | null>;
       reveal(path: string): Promise<void>;
       asrAvailable(override?: string): Promise<boolean>;
       transcribe(opts: {
