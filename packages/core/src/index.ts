@@ -38,3 +38,5 @@ export * from "./caption-text.js";
 
 export * from "./proofread.js";
 export * from "./spoken-review.js";
+
+export * from "./speed.js";

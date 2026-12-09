@@ -1,10 +1,11 @@
+import {clipDuration,type SpeedRange} from "@roughcut/core/pure";
 import {mkdtemp,writeFile,rm,rename} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join,resolve,dirname} from "node:path";
 import {randomUUID} from "node:crypto";
 import {exportCut,runFfmpeg,probeMedia,assertPlan,normalizePlan,type CutPlan,type ExportOptions} from "@roughcut/core";
 
-export interface RenderClip {seamCurves?:ExportOptions["seamCurves"]; plan:CutPlan; presenter?:ExportOptions["presenter"]; captionImages?:ExportOptions["captionImages"]}
+export interface RenderClip {speeds?:SpeedRange[];seamCurves?:ExportOptions["seamCurves"]; plan:CutPlan; presenter?:ExportOptions["presenter"]; captionImages?:ExportOptions["captionImages"]}
 export async function renderProject(input:RenderClip[],output:string,progress:(ratio:number)=>void, options:{crf?:number;preset?:string;audioOutput?:string}={}) {
   const {crf=18,preset="veryfast",audioOutput}=options;
   if(!Number.isInteger(crf)||crf<0||crf>51||!["veryfast","fast","medium"].includes(preset))throw Error("无效的编码设置");
@@ -20,7 +21,7 @@ export async function renderProject(input:RenderClip[],output:string,progress:(r
     const files=[];
     for(const [i,clip] of clips.entries()) {
       let {plan}=clip;
-      const duration=plan.stats.outputDuration;
+      const duration=clipDuration(clip);
       if(!plan.input.audio) {
         const path=join(dir,i+"-source.mkv");
         const original = plan.confirmedStage?.originalMedia ?? plan.input;
@@ -29,7 +30,7 @@ export async function renderProject(input:RenderClip[],output:string,progress:(r
         plan = plan.confirmedStage ? {...plan, confirmedStage:{...plan.confirmedStage,original:path,originalMedia:media}} : {...plan,input:media};
       }
       const raw=join(dir,i+(plan.input.video?"-cut.mp4":"-cut.wav"));
-      await exportCut(plan,{...(plan.input.video?{output:raw}:{audioOutput:raw}),seamCurves:clip.seamCurves,presenter:clip.presenter,captionImages:clip.captionImages,preset,crf});
+      await exportCut(plan,{...(plan.input.video?{output:raw}:{audioOutput:raw}),speeds:clip.speeds,seamCurves:clip.seamCurves,presenter:clip.presenter,captionImages:clip.captionImages,preset,crf});
       const name=i+".mp4";
       const sources=plan.input.video?["-i",raw]:["-f","lavfi","-i",`color=s=${w}x${h}:r=30`,"-i",raw];
       await runFfmpeg([...sources,"-map","0:v:0","-map",plan.input.video?"0:a:0":"1:a:0","-vf",`scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30`,"-t",String(duration),"-c:v","libx264","-preset",preset,"-crf",String(crf),"-pix_fmt","yuv420p","-c:a","aac","-ar","48000","-ac","2",join(dir,name)]);

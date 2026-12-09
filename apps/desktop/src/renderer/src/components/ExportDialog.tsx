@@ -1,3 +1,4 @@
+import {clipDuration} from "@roughcut/core/pure";
 import {statusText,t} from "../interface-language";
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "../store";
@@ -16,7 +17,7 @@ export function ExportDialog(){
   const [busy,setBusy]=useState(false),[error,setError]=useState(""),[saved,setSaved]=useState("");
   const [file,setFile]=useState((name||basename(plan?.input.path??"").replace(/\.[^.]+$/,"")||t("成片"))+".srt");
   const [approved,setApproved]=useState("");
-  const captions=useMemo(()=>captionChanges?subtitleDocument(projectCues(clips,captionChanges)):projectSubtitles(clips.length?clips.flatMap(c=>c.plan?[c.plan]:[]):plan?[plan]:[]),[clips,plan,captionChanges]);
+  const captions=useMemo(()=>clips.length?subtitleDocument(projectCues(clips,captionChanges)):projectSubtitles(clips.length?clips.flatMap(c=>c.plan?[c.plan]:[]):plan?[plan]:[]),[clips,plan,captionChanges]);
   const missing=clips.some(c=>!c.plan);
   const track=clips.length>1 || (!!clips.length && !session?.media.audio);
   const locked=busy||mediaState.running;
@@ -71,8 +72,8 @@ function MediaExport({track}:{track:boolean}) {
   // Audio-only sources have no video to encode: export an audio file instead.
   const audioOnly = !track && !first.input.video;
   const stats=track?clips.reduce((sum,c)=>({originalDuration:sum.originalDuration+(c.plan?.sourceRange?c.plan.sourceRange[1]-c.plan.sourceRange[0]:c.plan?.stats.originalDuration??0),
-    outputDuration:sum.outputDuration+(c.plan?.stats.outputDuration??0),cutCount:sum.cutCount+(c.plan?.stats.cutCount??0)}),
-    {originalDuration:0,outputDuration:0,cutCount:0}):first.stats;
+    outputDuration:sum.outputDuration+clipDuration(c),cutCount:sum.cutCount+(c.plan?.stats.cutCount??0)}),
+    {originalDuration:0,outputDuration:0,cutCount:0}):{...first.stats,outputDuration:clips.length?clipDuration(clips[0]):first.stats.outputDuration};
   async function submit(){
     if(!track)return runExport({output:output.trim(),alsoAudio,crf,preset});
     setExportState({running:true,ratio:0,done:null,error:null});

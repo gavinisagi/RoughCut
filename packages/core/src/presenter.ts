@@ -1,3 +1,4 @@
+import {speedParts,toOutput,validateSpeeds,type SpeedRange} from "./speed.js";
 export interface PresenterCircle {
   x: number; y: number; size: number;
   focusX: number; focusY: number; cropSize?: number;
@@ -12,6 +13,7 @@ export function circleGeometry(circle: PresenterCircle, width: number, height: n
 }
 
 export interface VisualClip {
+  speeds?:SpeedRange[];
   instanceId?:string;
   framing?:{x:number;y:number;scale:number};
   circle?: PresenterCircle;
@@ -38,7 +40,7 @@ export function defaultLayout(): PresenterLayout {
 
 export function clipEnd(c: VisualClip): number {
   if (c.visibleDuration !== undefined) return c.start + c.visibleDuration;
-  return c.start + c.to - c.from + c.holds.reduce((sum, h) => sum + h.extra, 0);
+  return c.start+toOutput(backgroundParts(c));
 }
 
 export function validateLayout(layout: PresenterLayout, duration: number): void {
@@ -50,6 +52,7 @@ export function validateLayout(layout: PresenterLayout, duration: number): void 
   }
   let previousEnd = 0;
   for (const c of [...layout.clips].sort((a,b) => a.start-b.start)) {
+    if(c.speeds)validateSpeeds(c.speeds);
     if(c.framing && (![c.framing.x,c.framing.y,c.framing.scale].every(n=>Number.isFinite(n)&&n>=0&&n<=1)||c.framing.scale<.2))throw Error("背景构图参数无效");
     if (!c.path || !["image","video"].includes(c.kind) || ![c.start,c.from,c.to].every(Number.isFinite) ||
         c.from < 0 || c.to <= c.from || c.start < 0) throw Error("请填写有效的素材和起止时间");
@@ -88,4 +91,9 @@ export function retimeLayout(layout: PresenterLayout, authored: Interval[], curr
     dst += b-a;
   }
   return {...layout,clips};
+}
+
+
+export function backgroundParts(c:VisualClip){
+  return speedParts([[0,c.to-c.from+c.holds.reduce((sum,h)=>sum+h.extra,0)]],c.speeds);
 }

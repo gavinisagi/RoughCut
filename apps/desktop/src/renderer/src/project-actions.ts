@@ -1,3 +1,4 @@
+import {clipDuration} from "@roughcut/core/pure";
 import {create} from "zustand";
 import {recordEdit,clearTimelineHistory} from "./timeline-history";
 import {prepareOverview} from "./components/TrackStrip";
@@ -98,7 +99,7 @@ export async function splitClip(id:string,offset:number) {
   project.setState({clips});
   await selectClip(next.id);
   const completed=project.getState().clips;
-  const signature=(items:Clip[])=>JSON.stringify(items.map(c=>[c.id,c.asset,c.plan]));
+  const signature=(items:Clip[])=>JSON.stringify(items.map(c=>[c.id,c.asset,c.plan,c.speeds]));
   recordEdit({
     valid:redo=>signature(project.getState().clips)===signature(redo?p.clips:completed),
     apply:async redo=>{
@@ -182,8 +183,8 @@ export async function saveProject() {
   let start=0;
   const clips=p.clips.map(c=>{
     if(!c.plan)return c;
-    const layout=windowLayout(p.backgrounds,start,c.plan.stats.outputDuration,true);
-    start+=c.plan.stats.outputDuration;
+    const layout=windowLayout(p.backgrounds,start,clipDuration(c),true);
+    start+=clipDuration(c);
     return layout.clips.length?{...c,layout:{layout,sourceCoordinates:true,keep:sourceKeeps(c.plan)}}:c;
   });
   const path=await window.roughcut.savePlan({format:"roughcut-project-v1",...data,clips},(name||"剪辑项目")+".roughcut.json");
@@ -200,7 +201,7 @@ export async function renderTrack(preview:boolean,options?:{output:string;crf:nu
   if(p.assets.some(a=>a.media.path===output||a.media.path===options?.audioOutput))throw Error("请选择与项目素材不同的输出文件");
   const clips=await Promise.all(p.clips.map(async c=>{
     if(!c.plan || p.assets.find(a=>a.id===c.asset)?.missing) throw Error("请先定位或打开轨道上的缺失素材");
-    return {seamCurves:await clipEnvelopes(c.id,p),plan:c.plan,presenter:windowLayout(p.backgrounds,clipStart(p.clips,c.id),c.plan.stats.outputDuration),captionImages:captureCaptions(c.plan,c.id)};
+    return {speeds:c.speeds,seamCurves:await clipEnvelopes(c.id,p),plan:c.plan,presenter:windowLayout(p.backgrounds,clipStart(p.clips,c.id),clipDuration(c)),captionImages:captureCaptions(c.plan,c.id)};
   }));
   const state=useStore.getState();
   state.stopPlayback();

@@ -1,5 +1,11 @@
 // Application-owned interface strings. Project content is rendered verbatim.
 export const english: Readonly<Record<string, string>> = {
+  "局部变速": "Range speed",
+  "区间开始": "Range start",
+  "区间结束": "Range end",
+  "慢放超出背景轨可用空间": "Slowing this range would exceed the available background space.",
+  "片段时长": "Clip duration",
+  "应用": "Apply",
   "导入项目": "Import project",
   "最近项目": "Recent projects",
   "关闭项目": "Close project",

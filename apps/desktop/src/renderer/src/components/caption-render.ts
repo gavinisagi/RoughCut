@@ -1,3 +1,4 @@
+import {clipDuration} from "@roughcut/core/pure";
 import {project} from "../project";
 import {projectCues,clipCues,displayCues} from "../project-captions";
 import {clipStart} from "../presenter-storage";
@@ -33,7 +34,7 @@ export function pagesFor(text: string, width: number, font: string) {
 // line wrapping and accepted corrections are also available to the encoder.
 export function captureCaptions(plan: CutPlan,clipId=project.getState().selected): CaptionImage[] {
   const {clips,captionChanges}=project.getState();
-  const cues=captionChanges&&clipId?displayCues(clipCues(projectCues(clips,captionChanges),clipStart(clips,clipId),plan)):
+  const cues=clipId?displayCues(clipCues(projectCues(clips,captionChanges),clipStart(clips,clipId),clipDuration(clips.find(c=>c.id===clipId)))):
     timelineCues(plan).map(c=>({...c,start:c.outputStart,end:c.outputEnd}));
   const box = document.querySelector<HTMLElement>(".subtitle-overlay");
   const video = plan.input.video;

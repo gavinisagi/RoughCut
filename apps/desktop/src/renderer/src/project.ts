@@ -1,3 +1,4 @@
+import {type SpeedRange,validateSpeeds} from "@roughcut/core/pure";
 import {checkChanges,type CaptionChanges} from "./project-captions";
 import {validateTrack,type Block} from "./background-track";
 import {create} from "zustand";
@@ -6,6 +7,7 @@ import {assertPlan, normalizePlan, type CutPlan, type MediaInfo, type PresenterL
 export type History = Awaited<ReturnType<Window["roughcut"]["stages"]>>;
 export interface Asset {id:string; media:MediaInfo; missing?:boolean; hidden?:boolean}
 export interface Clip {
+  speeds?:SpeedRange[];
   captionOrigin?:string;
   id:string; asset:string; plan?:CutPlan; history?:History;
   layout?:{sourceCoordinates?:boolean;layout:PresenterLayout;keep:[number,number][]};
@@ -31,6 +33,7 @@ export function readProject(value:unknown):Project {
   if(assets.size!==data.assets.length || data.assets.some(a=>!a.id||typeof a.media?.path!=="string")) throw Error("素材列表无效");
   if(new Set(data.clips.map(c=>c.id)).size!==data.clips.length) throw Error("片段标识重复");
   const clips=data.clips.map(c=>{
+    if(c.speeds)validateSpeeds(c.speeds);
     const a=assets.get(c.asset);
     if(!a||!c.id) throw Error("轨道引用的素材无效");
     const plan=c.plan && normalizePlan(assertPlan(c.plan));

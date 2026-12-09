@@ -1,3 +1,4 @@
+import {backgroundParts,toOutput} from "@roughcut/core/pure";
 import {batch} from "../batch-edit";
 import {timelineHistory,restoreEdit} from "../timeline-history";
 import {t} from "../interface-language";
@@ -44,7 +45,7 @@ export function BackgroundLane({scale,cursor}:{scale:number;cursor:number}){
           let next:Block;
           if(d.mode==="left"){const start=clamp(snap(v.start+delta),Math.max(min,v.kind==="video"?v.start-offset:0),end-.03);
             next={...v,start,offset:v.kind==="video"?offset+start-v.start:0,visibleDuration:end-start};}
-          else if(d.mode==="right"){const stop=clamp(snap(end+delta),v.start+.03,Math.min(max,v.kind==="video"?v.start+v.to-v.from+v.holds.reduce((n,h)=>n+h.extra,0)-offset:max));
+          else if(d.mode==="right"){const stop=clamp(snap(end+delta),v.start+.03,Math.min(max,v.kind==="video"?v.start+toOutput(backgroundParts(v))-offset:max));
             next={...v,visibleDuration:stop-v.start};}
           else next={...v,start:clamp(snap(v.start+delta),min,max-length)};
           bg.setState({draft:next});}}

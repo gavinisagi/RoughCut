@@ -1,3 +1,4 @@
+import {clipDuration} from "@roughcut/core/pure";
 import {editWindow,windowLayout,validateTrack} from "./background-track";
 import {selectedClip,project,type Clip} from "./project";
 import { mapStageRanges, defaultLayout, computeKeepSegments, retimeLayout, type CutPlan, type PresenterLayout } from "@roughcut/core/pure";
@@ -12,12 +13,12 @@ export function clipLayout(saved: NonNullable<import("./project").Clip["layout"]
 
 export function clipStart(clips:Clip[],id:string) {
   let start=0;
-  for(const clip of clips){if(clip.id===id)break; start+=clip.plan?.stats.outputDuration??0;}
+  for(const clip of clips){if(clip.id===id)break; start+=clipDuration(clip);}
   return start;
 }
 export function loadLayout(plan: CutPlan, includeDisabled=false): PresenterLayout {
   const clip=selectedClip();
-  if(clip) {const p=project.getState();return windowLayout(p.backgrounds,clipStart(p.clips,clip.id),plan.stats.outputDuration,includeDisabled);}
+  if(clip) {const p=project.getState();return windowLayout(p.backgrounds,clipStart(p.clips,clip.id),clipDuration(clip),includeDisabled);}
   const saved = localStorage.getItem("presenter-layout:" + plan.input.path);
   if (!saved) return defaultLayout();
   const data = JSON.parse(saved);
@@ -29,7 +30,7 @@ export function saveLayout(plan: CutPlan, layout: PresenterLayout) {
   const clip=selectedClip();
   if(clip) {
     const p=project.getState();
-    const backgrounds=editWindow(p.backgrounds,clipStart(p.clips,clip.id),plan.stats.outputDuration,layout);
+    const backgrounds=editWindow(p.backgrounds,clipStart(p.clips,clip.id),clipDuration(clip),layout);
     validateTrack(backgrounds);
     project.setState({backgrounds});
     return;

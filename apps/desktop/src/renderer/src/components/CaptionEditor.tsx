@@ -1,3 +1,4 @@
+import {clipDuration,speedParts,toOutput} from "@roughcut/core/pure";
 import {useMemo,useState} from "react";
 import {t} from "../interface-language";
 import {project} from "../project";
@@ -5,7 +6,6 @@ import {emptyChanges,projectCues,type EditorCue,type Subtitle} from "../project-
 import {perform} from "../project-actions";
 import {useStore} from "../store";
 import {locate} from "../background";
-import {outputTime} from "../stage-time";
 import {recordEdit,restoreEdit} from "../timeline-history";
 
 function seconds(value:string){
@@ -25,7 +25,7 @@ function TimeField({value,label,commit}:{value:number;label:string;commit:(time:
 export function CaptionEditor(){
   const {clips,captionChanges}=project(),busy=useStore(s=>!!s.asrBusy);
   const rows=useMemo(()=>projectCues(clips,captionChanges),[clips,captionChanges]);
-  const duration=clips.reduce((n,c)=>n+(c.plan?.stats.outputDuration??0),0);
+  const duration=clips.reduce((n,c)=>n+clipDuration(c),0);
   const [find,setFind]=useState(""),[replacement,setReplacement]=useState(""),[error,setError]=useState("");
   const [lastReplace,setLastReplace]=useState<typeof captionChanges>();
   const visible=find?rows.filter(c=>c.text.includes(find)):rows;
@@ -48,7 +48,7 @@ export function CaptionEditor(){
   function add(){
     const selected=project.getState().selected;
     let position=0;
-    for(const c of clips){if(c.id===selected){position+=outputTime(c.plan?.keepSegments??[],useStore.getState().playhead);break;}position+=c.plan?.stats.outputDuration??0;}
+    for(const c of clips){if(c.id===selected){position+=toOutput(speedParts(c.plan?.keepSegments??[],c.speeds),useStore.getState().playhead);break;}position+=clipDuration(c);}
     const start=Math.min(position,Math.max(0,duration-1));
     setFind("");edit([{next:{key:crypto.randomUUID(),start,end:Math.min(duration,start+2),text:""}}]);
   }

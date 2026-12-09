@@ -1,4 +1,5 @@
-import {mapStageRanges,type MediaInfo} from "@roughcut/core/pure";
+import {originalParts} from "@roughcut/core/pure";
+import {type MediaInfo} from "@roughcut/core/pure";
 import {project,type Project} from "./project";
 
 /** Original-source intervals in final playback order, including simple splits. */
@@ -8,11 +9,10 @@ export function trackParts(p:Pick<Project,"assets"|"clips">){
     const media=p.assets.find(a=>a.id===clip.asset)?.media;
     if(!media)return [];
     const plan=clip.plan;
-    const ranges=plan?.confirmedStage?mapStageRanges(plan.confirmedStage.sourceKeep,plan.keepSegments):
-      plan?.keepSegments??[[0,media.durationSec]];
-    return ranges.filter(([a,b])=>b>a).map(([a,b])=>{
-      const part={clip:clip.id,media,a,b,offset};
-      offset+=b-a;
+    const ranges=plan?originalParts(plan,plan.keepSegments,clip.speeds):[{start:0,end:media.durationSec,rate:1}];
+    return ranges.map(({start:a,end:b,rate})=>{
+      const part={clip:clip.id,media,a,b,offset,rate};
+      offset+=(b-a)/rate;
       return part;
     });
   });
@@ -65,7 +65,7 @@ export async function clipEnvelopes(id:string|undefined,p=project.getState()){
   const parts=trackParts(p),curves=envelopes(parts,true);
   return parts.flatMap((part,i)=>part.clip===id?[curves[i].map(([t,g]):[number,number]=>[t-part.a,g])]:[]);
 }
-export function scheduleGain(param:AudioParam,curve:Envelope,from:number,to:number,when:number){
+export function scheduleGain(param:AudioParam,curve:Envelope,from:number,to:number,when:number,rate=1){
   let gain=1;
   for(let i=0;i<curve.length;i++){
     const [t,g]=curve[i];
@@ -74,5 +74,5 @@ export function scheduleGain(param:AudioParam,curve:Envelope,from:number,to:numb
     break;
   }
   param.setValueAtTime(Math.max(0,Math.min(1,gain)),when);
-  for(const [t,g] of curve)if(t>from&&t<=to)param.linearRampToValueAtTime(g,when+t-from);
+  for(const [t,g] of curve)if(t>from&&t<=to)param.linearRampToValueAtTime(g,when+(t-from)/rate);
 }

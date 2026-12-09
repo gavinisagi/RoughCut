@@ -1,3 +1,4 @@
+import {clipDuration,speedParts,toOutput} from "@roughcut/core/pure";
 import {timelineCues,type CutPlan} from "@roughcut/core/pure";
 import type {Clip} from "./project";
 
@@ -24,19 +25,20 @@ export function projectCues(clips:readonly Clip[],changes:CaptionChanges=emptyCh
   const rows:EditorCue[]=[];
   for(const clip of clips){
     if(!clip.plan)continue;
+    const parts=speedParts(clip.plan.keepSegments,clip.speeds);
     const owner=clip.captionOrigin??clip.id;
     for(const cue of timelineCues(clip.plan)){
       if(changes.removed.some(r=>r.clip===owner&&r.id===cue.id&&r.start<cue.end&&r.end>cue.start))continue;
-      rows.push({key:clip.id+":"+cue.key,text:cue.text,start:offset+cue.outputStart,end:offset+cue.outputEnd,
+      rows.push({key:clip.id+":"+cue.key,text:cue.text,start:offset+toOutput(parts,cue.start),end:offset+toOutput(parts,cue.end),
         source:{clip:owner,id:cue.id,start:cue.start,end:cue.end}});
     }
-    offset+=clip.plan.stats.outputDuration;
+    offset+=clipDuration(clip);
   }
   for(const note of changes.notes)if(note.start<offset)rows.push({...note,end:Math.min(note.end,offset)});
   return rows.sort((a,b)=>a.start-b.start||a.end-b.end);
 }
-export function clipCues(rows:Subtitle[],start:number,plan:CutPlan){
-  const end=start+plan.stats.outputDuration;
+export function clipCues(rows:Subtitle[],start:number,duration:number){
+  const end=start+duration;
   return rows.filter(r=>r.start<end&&r.end>start&&r.text.trim()).map(r=>({...r,start:Math.max(r.start,start)-start,end:Math.min(r.end,end)-start}));
 }
 // Form non-overlapping display intervals so simultaneous captions appear together.

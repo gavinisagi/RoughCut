@@ -4,9 +4,9 @@ import { circleGeometry, type PresenterCircle, type VisualClip } from "@roughcut
 
 const clamp = (n:number,min=0,max=1) => Math.max(min,Math.min(max,n));
 type Props = { width:number; height:number; source:string; time:number; circle:PresenterCircle;
-  onFrameChange?:(f:NonNullable<VisualClip["framing"]>)=>void;cropDrawn?:boolean;playing?:boolean;onFinish?:()=>void; background?:VisualClip; backgroundTime?:number; onChange?:(c:PresenterCircle)=>void };
+  onFrameChange?:(f:NonNullable<VisualClip["framing"]>)=>void;cropDrawn?:boolean;mainRate?:number;movieRate?:number;playing?:boolean;onFinish?:()=>void; background?:VisualClip; backgroundTime?:number; onChange?:(c:PresenterCircle)=>void };
 
-export function PresenterCanvas({width,height,source,time,circle,background,backgroundTime,onChange,playing=false,onFinish,onFrameChange,cropDrawn=false}:Props) {
+export function PresenterCanvas({width,height,source,time,circle,background,backgroundTime,onChange,mainRate=1,movieRate=1,playing=false,onFinish,onFrameChange,cropDrawn=false}:Props) {
   const frameDrag=useRef<{x:number;y:number;f:NonNullable<VisualClip["framing"]>}|null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const head = useRef<HTMLVideoElement>(null);
@@ -20,13 +20,14 @@ export function PresenterCanvas({width,height,source,time,circle,background,back
   useEffect(()=>{setFailed(false);},[url,source]);
   const movieTime=backgroundTime??background?.from??0;
   useEffect(()=>{
-    for(const [v,t] of [[head.current,time],[movie.current,movieTime]] as const){
+    for(const [v,t,rate] of [[head.current,time,mainRate],[movie.current,movieTime,movieRate]] as const){
       if(!v||v.readyState<1)continue;
       if(Math.abs(v.currentTime-t)>(playing?.09:.015))v.currentTime=t;
-      if(playing&&v.paused)void v.play().catch(()=>{});
-      if(!playing&&!v.paused)v.pause();
+      if(rate>0)v.playbackRate=rate;
+      if(playing&&rate>0&&v.paused)void v.play().catch(()=>{});
+      if((!playing||rate===0)&&!v.paused)v.pause();
     }
-  },[time,movieTime,source,url,playing]);
+  },[time,movieTime,source,url,playing,mainRate,movieRate]);
   useEffect(()=>{
     const c=canvas.current, video=head.current;
     if(!c || !video) return;
@@ -60,7 +61,7 @@ export function PresenterCanvas({width,height,source,time,circle,background,back
     if (!onChange) return;
     ring(g.x,g.y,g.size);
     ctx.fillStyle="#ffbf42";ctx.fillRect(g.x+g.size-line*2,g.y+g.size-line*2,line*4,line*4);
-  },[width,height,circle,background,revision,source,time,onChange]);
+  },[width,height,circle,background,revision,source,time,movieTime,onChange]);
   function point(e:PointerEvent<HTMLCanvasElement>) {
     const rect=e.currentTarget.getBoundingClientRect();
     return {x:clamp((e.clientX-rect.left)/rect.width)*width,y:clamp((e.clientY-rect.top)/rect.height)*height};

@@ -1,3 +1,4 @@
+import {clipDuration,speedParts,toOutput} from "@roughcut/core/pure";
 import {loadLayout} from "../presenter-storage";
 import {t} from "../interface-language";
 import {blocks,insertBackground,bg} from "../background";
@@ -27,9 +28,11 @@ export function VideoPane() {
   const tools=useDismissDetails();
   const {clips,selected}=project();
   const currentIndex=clips.findIndex(clip=>clip.id===selected);
-  const duration=(clip:typeof clips[number])=>clip.plan?.stats.outputDuration??0;
+  const duration=clipDuration;
   const sourceClock=playMode==="raw"||currentIndex<0;
-  const currentTime=sourceClock?playhead:clips.slice(0,currentIndex).reduce((sum,clip)=>sum+duration(clip),0)+outputTime(plan?.keepSegments??[],playhead);
+  const parts=speedParts(plan?.keepSegments??[],clips[currentIndex]?.speeds);
+  const rate=sourceClock?1:parts.find(p=>p.start<=playhead&&playhead<p.end)?.rate??1;
+  const currentTime=sourceClock?playhead:clips.slice(0,currentIndex).reduce((sum,clip)=>sum+duration(clip),0)+toOutput(parts,playhead);
   const totalTime=sourceClock?session?.media.durationSec??0:clips.reduce((sum,clip)=>sum+duration(clip),0);
   const [volume,setVolume]=useState(engine.volume);
   const lastVolume=useRef(1);
@@ -79,6 +82,7 @@ export function VideoPane() {
     if (!v) return;
     const crossedSeam = lastOffset.current !== sourceOffset;
     lastOffset.current = sourceOffset;
+    v.playbackRate=rate;
     if (playing) {
       if (crossedSeam || Math.abs(v.currentTime - mediaTime) > 0.35) v.currentTime = mediaTime;
       if (v.paused) void v.play().catch(() => undefined);
@@ -86,7 +90,7 @@ export function VideoPane() {
       if (!v.paused) v.pause();
       if (crossedSeam || Math.abs(v.currentTime - mediaTime) > 0.05) v.currentTime = mediaTime;
     }
-  }, [mediaTime,sourceOffset,playing,videoUrl,showComposition]);
+  }, [mediaTime,sourceOffset,playing,rate,videoUrl,showComposition]);
 
   // Draw the nearest thumbnail (letterboxed) whenever the playhead moves.
   const drawThumb = useCallback(() => {
@@ -153,7 +157,7 @@ export function VideoPane() {
             }}
           />
         )}
-        {videoUrl&&plan?.input.video&&playMode!=="raw"&&<BackgroundMonitor plan={plan} source={videoUrl} time={mediaTime} output={currentTime} playing={playing}/>}
+        {videoUrl&&plan?.input.video&&playMode!=="raw"&&<BackgroundMonitor mainRate={rate} plan={plan} source={videoUrl} time={mediaTime} output={currentTime} playing={playing}/>}
         {!showComposition && showPlaceholder && (
           <div className="video-placeholder">
             {hasVideoTrack ? (

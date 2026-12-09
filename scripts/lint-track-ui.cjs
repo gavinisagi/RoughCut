@@ -272,9 +272,11 @@ async function inspect(win){
   assert.ok(fs.existsSync(moved));fs.copyFileSync(moved,savedPath);
   await js("document.querySelector('.interface-language').value='zh-CN';document.querySelector('.interface-language').dispatchEvent(new Event('change',{bubbles:true}))");
   win.setContentSize(1100,700);
+  await require("./check-range-speed.cjs")({js,wait,button,shot,saved,dir,pointer});
   await require("./check-batch-edits.cjs")({js,wait,button,shot,saved,dir,sleep});
   win.setContentSize(1440,900);
   await require("./check-free-captions.cjs")({js,wait,button,shot,saved,dir});
+
   if(process.env.ROUGHCUT_VISUAL_REFERENCE){
     const fixture=fs.mkdtempSync(path.join(dir,"landscape-"));
     const names=["01_漓江晨景","02_山峰云海","03_江湾远景"];

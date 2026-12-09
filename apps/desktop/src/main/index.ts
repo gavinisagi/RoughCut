@@ -403,6 +403,7 @@ void app.whenReady().then(async () => {
   });
 
   ipcMain.handle("session:export", async (_e, planJson: unknown, opts: {
+    speeds?:import("@roughcut/core/pure").SpeedRange[];
     seamCurves?: [number,number][][];
     captionImages?: import("@roughcut/core").CaptionImage[];
     output?: string;
@@ -414,7 +415,7 @@ void app.whenReady().then(async () => {
   }) => {
     const plan = normalizePlan(assertPlan(planJson));
     const result = await exportCut(plan, {
-      seamCurves:opts.seamCurves, captionImages: opts.captionImages,
+      speeds:opts.speeds,seamCurves:opts.seamCurves, captionImages: opts.captionImages,
       presenter: opts.presenter,
       output: opts.output,
       audioOutput: opts.audioOutput,

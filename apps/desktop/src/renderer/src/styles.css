@@ -1646,3 +1646,4 @@ select:focus {
 .caption-editor .caption-times input{width:calc(9ch + 18px);flex:none}
 .track-sheet .seam-pin,.track-sheet .seam-divider{height:12px}
 .track-sheet .seam-part{padding-inline:0;white-space:nowrap;min-width:0}
+.track-sheet .speed-badge{position:absolute;z-index:6;overflow:hidden;padding:0 2px;height:17px;border:1px solid #5997c8;border-radius:3px;background:#22486a;color:white;font-size:11px;line-height:15px;text-align:left;white-space:nowrap;cursor:pointer}

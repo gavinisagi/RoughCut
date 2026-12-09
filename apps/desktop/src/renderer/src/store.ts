@@ -1,3 +1,4 @@
+import {originalParts} from "@roughcut/core/pure";
 import {clipEnvelopes,trackParts,envelopes} from "./seams";
 import {previewRough,roughDraft} from "./rough-draft";
 import { outputTime } from "./stage-time";
@@ -238,6 +239,12 @@ function playStage(ranges: CutPlan["keepSegments"], callbacks: import("./audio/P
   if(p.smoothSeams && useStore.getState().playMode==="compact"){
     const parts=trackParts(p),curves=envelopes(parts,true);
     callbacks={...callbacks,curves:parts.flatMap((part,i)=>part.clip===p.selected?[{a:part.a,b:part.b,curve:curves[i]}]:[])};
+  }
+  const clip=selectedClip();
+  if(clip?.plan&&clip.speeds?.length&&useStore.getState().playMode!=="raw"){
+    const parts=originalParts(clip.plan,ranges,clip.speeds);
+    return engine.play(parts.map(p=>[p.start,p.end]),{...callbacks,rates:parts.map(p=>p.rate),
+      onTime:t=>callbacks.onTime?.(keep?outputTime(keep,t):t)});
   }
   if (!keep) return engine.play(ranges, callbacks);
   engine.play(mapStageRanges(keep,ranges), {...callbacks, onTime: t => callbacks.onTime?.(outputTime(keep,t))});
@@ -670,7 +677,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
       const result = audioOnly
         ? await window.roughcut.exportCut(plan, { seamCurves,audioOutput: opts.output })
         : await window.roughcut.exportCut(plan, {
-            seamCurves,presenter: loadLayout(plan),
+            speeds:selectedClip()?.speeds,seamCurves,presenter: loadLayout(plan),
             captionImages: captureCaptions(plan),
             output: opts.output,
             audioOutput: opts.alsoAudio ? stripExt(opts.output) + ".wav" : undefined,

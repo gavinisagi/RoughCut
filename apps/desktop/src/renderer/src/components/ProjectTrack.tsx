@@ -1,13 +1,12 @@
+import {backgroundParts,type SpeedRange,clipDuration,speedParts,toOutput,toSource} from "@roughcut/core/pure";
 import {bg,commitBlock,splitBackground} from "../background";
 import {clipEnd} from "@roughcut/core/pure";
 import {selectedClips,statusText,t} from "../interface-language";
 import {BackgroundLane} from "./BackgroundLane";
 import {roughDraft,useDraftRevision} from "../rough-draft";
-import {outputTime} from "../stage-time";
 import {createPortal} from "react-dom";
 import {batch,runBatch} from "../batch-edit";
 import {useEffect,useRef,useState,type DragEvent} from "react";
-import {instanceSourceTime} from "@roughcut/core/pure";
 import {project} from "../project";
 import {addAssets,deleteSelectedClips,insertClips,moveClip,perform,relink,removeLibraryAssets,removeClip,renderTrack,selectClip,splitClip} from "../project-actions";
 import {preparingMedia,useStore} from "../store";
@@ -17,6 +16,7 @@ import {SeamAudition} from "./SeamAudition";
 import {trackParts,isJoin,prepareSeams} from "../seams";
 import {useMemo,useCallback,Fragment} from "react";
 import {TrackStrip} from "./TrackStrip";
+import {RangeSpeed} from "./RangeSpeed";
 export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
   const {assets,clips,selected,smoothSeams}=project();
   const parts=useMemo(()=>trackParts({assets,clips}),[assets,clips]);
@@ -62,7 +62,7 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
     observer.observe(viewport.current!);
     return ()=>observer.disconnect();
   },[]);
-  const durations=clips.map(c=>c.plan?.stats.outputDuration??assets.find(a=>a.id===c.asset)!.media.durationSec);
+  const durations=clips.map(c=>c.plan?clipDuration(c):assets.find(a=>a.id===c.asset)!.media.durationSec);
   const total=durations.reduce((sum,d)=>sum+d,0);
   const [scaleOverride,setScale]=useState<number|null>(null);
   const pixelsPerSecond=scaleOverride??(total>0?Math.max(.05,Math.min(1200,(width-8)/(total+dragDuration))):24);
@@ -113,8 +113,10 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
   const insertion=caretIndex<0?total:durations.slice(0,caretIndex).reduce((sum,d)=>sum+d,0);
   const selectedIndex=clips.findIndex(c=>c.id===selected);
   const currentPlan=clips[selectedIndex]?.plan;
+  const clipParts=speedParts(currentPlan?.keepSegments??[],clips[selectedIndex]?.speeds);
+  const realOffset=toOutput(clipParts,sourceTime);
   const offset=currentPlan?.keepSegments.reduce((sum,[a,b])=>sum+Math.max(0,Math.min(b,sourceTime)-a),0)??0;
-  const cursor=durations.slice(0,Math.max(0,selectedIndex)).reduce((sum,d)=>sum+d,0)+offset;
+  const cursor=durations.slice(0,Math.max(0,selectedIndex)).reduce((sum,d)=>sum+d,0)+realOffset;
   const backgroundId=bg(s=>s.selected);
   const background=project(s=>s.backgrounds.find(b=>b.id===backgroundId));
   const [pickedMain,setPickedMain]=useState<string|null>(null);
@@ -129,6 +131,20 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
     if(!ids.length)return;
     e.preventDefault();setTargets({ids,background:!!backgroundId});
   }
+  const [editingSpeed,setEditingSpeed]=useState(false);
+  const [speedWindow,setSpeedWindow]=useState<[number,number,number]>();
+  function badges(parts:SpeedRange[],position:number,offset:number,length:number,id:string,isBackground:boolean){
+    return parts.filter(p=>p.rate!==1).map(p=>{
+      const a=Math.max(0,toOutput(parts,p.start)-offset),b=Math.min(length,toOutput(parts,p.end)-offset);
+      if(b<=a)return null;
+      return <button key={id+"-"+p.start} className="speed-badge" title={t("局部变速")+" · "+p.rate+"×"} style={{left:(position+a)*pixelsPerSecond,width:(b-a)*pixelsPerSecond,top:isBackground?77:132}}
+        onClick={()=>{useStore.getState().stopPlayback();batch.setState({selection:null});bg.setState({selected:isBackground?id:null});
+          if(!isBackground){setPickedMain(id);perform(single(id));}
+          setSpeedWindow([a,b,p.rate]);setEditingSpeed(true);}}>{p.rate}×</button>;
+    });
+  }
+  const speedClip=clips.find(c=>c.id===mainTarget&&assets.find(a=>a.id===c.asset)?.media.video);
+  const canSpeed=backgroundId?background?.kind==="video":!selection&&!!speedClip?.plan;
   const canSplit=!busy && (backgroundId ? !!background && cursor>background.start+.001 && cursor<clipEnd(background)-.001 : mainTarget===selected && !selection && !!currentPlan && offset>.001 && offset<currentPlan.stats.outputDuration-.001);
   function split(){
     if(background){splitBackground(background,cursor);return;}
@@ -152,7 +168,7 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
     const clip=clips[i];
     if(!clip.plan)return;
     await single(clip.id);
-    if(project.getState().selected===clip.id)useStore.getState().seek(instanceSourceTime(clip.plan,time));
+    if(project.getState().selected===clip.id)useStore.getState().seek(toSource(speedParts(clip.plan.keepSegments,clip.speeds),time));
   }
   const [seamChoices,setSeamChoices]=useState<{indices:number[];x:number;y:number}|null>(null);
   const markerGroups:{x:number;indices:number[]}[]=[];
@@ -180,22 +196,23 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
       {Array.from({length:Math.ceil(width/(tick*pixelsPerSecond))+2},(_,i)=>Number((firstTick+tick*i).toFixed(2))).map(t=><b key={t} style={{left:t*pixelsPerSecond}}>{clockLabel(t)}{tick<1?"."+Math.round((t%1)*10):""}</b>)}
     </div>
     <BackgroundLane scale={pixelsPerSecond} cursor={cursor}/>
+    {project.getState().backgrounds.map(b=>badges(backgroundParts(b),b.start,b.offset??0,clipEnd(b)-b.start,b.id,true))}
     {caret && <div className="track-insertion" style={{left:insertion*pixelsPerSecond}}/>}
     {!!clips.length && <div className="track-playhead" style={{left:cursor*pixelsPerSecond}}/>}
     {clips.map((c,i)=>{
       const a=assets.find(a=>a.id===c.asset)!;
-      const start=end;end+=c.plan?.stats.outputDuration??a.media.durationSec;
+      const start=end;end+=c.plan?clipDuration(c):a.media.durationSec;
       const edge=(e:DragEvent)=>e.clientX>e.currentTarget.getBoundingClientRect().left+e.currentTarget.clientWidth/2?clips[i+1]?.id:c.id;
-      return <Fragment key={c.id}><button title={basename(a.media.path)+" · "+fmtTime(end-start)} style={{width:Math.max(1,(end-start)*pixelsPerSecond),left:start*pixelsPerSecond}} key={c.id} onContextMenu={e=>{e.preventDefault();bg.setState({selected:null});setPickedMain(c.id);perform(single(c.id));setMenu({id:c.id,x:Math.min(e.clientX,innerWidth-190),y:Math.min(e.clientY,innerHeight-126)});}} disabled={busy} draggable={!busy && !selection} aria-pressed={!backgroundId && (selection?picked.includes(c.id):c.id===mainTarget)} className={"track-item "+(caret===c.id?"insert-before":"")} onDragOver={e=>{e.preventDefault();setCaret(edge(e)??"end");}} onDrop={e=>drop(e,edge(e))} onDragStart={e=>{drag(e,"clip",c.id);setDraggingClip(true);}} onClick={e=>{bg.setState({selected:null});setPickedMain(c.id);if(e.metaKey||e.ctrlKey||e.shiftKey)chooseClip(c.id,e.shiftKey);else perform(e.detail?locate(e.clientX):single(c.id));}}><TrackStrip media={a.media} plan={c.plan} left={start*pixelsPerSecond} scroll={scroll} width={width} scale={pixelsPerSecond}/><strong>{basename(a.media.path)}</strong><small>{fmtTime(end-start)}</small>
+      return <Fragment key={c.id}><button title={basename(a.media.path)+" · "+fmtTime(end-start)} style={{width:Math.max(1,(end-start)*pixelsPerSecond),left:start*pixelsPerSecond}} key={c.id} onContextMenu={e=>{e.preventDefault();bg.setState({selected:null});setPickedMain(c.id);perform(single(c.id));setMenu({id:c.id,x:Math.min(e.clientX,innerWidth-190),y:Math.min(e.clientY,innerHeight-126)});}} disabled={busy} draggable={!busy && !selection} aria-pressed={!backgroundId && (selection?picked.includes(c.id):c.id===mainTarget)} className={"track-item "+(caret===c.id?"insert-before":"")} onDragOver={e=>{e.preventDefault();setCaret(edge(e)??"end");}} onDrop={e=>drop(e,edge(e))} onDragStart={e=>{drag(e,"clip",c.id);setDraggingClip(true);}} onClick={e=>{bg.setState({selected:null});setPickedMain(c.id);if(e.metaKey||e.ctrlKey||e.shiftKey)chooseClip(c.id,e.shiftKey);else perform(e.detail?locate(e.clientX):single(c.id));}}><TrackStrip media={a.media} speeds={c.speeds} plan={c.plan} left={start*pixelsPerSecond} scroll={scroll} width={width} scale={pixelsPerSecond}/><strong>{basename(a.media.path)}</strong><small>{fmtTime(end-start)}</small>
         {c.plan&&roughDraft(c.plan)?.cuts.filter(cut=>cut.kind==="pause"&&cut.enabled).map(cut=>{
           const ranges=c.plan!.keepSegments;
-          const from=outputTime(ranges,cut.remove[0]),to=outputTime(ranges,cut.remove[1]);
+          const from=toOutput(speedParts(ranges,c.speeds),cut.remove[0]),to=toOutput(speedParts(ranges,c.speeds),cut.remove[1]);
           return to>from&&<span key={cut.id} className="rough-band" style={{left:from*pixelsPerSecond,width:(to-from)*pixelsPerSecond}}/>;
         })}
-        </button></Fragment>;
+        </button>{c.plan&&badges(speedParts(c.plan.keepSegments,c.speeds),start,0,end-start,c.id,false)}</Fragment>;
     })}
     {smoothSeams && parts.map((p,i)=>{
-      const x=p.offset*pixelsPerSecond,w=(p.b-p.a)*pixelsPerSecond;
+      const x=p.offset*pixelsPerSecond,w=(p.b-p.a)/p.rate*pixelsPerSecond;
       if(w<22||x+w<scroll||x>scroll+width)return null;
       return <span key={i} className="seam-part" style={{left:x,width:w}}
         aria-label={(t("第 ") + (i+1) + t(" 段，原片 ") + (fmtTime(p.a)) + t(" 至 ") + (fmtTime(p.b)))}>{i+1} · {fmtTime(p.a)} – {fmtTime(p.b)}</span>;
@@ -215,6 +232,8 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
 
     <button className="btn small seam-toggle" aria-pressed={!!smoothSeams} disabled={!clips.length||busy}
       onClick={()=>{useStore.getState().stopPlayback();project.setState({smoothSeams:!smoothSeams});}}>{t("平滑接缝")}</button>
+    <button className="btn small" disabled={busy||!canSpeed} onClick={()=>{useStore.getState().stopPlayback();setSpeedWindow(undefined);setEditingSpeed(true);}}>{t("局部变速")}</button>
+    {editingSpeed&&canSpeed&&createPortal(<RangeSpeed initial={speedWindow} clip={backgroundId?undefined:speedClip} block={background} total={total} close={()=>setEditingSpeed(false)}/>,document.body)}
     {smoothSeams&&<small>{parts.length}{t(" 段 · ")}{joins.filter(Boolean).length}{t(" 处接缝")}</small>}
     {smoothSeams&&listen!==null&&parts[listen]&&<SeamAudition parts={parts} index={listen} close={closeListen}/>}</div>
     {seamChoices&&<div className="asset-menu clip-menu" role="menu" style={{left:seamChoices.x,top:seamChoices.y,maxHeight:145,overflowY:"auto"}}

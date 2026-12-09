@@ -12,3 +12,5 @@ export * from "./caption-text.js";
 
 export * from "./timeline-captions.js";
 export {projectSubtitles,subtitleDocument} from "./caption-srt.js";
+
+export * from "./speed.js";

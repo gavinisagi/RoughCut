@@ -4,7 +4,8 @@ import type { ReviewTestResult } from "@roughcut/core";
 import type { SessionPayload } from "../../main/session";
 
 export interface ExportOpts {
-  seamCurves?: [number,number][][];
+  speeds?:import("@roughcut/core/pure").SpeedRange[];
+    seamCurves?: [number,number][][];
     captionImages?: import("@roughcut/core").CaptionImage[];
   presenter?: import("@roughcut/core/pure").PresenterLayout;
   output?: string;

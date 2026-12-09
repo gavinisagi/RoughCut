@@ -1,3 +1,4 @@
+import {clipDuration,toSource,speedParts} from "@roughcut/core/pure";
 import {create} from "zustand";
 import {clipEnd,defaultLayout,type MediaInfo} from "@roughcut/core/pure";
 import {project,type Clip} from "./project";
@@ -27,20 +28,20 @@ export function migrateBackgrounds(clips:Clip[]){
         }
       });
     }
-    base+=c.plan?.stats.outputDuration??0;
+    base+=clipDuration(c);
   }
   return out;
 }
 export function blocks(){return project.getState().backgrounds.filter(b=>!b.disabled);}
-export function trackEnd(){return project.getState().clips.reduce((n,c)=>n+(c.plan?.stats.outputDuration??0),0);}
+export function trackEnd(){return project.getState().clips.reduce((n,c)=>n+clipDuration(c),0);}
 export async function locate(t:number){
   for(const c of project.getState().clips){
     if(!c.plan)continue;
-    if(t<c.plan.stats.outputDuration){
+    if(t<clipDuration(c)){
       if(project.getState().selected!==c.id)await selectClip(c.id);
-      useStore.getState().seek(sourceTime(c.plan.keepSegments,t));return;
+      useStore.getState().seek(toSource(speedParts(c.plan.keepSegments,c.speeds),t));return;
     }
-    t-=c.plan.stats.outputDuration;
+    t-=clipDuration(c);
   }
 }
 export async function insertBackground(t:number,media?:MediaInfo){
