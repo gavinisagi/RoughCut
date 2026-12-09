@@ -311,3 +311,35 @@ it("reports a standalone audio export and structured failures", () => {
     expect(JSON.parse(failed.stdout)).toMatchObject({ok:false,error:{code:"COMMAND_FAILED",message:expect.any(String)}});
   }
 });
+
+it.skipIf(process.platform==="win32")("auto-edits one input with the spoken workflow and keeps review suggestions pending",()=>{
+  const whisper=join(dir,"auto-whisper"), codex=join(dir,"auto-codex");
+  writeFileSync(whisper,`#!/usr/bin/env node
+require("fs").writeFileSync(process.argv[process.argv.indexOf("-of")+1]+".json",
+ JSON.stringify({transcription:[{offsets:{from:0,to:1000},text:"example speech"}]}));`,{mode:0o700});
+  writeFileSync(codex,`#!/usr/bin/env node
+const fs=require("fs"),args=process.argv;
+process.stdin.resume();
+process.stdin.on("end",()=>{
+ const i=args.indexOf("--output-schema");
+ const schema=i<0?null:JSON.parse(fs.readFileSync(args[i+1]));
+ const result=!schema?[1,2].map(id=>({id,verdict:"keep",reason:""}))
+   :schema.properties.boundaries?{last:1,edits:[],boundaries:[]}
+   :{last:1,edits:[{id:1,verdict:"review",anchor:"example speech",reason:"check"}]};
+ fs.writeFileSync(args[args.indexOf("--output-last-message")+1],JSON.stringify(result));
+});`,{mode:0o700});
+  const env={...process.env,ROUGHCUT_CODEX:codex,ROUGHCUT_WHISPER:whisper,ROUGHCUT_WHISPER_MODEL:whisper,
+    ROUGHCUT_PARAFORMER_HOME:join(dir,"absent"),ROUGHCUT_LLM_KEY:""};
+  const run=spawnSync(process.execPath,[CLI,"auto-edit",inputPath],{encoding:"utf8",env});
+  expect(run.status,run.stdout+run.stderr).toBe(0);
+  const result=JSON.parse(run.stdout);
+  expect(result.reviewedBy).toBe("codex");
+  expect(existsSync(result.artifacts.output??result.artifacts.audio)).toBe(true);
+  const report=JSON.parse(readFileSync(result.artifacts.report,"utf8"));
+  expect(report.confirmedStage.sourceKeep.length).toBeGreaterThan(1);
+  expect(report.transcript.proofread).toBe(true);
+  expect(report.transcript.segments[0]).toMatchObject({verdict:"review",dropped:false});
+  const invalid=runCli(["auto-edit"]);
+  expect(invalid.status).not.toBe(0);
+  expect(JSON.parse(invalid.stdout).ok).toBe(false);
+});

@@ -1,3 +1,4 @@
+import {autoEdit} from "./auto-edit.js";
 import { readFileSync, writeFileSync } from "node:fs";
 import {
   DEFAULT_PARAMS,
@@ -22,12 +23,13 @@ import {
 import { resolve } from "node:path";
 import { num, parseArgv } from "./args.js";
 
-const VERSION = "0.2.0";
+const VERSION = "0.1.0";
 
 const HELP = `roughcut ${VERSION} — one-click rough cut for talking-head videos
 
 Usage:
   roughcut capabilities
+  roughcut auto-edit <input>
   roughcut probe <input> [--json]
   roughcut analyze <input> [detection options] [--json] [-o plan.json]
   roughcut transcribe <input> [detection options] [--whisper-model PATH]
@@ -227,6 +229,7 @@ export async function main(argv: string[]): Promise<void> {
   switch (command) {
     case "capabilities":
       console.log(JSON.stringify({protocolVersion: 1, commands: [
+        {name:"auto-edit",example:["auto-edit","input.mp4"]},
         {name: "probe", example: ["probe", "input.mp4", "--json"]},
         {name: "analyze", example: ["analyze", "input.mp4", "-o", "plan.json", "--json"]},
         {name: "transcribe", example: ["transcribe", "input.mp4", "-o", "transcript.json", "--json"]},
@@ -234,6 +237,11 @@ export async function main(argv: string[]): Promise<void> {
         {name: "cut", example: ["cut", "input.mp4", "-o", "final.mp4", "--result"]},
       ]}));
       return;
+    case "auto-edit": {
+      if(positionals.length!==2 || options.size || flags.size) throw new Error("Usage: roughcut auto-edit <input>");
+      console.log(JSON.stringify(await autoEdit(input,llmConfigFrom(options))));
+      return;
+    }
     case "probe": {
       if (!input) throw new Error("probe: missing <input>");
       const media = await probeMedia(input);
