@@ -23,7 +23,7 @@ import {
 import { resolve } from "node:path";
 import { num, parseArgv } from "./args.js";
 
-const VERSION = "0.2.0";
+const VERSION = "0.1.0";
 
 const HELP = `roughcut ${VERSION} — one-click rough cut for talking-head videos
 
