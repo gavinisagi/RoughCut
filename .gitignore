@@ -29,3 +29,4 @@ npm-debug.log*
 ggml-*.bin
 .env
 .env.local
+/tools/paraformer_review.py

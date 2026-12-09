@@ -6,6 +6,8 @@
 
 ## Done
 
+- [x] Agent 单素材一键口播剪辑（agent-one-click-spoken-edit）。
+
 - [x] 桌面界面中英文即时切换与重启记忆（desktop-interface-language）。
 
 - [x] Agent CLI 可发现命令、直接导出成片并读取产物位置（agent-cli-workflow，合成视频及音频实测）。

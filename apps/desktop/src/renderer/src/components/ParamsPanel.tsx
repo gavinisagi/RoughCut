@@ -1,4 +1,4 @@
-import {selectedClips,statusText,t} from "../interface-language";
+import {useInterfaceLanguage,selectedClips,statusText,t} from "../interface-language";
 import {AiStatus,type AiPhase} from "./AiStatus";
 import {ModelConnection,ModelConfigButton} from "./ModelConnection";
 import {modelHealth} from "../model-health";
@@ -47,6 +47,7 @@ export function SpokenCard(){
   const multi=batch(s=>s.selection),single=project(p=>p.selected);
   const batchBusy=batch(s=>s.running),loading=useStore(s=>s.loading),asr=useStore(s=>s.asrBusy);
   const plan=useStore(s=>s.plan),job=spoken(),clips=project(p=>p.clips);
+  const english=useInterfaceLanguage(s=>s.language==="en");
   const health=modelHealth();
   const detecting=health.codex.status!=="ok"&&health.http.status!=="ok"&&(health.codex.status==="pending"||health.http.status==="pending");
   const configured=!!llmConfigOf(useStore(s=>s.settings));
@@ -57,6 +58,9 @@ export function SpokenCard(){
   const [tabs,setTabs]=useState(false);
   const [visitedAI,setVisitedAI]=useState(false);
   const [captions,setCaptions]=useState(false);
+  const subtitlesReady=!!single && !multi && !asr && !loading && !job.busy && !batchBusy && !!plan?.transcript?.reviewedBy;
+  const showCaptions=subtitlesReady && section==="ai" && captions;
+  useEffect(()=>{setCaptions(false);},[single,subtitlesReady]);
   useEffect(()=>useStore.subscribe((s,prev)=>{
     if(s.tabRequest===prev.tabRequest)return;
     setTabs(true);if(s.activeTab!=="params")setVisitedAI(true);setSection(s.activeTab==="params"?"rough":"ai");setCaptions(s.activeTab==="captions");
@@ -64,14 +68,17 @@ export function SpokenCard(){
   const disabled=job.busy||!!loading||!!asr||batchBusy;
   function show(next:"rough"|"ai"|null){setTabs(true);setSection(next);if(next==="ai")setVisitedAI(true);setCaptions(false);setAdvanced(false);}
   const [host,setHost]=useState<HTMLDivElement|null>(null);
-  return <FooterHost.Provider value={host}><aside className="params-pane spoken-card" data-open={section??(advanced?"advanced":"closed")}>
-    {tabs&&<nav className="spoken-tabs" aria-label={t("口播剪辑工具")}>{([[null,t("快捷")],["rough",t("粗剪")],["ai",t("AI 剪辑")]] as const).map(([key,label])=><button key={label} aria-pressed={section===key} onClick={()=>show(key)}>{label}</button>)}</nav>}
+  return <FooterHost.Provider value={host}>{(tabs||subtitlesReady)&&<nav className="spoken-tabs" aria-label={t("口播剪辑工具")}>
+    {([[null,t("快捷")],["rough",t("粗剪")],["ai",t("AI 剪辑")]] as const).map(([key,label])=><button key={key??"quick"} aria-pressed={!showCaptions&&section===key} onClick={()=>show(key)}>{label}</button>)}
+    {subtitlesReady&&<button aria-pressed={showCaptions} onClick={()=>{show("ai");setCaptions(true);}}>{english ? "Subtitles" : "字幕"}</button>}
+  </nav>}
+  <aside className="params-pane spoken-card" data-open={section??(advanced?"advanced":"closed")}>
     {section===null&&<><header><div className="model-heading"><h3>{t("口播剪辑")}</h3><ModelConfigButton/></div><ModelConnection/><span>{selectedClips(job.busy?job.count:ids.length)}</span></header>
     <button className="btn primary spoken-start" disabled={detecting||disabled||!ids.length} onClick={()=>{setSection(null);setCaptions(false);void runSpoken(ids);}}>{job.busy?statusText(job.label):t("一键口播剪辑")}</button>
     <small className="spoken-flow">{t("波形粗剪 → AI 剪辑")}</small>
     {job.busy?<button className="btn small" onClick={()=>job.controller?.abort()}>{t("取消")}</button>:
       showResult&&job.error?<p role="alert">{statusText(job.error)}</p>:showResult&&job.label&&<small role="status">{statusText(job.label)}<span className="spoken-timing">{Object.entries(job.times).map(([name,ms])=>t(name)+" "+(ms/1000).toFixed(1)+t(" 秒")).join(" · ")}</span> {plan?.transcript&&!multi&&<button className="btn small" onClick={()=>{show("ai");}}>{t("查看结果")}</button>}</small>}
-    {!tabs&&<><button className="spoken-disclosure" aria-expanded={advanced} onClick={()=>setAdvanced(!advanced)}>{t("高级设置")}</button>
+    {!tabs&&!subtitlesReady&&<><button className="spoken-disclosure" aria-expanded={advanced} onClick={()=>setAdvanced(!advanced)}>{t("高级设置")}</button>
     <div hidden={!advanced} className="spoken-options">
       <button className="spoken-disclosure" disabled={disabled} onClick={()=>show("rough")}>{t("粗剪")}<small>{t("按波形收紧停顿")}</small></button>
       <button className="spoken-disclosure" disabled={disabled} onClick={()=>show("ai")}>{t("AI 剪辑")}<small>{t("转录、校对与语义审查")}</small></button>
@@ -83,7 +90,7 @@ export function SpokenCard(){
         stopped={showResult&&job.label==="已取消"} disabled={disabled} start={()=>void runSpoken(ids,false)} cancel={()=>job.controller?.abort()}/>
         {!job.busy&&showResult&&job.label.startsWith("已完成")&&clips.filter(c=>ids.includes(c.id)).map(c=><button className="btn small" key={c.id} onClick={()=>void selectClip(c.id).then(()=>useStore.getState().setActiveTab("review"))}>{t("查看结果 · ")}{basename(c.plan?.input.path??"")}</button>)}
         {clips.some(c=>ids.includes(c.id)&&c.plan?.transcript?.proofread)&&!job.busy&&<button className="btn small" disabled={disabled} onClick={()=>void runBatch(ids,"精剪",useStore.getState().params)}>{t("重新审查")}</button>}</>:
-        <>{captions?<CaptionEditor/>:<ReviewPanel/>}{plan?.transcript&&!asr&&<button className="btn small ai-caption-link" onClick={()=>setCaptions(!captions)}>{captions?t("返回 AI 剪辑"):t("字幕")}</button>}</>)}
+        (showCaptions?<CaptionEditor/>:<ReviewPanel/>))}
     </div>
   </aside><div className="spoken-footer-dock" hidden={section!=="rough"} ref={setHost}/></FooterHost.Provider>;
 }

@@ -8,6 +8,20 @@ RoughCut edits talking-head video and spoken audio. An agent can pass it a recor
 
 ## Cut for agents
 
+**One-click spoken edit**
+
+Give your agent this command and your recording. Replace the quoted video path, run the command, and deliver the file at `artifacts.output` in the JSON response. For audio, use `artifacts.audio`. On failure, report `error.message`.
+
+```sh
+npx --yes --allow-remote=root "https://github.com/gavinisagi/RoughCut/releases/download/v0.1.0/roughcut-0.1.0.tgz" auto-edit "/path/to/video.mp4"
+```
+
+Requires Node.js 20+ and npm with npx. The first run downloads the prebuilt CLI from the v0.1.0 GitHub Release.
+
+The command tightens pauses, transcribes the edited audio and saves a new export beside the source. When a review model is available, it also proofreads captions and records semantic edit suggestions in the report for approval. Local Whisper and its model are required. On macOS the command can use the tools bundled in RoughCut.app. From a built checkout, use `node packages/cli/bin/roughcut.js` in place of `roughcut`.
+
+**Pause-only example**
+
 ```sh
 roughcut cut "docs/examples/Studio-take.mp4" -o "final.mp4" --result
 ```

@@ -1,4 +1,5 @@
-import {runCodexText, type SpeechSegment, type CaptionFix} from "@roughcut/core";
+import {runCodexText} from "./codex-review.js";
+import type {SpeechSegment,CaptionFix,Transcript} from "./types.js";
 
 export async function proofread(rows: SpeechSegment[], executable?: string) {
   const input = rows.filter(r => r.text?.trim());
@@ -28,7 +29,7 @@ export async function proofread(rows: SpeechSegment[], executable?: string) {
   }
   for (const list of Object.values(fixes)) list.sort((a,b)=>a.start-b.start);
   if(!Array.isArray(parsed.boundaries))throw Error("断句建议不完整，请重试");
-  const boundaries:NonNullable<import("@roughcut/core").Transcript["boundaries"]>=[];
+  const boundaries:NonNullable<Transcript["boundaries"]>=[];
   const used=new Set<number>();
   for(const item of parsed.boundaries){
     const index=input.findIndex(r=>r.id===item?.previous);

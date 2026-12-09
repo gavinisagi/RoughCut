@@ -35,3 +35,6 @@ export async function analyzeFile(
 export * from "./test-review-settings.js";
 export * from "./presenter.js";
 export * from "./caption-text.js";
+
+export * from "./proofread.js";
+export * from "./spoken-review.js";

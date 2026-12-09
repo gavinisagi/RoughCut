@@ -12,7 +12,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node -e \"require('node:fs').copyFileSync('../../docs/policies/semantic-edit-v1.md','dist/semantic-edit-v1.md')\"",
     "test:e2e": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
