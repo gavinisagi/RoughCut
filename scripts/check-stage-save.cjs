@@ -41,9 +41,8 @@ async function check(win) {
     }
     throw Error("Timed out: "+code+" "+await js("document.body.innerText"));
   };
-  await js(`{const input=document.querySelector('input[type=file]'), data=new DataTransfer();
-    data.items.add(new File([JSON.stringify(${JSON.stringify(project)})],"project.json"));
-    input.files=data.files;input.dispatchEvent(new Event("change",{bubbles:true}));}`);
+  await require("./import-test-project.cjs")(js,dir,"project.json",project);
+  await js("document.querySelector('.spoken-card>.spoken-disclosure').click();Array.from(document.querySelectorAll('.spoken-options>.spoken-disclosure')).find(b=>b.textContent.startsWith('粗剪')).click()");
   const button = "Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='确认粗剪')";
   await wait(button+"?.disabled===false && document.querySelectorAll('.track-item canvas[data-ready]').length===2");
   const jobs = mediaJobs;

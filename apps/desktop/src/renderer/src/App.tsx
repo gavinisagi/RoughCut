@@ -1,3 +1,4 @@
+import {library,openSavedProject} from "./project-actions";
 import {statusText,t} from "./interface-language";
 import {batch} from "./batch-edit";
 import {SpokenCard} from "./components/ParamsPanel";
@@ -119,6 +120,7 @@ export function App() {
 }
 
 function EmptyState() {
+  const {recent,busy}=library();
   const loading = useStore((s) => s.loading);
   return (
     <div
@@ -133,6 +135,13 @@ function EmptyState() {
         <h1 className="empty-logo">{t("剪辑你的口播视频")}</h1>
         <p className="empty-sub">{t("看波形收紧停顿，让 AI 根据字幕找出重复表达。")}</p>
         <button className="btn primary big" onClick={() => perform(addAssets())} disabled={!!loading}>{t("导入口播素材")}</button>
+        <button className="btn big" disabled={busy||!!loading} onClick={()=>perform(openSavedProject())}>{t("导入项目")}</button>
+        <section className="recent-projects"><h3>{t("最近项目")}</h3>
+        {!recent.length&&<p>{t("导入保存的 JSON 即可继续剪辑")}</p>}
+        {recent.map(row=><div key={row.path}><button disabled={busy||!!loading} onClick={()=>perform(openSavedProject(row.path))}>
+          <strong>{row.path.split(/[\\/]/).pop()}</strong><small>{row.path} · {new Date(row.time).toLocaleString(document.documentElement.lang)}</small></button>
+          <button disabled={busy||!!loading} onClick={()=>perform(openSavedProject(undefined,row.path))}>{t("重新定位")}</button>
+          <button disabled={busy} onClick={()=>perform(window.roughcut.forgetProject(row.path).then(recent=>library.setState({recent})))}>{t("移除记录")}</button></div>)}</section>
         <p className="empty-hint">{t("也可以把视频或音频拖到这里")}</p>
       </div>
     </div>

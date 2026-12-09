@@ -1634,3 +1634,10 @@ select:focus {
 .provider-list [data-state=failed] small{color:#ff8885}.provider-list [data-state=ok] small{color:#71df95}
 
 .export-modes{display:flex;gap:4px;margin:12px 0 16px}.export-modes .btn{flex:1}
+
+.bg-block[aria-pressed=true] i { width: min(10px, 30%); background: #97c5ff; z-index: 1; }
+.recent-projects{max-height:24vh;overflow:auto;text-align:left;margin:16px auto;width:min(560px,85vw)}
+.recent-projects>div{display:flex;align-items:center;border-top:1px solid #444b57}
+.recent-projects button{background:transparent;color:inherit;border:0;text-align:left;padding:6px;cursor:pointer}
+.recent-projects button:first-child{flex:1;min-width:0}
+.recent-projects small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#aab4c4}

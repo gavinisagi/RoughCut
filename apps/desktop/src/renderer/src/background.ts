@@ -8,9 +8,9 @@ import {useStore} from "./store";
 import {selectClip} from "./project-actions";
 import {sourceTime} from "./stage-time";
 
-type Entry={before:Block[];after:Block[]};
+import {recordEdit} from "./timeline-history";
 type Pending={block:Block;prior:string|null;priorBackground:string|null;owner:string|null;time:number};
-export const bg=create<{layer:"circle"|"background";pending:Pending|null;selected:string|null;draft:Block|null;undo:Entry[];redo:Entry[]}>(()=>({layer:"circle",pending:null,selected:null,draft:null,undo:[],redo:[]}));
+export const bg=create<{layer:"circle"|"background";pending:Pending|null;selected:string|null;draft:Block|null}>(()=>({layer:"circle",pending:null,selected:null,draft:null}));
 export function migrateBackgrounds(clips:Clip[]){
   let base=0;const out:Block[]=[],seen=new Set<string>();
   for(const c of clips){
@@ -70,19 +70,32 @@ export function commitBlock(old:Block|null,next:Block|null){
   if(next)after.push(next);
   after.sort((a,b)=>a.start-b.start);
   validateTrack(after);
-  project.setState({backgrounds:after});
-  bg.setState(s=>({pending:null,draft:null,selected:next?.id??null,undo:[...s.undo,{before,after}],redo:[]}));
+  applyBackgroundEdit(before,after,old?.id??null,next?.id??null);
 }
-export function history(reverse:boolean){
-  const state=bg.getState(),from=reverse?state.redo:state.undo,entry=from.at(-1);
-  if(!entry || project.getState().backgrounds!==(reverse?entry.before:entry.after))return;
-  project.setState({backgrounds:reverse?entry.after:entry.before});
-  bg.setState(reverse?{redo:from.slice(0,-1),undo:[...state.undo,entry],selected:null}:{undo:from.slice(0,-1),redo:[...state.redo,entry],selected:null});
+function applyBackgroundEdit(before:Block[],after:Block[],prior:string|null,selected:string|null){
+  project.setState({backgrounds:after});
+  bg.setState({pending:null,draft:null,selected});
+  recordEdit({
+    valid:redo=>project.getState().backgrounds===(redo?before:after),
+    apply:redo=>{
+      project.setState({backgrounds:redo?after:before});
+      bg.setState({draft:null,selected:redo?selected:prior});
+    }
+  });
+}
+export function splitBackground(block:Block,time:number){
+  const before=project.getState().backgrounds;
+  if(!before.includes(block)||time<=block.start+.001||time>=clipEnd(block)-.001)return;
+  const left={...block,visibleDuration:time-block.start};
+  const right={...block,id:crypto.randomUUID(),start:time,offset:(block.offset??0)+time-block.start,visibleDuration:clipEnd(block)-time};
+  const after=before.flatMap(b=>b===block?[left,right]:[b]);
+  validateTrack(after);
+  applyBackgroundEdit(before,after,block.id,right.id);
 }
 
 project.subscribe((next,prev)=>{
   const pending=bg.getState().pending;
   if(pending&&next.selected!==pending.owner)bg.setState({pending:null,draft:null});
   if(prev.backgrounds!==next.backgrounds && prev.clips!==next.clips)
-    bg.setState({pending:null,draft:null,selected:null,undo:[],redo:[]});
+    bg.setState({pending:null,draft:null,selected:null});
 });

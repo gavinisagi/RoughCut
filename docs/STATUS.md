@@ -6,6 +6,8 @@
 
 ## Done
 
+- 桌面支持导入、关闭和重开最近工程，按所选轨道片段分割并撤销、重做，背景视频可直接拖动两端裁剪。
+
 - [x] 背景轨独立于主轨剪辑，保留旧工程背景位置（anchor-background-track）。
 
 - [x] Agent 单素材一键口播剪辑（agent-one-click-spoken-edit）。

@@ -1,9 +1,10 @@
+import {restoreEdit} from "../timeline-history";
 import {statusText,t} from "../interface-language";
 import {batch} from "../batch-edit";
 import {useDismissDetails} from "./useDismissDetails";
 import {project} from "../project";
-import {addAssets,perform,restoreProject,saveProject} from "../project-actions";
-import { useRef } from "react";
+import {addAssets,perform,openSavedProject,closeProject,library,saveProject} from "../project-actions";
+import { useEffect } from "react";
 import { useStore } from "../store";
 
 
@@ -19,7 +20,19 @@ export function TopBar() {
   const loading = useStore((s) => s.loading);
 
   const {assets,clips,name}=project();
-  const picker = useRef<HTMLInputElement>(null);
+  const projectBusy=library(s=>s.busy);
+  useEffect(()=>{
+    perform(window.roughcut.recentProjects().then(recent=>library.setState({recent})));
+    const restore=(redo:boolean)=>{if(!useStore.getState().loading)perform(restoreEdit(redo));};
+    const unsubscribe=window.roughcut.onTimelineHistory(restore);
+    const key=(event:KeyboardEvent)=>{
+      if(event.defaultPrevented || event.altKey || !(event.metaKey||event.ctrlKey) || event.key.toLowerCase()!=="z")return;
+      if(event.target instanceof Element && event.target.closest("input,textarea,[contenteditable=true]"))return;
+      event.preventDefault();restore(event.shiftKey);
+    };
+    window.addEventListener("keydown",key);
+    return ()=>{unsubscribe();window.removeEventListener("keydown",key);};
+  },[]);
   const menu=useDismissDetails();
   const fileMenu=useDismissDetails();
   const multi=batch(s=>s.selection);
@@ -43,10 +56,8 @@ export function TopBar() {
         </summary><div onClick={()=>{if(fileMenu.current)fileMenu.current.open=false;}}>
         <button className="btn" title={t("设置")} onClick={() => setSettingsOpen(true)}>{t(" 设置 ")}</button>
         <button className="btn" onClick={() => perform(addAssets())} disabled={!!loading}>{t(" 导入素材 ")}</button>
-        <input hidden ref={picker} type="file" accept=".json" onChange={e => {
-          const file = e.target.files?.[0]; e.target.value = ""; if (file) perform(restoreProject(file));
-        }}/>
-        <button className="btn" disabled={!!loading} onClick={() => picker.current?.click()}>{t("打开计划")}</button>
+        <button className="btn" disabled={!!loading||projectBusy} onClick={()=>perform(openSavedProject())}>{t("导入项目")}</button>
+        <button className="btn" disabled={!!loading||projectBusy||!(assets.length||name||plan)} onClick={()=>perform(closeProject())}>{t("关闭项目")}</button>
         </div></details>
         <div className="save-group"><button className="btn" onClick={() => perform(assets.length||!plan?saveProject():savePlan())} disabled={!!loading}>{t(" 保存项目 ")}</button>
         <details ref={menu} className="stage-menu save-menu"><summary className="btn" aria-label={t("保存与阶段历史")}>▾</summary><div>

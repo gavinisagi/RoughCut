@@ -1,5 +1,13 @@
 // Application-owned interface strings. Project content is rendered verbatim.
 export const english: Readonly<Record<string, string>> = {
+  "导入项目": "Import project",
+  "最近项目": "Recent projects",
+  "关闭项目": "Close project",
+  "移除记录": "Remove from list",
+  "放弃修改": "Discard changes",
+  "保存当前项目的修改？": "Save changes to the current project?",
+  "导入保存的 JSON 即可继续剪辑": "Import a saved project JSON to resume editing.",
+  "撤销": "Undo",
   "关闭": "Close",
   "从素材库拖入片段，选择轨道片段开始剪辑": "Drag a clip from the library onto the timeline to start editing",
   "剪辑你的口播视频": "Edit your spoken video",
