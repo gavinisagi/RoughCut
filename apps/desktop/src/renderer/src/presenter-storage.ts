@@ -1,4 +1,5 @@
-import {selectedClip,updateClip} from "./project";
+import {editWindow,windowLayout,validateTrack} from "./background-track";
+import {selectedClip,project,type Clip} from "./project";
 import { mapStageRanges, defaultLayout, computeKeepSegments, retimeLayout, type CutPlan, type PresenterLayout } from "@roughcut/core/pure";
 
 export function sourceKeeps(plan: CutPlan, keep = plan.keepSegments) {
@@ -9,9 +10,14 @@ export function clipLayout(saved: NonNullable<import("./project").Clip["layout"]
   return retimeLayout(saved.layout,saved.sourceCoordinates ? saved.keep : sourceKeeps(plan,saved.keep),sourceKeeps(plan));
 }
 
-export function loadLayout(plan: CutPlan): PresenterLayout {
+export function clipStart(clips:Clip[],id:string) {
+  let start=0;
+  for(const clip of clips){if(clip.id===id)break; start+=clip.plan?.stats.outputDuration??0;}
+  return start;
+}
+export function loadLayout(plan: CutPlan, includeDisabled=false): PresenterLayout {
   const clip=selectedClip();
-  if(clip) return clip.layout ? clipLayout(clip.layout,plan) : defaultLayout();
+  if(clip) {const p=project.getState();return windowLayout(p.backgrounds,clipStart(p.clips,clip.id),plan.stats.outputDuration,includeDisabled);}
   const saved = localStorage.getItem("presenter-layout:" + plan.input.path);
   if (!saved) return defaultLayout();
   const data = JSON.parse(saved);
@@ -21,6 +27,12 @@ export function loadLayout(plan: CutPlan): PresenterLayout {
 
 export function saveLayout(plan: CutPlan, layout: PresenterLayout) {
   const clip=selectedClip();
-  if(clip) {updateClip(clip.id,{layout:{layout,keep:sourceKeeps(plan),sourceCoordinates:true}});return;}
+  if(clip) {
+    const p=project.getState();
+    const backgrounds=editWindow(p.backgrounds,clipStart(p.clips,clip.id),plan.stats.outputDuration,layout);
+    validateTrack(backgrounds);
+    project.setState({backgrounds});
+    return;
+  }
   localStorage.setItem("presenter-layout:" + plan.input.path, JSON.stringify({layout,keep:sourceKeeps(plan),sourceCoordinates:true}));
 }

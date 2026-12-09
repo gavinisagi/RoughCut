@@ -6,6 +6,8 @@
 
 ## Done
 
+- [x] 背景轨独立于主轨剪辑，保留旧工程背景位置（anchor-background-track）。
+
 - [x] Agent 单素材一键口播剪辑（agent-one-click-spoken-edit）。
 
 - [x] 桌面界面中英文即时切换与重启记忆（desktop-interface-language）。

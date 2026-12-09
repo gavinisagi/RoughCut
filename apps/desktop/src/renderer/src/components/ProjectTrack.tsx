@@ -17,7 +17,7 @@ import {useMemo,useCallback,Fragment} from "react";
 import {TrackStrip} from "./TrackStrip";
 export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
   const {assets,clips,selected,smoothSeams}=project();
-  const parts=useMemo(()=>trackParts({assets,clips,selected:null}),[assets,clips]);
+  const parts=useMemo(()=>trackParts({assets,clips}),[assets,clips]);
   const joins=useMemo(()=>parts.map((p,i)=>isJoin(parts[i-1],p)),[parts]);
   const [listen,setListen]=useState<number|null>(null);
   const closeListen=useCallback(()=>setListen(null),[]);

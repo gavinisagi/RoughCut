@@ -3,7 +3,7 @@ import {previewRough,roughDraft} from "./rough-draft";
 import { outputTime } from "./stage-time";
 import {project,selectedClip,updateClip} from "./project";
 import {captureCaptions} from "./components/caption-render";
-import { sourceKeeps, loadLayout } from "./presenter-storage";
+import { loadLayout } from "./presenter-storage";
 import { create } from "zustand";
 import {
   uncutPlan,mapStageRanges, captionText,
@@ -316,11 +316,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
       if(!next.plan) throw Error("阶段缺少剪辑计划");
       if (get().session !== session || !originalSession) return false;
       const clip=selectedClip();
-      if (clip) {
-        const layout = clip.layout;
-        updateClip(clip.id,{plan:next.plan,history:next,...(layout && !layout.sourceCoordinates
-          ? {layout:{...layout,keep:sourceKeeps(plan,layout.keep),sourceCoordinates:true}} : {})});
-      }
+      if(clip) updateClip(clip.id,{plan:next.plan,history:next});
       set({session:stageSession(originalSession,next.plan), plan:next.plan, history:next,
         params:next.plan.params, loading:null, playhead:0, selectedCutId:null, selection:null});
       return true;

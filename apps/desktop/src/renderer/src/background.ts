@@ -1,29 +1,29 @@
 import {create} from "zustand";
-import {clipEnd,defaultLayout,validateLayout,type VisualClip,type MediaInfo} from "@roughcut/core/pure";
+import {clipEnd,defaultLayout,type MediaInfo} from "@roughcut/core/pure";
 import {project,type Clip} from "./project";
-import {clipLayout,sourceKeeps} from "./presenter-storage";
+import {clipLayout} from "./presenter-storage";
+import {validateTrack,type Block} from "./background-track";
+export type {Block} from "./background-track";
 import {useStore} from "./store";
 import {selectClip} from "./project-actions";
 import {sourceTime} from "./stage-time";
 
-export type Block=VisualClip & {id:string};
-type Saved=Clip["layout"];
-type Entry={id:string;before:Saved;after:Saved};
+type Entry={before:Block[];after:Block[]};
 type Pending={block:Block;prior:string|null;priorBackground:string|null;owner:string|null;time:number};
-export const bg=create<{layer:"circle"|"background";pending:Pending|null;selected:string|null;draft:Block|null;undo:Entry[][];redo:Entry[][]}>(()=>({layer:"circle",pending:null,selected:null,draft:null,undo:[],redo:[]}));
-export function blocks(clips=project.getState().clips){
+export const bg=create<{layer:"circle"|"background";pending:Pending|null;selected:string|null;draft:Block|null;undo:Entry[];redo:Entry[]}>(()=>({layer:"circle",pending:null,selected:null,draft:null,undo:[],redo:[]}));
+export function migrateBackgrounds(clips:Clip[]){
   let base=0;const out:Block[]=[],seen=new Set<string>();
   for(const c of clips){
     if(c.plan&&c.layout){
       const layout=clipLayout(c.layout,c.plan);
-      if(layout.mode==="circle")layout.clips.forEach((v,i)=>{
+      layout.clips.forEach((v,i)=>{
         const id=v.instanceId??c.id+"-"+i;
         const prev=out.at(-1),start=base+v.start;
-        if(prev && (prev.instanceId??prev.id)===id && Math.abs(clipEnd(prev)-start)<.001 && Math.abs((prev.offset??0)+clipEnd(prev)-prev.start-(v.offset??0))<.001){
+        if(prev && !!prev.disabled===(layout.mode==="full") && (prev.instanceId??prev.id)===id && Math.abs(clipEnd(prev)-start)<.001 && Math.abs((prev.offset??0)+clipEnd(prev)-prev.start-(v.offset??0))<.001){
           prev.visibleDuration=clipEnd(prev)-prev.start+clipEnd(v)-v.start;
         }else {
           const key=seen.has(id)?id+"@"+c.id+":"+i:id;
-          seen.add(id);out.push({...v,start,id:key,circle:v.circle??layout.circle});
+          seen.add(id);out.push({...v,start,id:key,disabled:layout.mode==="full",circle:v.circle??layout.circle});
         }
       });
     }
@@ -31,6 +31,7 @@ export function blocks(clips=project.getState().clips){
   }
   return out;
 }
+export function blocks(){return project.getState().backgrounds.filter(b=>!b.disabled);}
 export function trackEnd(){return project.getState().clips.reduce((n,c)=>n+(c.plan?.stats.outputDuration??0),0);}
 export async function locate(t:number){
   for(const c of project.getState().clips){
@@ -64,37 +65,24 @@ export async function cancelBackground(){
   useStore.getState().seek(p.time);
 }
 export function commitBlock(old:Block|null,next:Block|null){
-  let base=0;const entries:Entry[]=[];
-  const clips=project.getState().clips.map(c=>{
-    if(!c.plan)return c;
-    const start=base; base+=c.plan.stats.outputDuration;
-    const layout=c.layout?clipLayout(c.layout,c.plan):defaultLayout();
-    const before=layout.clips;
-    let list=before.filter((v,i)=>!old||((v.instanceId??c.id+"-"+i)!==(old.instanceId??old.id)||start+clipEnd(v)<=old.start+.000001||start+v.start>=clipEnd(old)-.000001));
-    const a=next?Math.max(next.start,start):0,b=next?Math.min(clipEnd(next),base):0;
-    if(next&&b>a+.000001){
-      const {id,...v}=next;
-      list=[...list,{...v,instanceId:id,start:a-start,offset:(v.offset??0)+a-v.start,visibleDuration:b-a}];
-    }else if(list.length===before.length)return c;
-    const updated={...layout,mode:"circle" as const,clips:list.sort((a,b)=>a.start-b.start)};
-    validateLayout(updated,c.plan.stats.outputDuration);
-    const after={layout:updated,sourceCoordinates:true,keep:sourceKeeps(c.plan)};
-    entries.push({id:c.id,before:c.layout,after});return {...c,layout:after};
-  });
-  project.setState({clips});bg.setState(s=>({pending:null,draft:null,selected:next?.id??null,undo:[...s.undo,entries],redo:[]}));
+  const before=project.getState().backgrounds;
+  const after=before.filter(b=>b.id!==old?.id);
+  if(next)after.push(next);
+  after.sort((a,b)=>a.start-b.start);
+  validateTrack(after);
+  project.setState({backgrounds:after});
+  bg.setState(s=>({pending:null,draft:null,selected:next?.id??null,undo:[...s.undo,{before,after}],redo:[]}));
 }
 export function history(reverse:boolean){
-  const state=bg.getState(),from=reverse?state.redo:state.undo,entries=from.at(-1);
-  if(!entries)return;
-  const clips=project.getState().clips;
-  if(entries.some(e=>clips.find(c=>c.id===e.id)?.layout!==(reverse?e.before:e.after)))return;
-  project.setState({clips:clips.map(c=>{const e=entries.find(x=>x.id===c.id);return e?{...c,layout:reverse?e.after:e.before}:c;})});
-  bg.setState(reverse?{redo:from.slice(0,-1),undo:[...state.undo,entries],selected:null}:{undo:from.slice(0,-1),redo:[...state.redo,entries],selected:null});
+  const state=bg.getState(),from=reverse?state.redo:state.undo,entry=from.at(-1);
+  if(!entry || project.getState().backgrounds!==(reverse?entry.before:entry.after))return;
+  project.setState({backgrounds:reverse?entry.after:entry.before});
+  bg.setState(reverse?{redo:from.slice(0,-1),undo:[...state.undo,entry],selected:null}:{undo:from.slice(0,-1),redo:[...state.redo,entry],selected:null});
 }
 
 project.subscribe((next,prev)=>{
   const pending=bg.getState().pending;
   if(pending&&next.selected!==pending.owner)bg.setState({pending:null,draft:null});
-  if(prev.clips.length&&!next.clips.some(c=>prev.clips.some(p=>p.id===c.id)))
+  if(prev.backgrounds!==next.backgrounds && prev.clips!==next.clips)
     bg.setState({pending:null,draft:null,selected:null,undo:[],redo:[]});
 });

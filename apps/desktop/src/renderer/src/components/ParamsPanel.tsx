@@ -9,7 +9,7 @@ import {batch,runBatch} from "../batch-edit";
 import {runSpoken,spoken} from "../spoken-edit";
 import {createPortal} from "react-dom";
 import {createContext,useContext,type ReactNode} from "react";
-import {bg,blocks,commitBlock} from "../background";
+import {bg,commitBlock} from "../background";
 import {basename} from "../util";
 import {project} from "../project";
 import {useEffect,useState} from "react";
@@ -28,8 +28,8 @@ export function RoughFooter({dock,children}:{dock:boolean;children:ReactNode}){
 }
 export function ParamsPanel() {
   const {selected,draft,layer}=bg();
-  const clips=project(p=>p.clips);
-  const original=selected?blocks(clips).find(b=>b.id===selected):undefined;
+  const track=project(p=>p.backgrounds);
+  const original=selected?track.find(b=>b.id===selected):undefined;
   if(original){
     const block=draft??original,f=block.framing??{x:.5,y:.5,scale:1};
     const finish=()=>{const v=bg.getState().draft;if(v)commitBlock(original,v);};

@@ -44,7 +44,7 @@ function FramePicker({ clip, update }: { clip: VisualClip; update: (c: VisualCli
 
 type Range = {start:number;end:number};
 export function PresenterEditor({plan,selection,source,close}: {plan: CutPlan; selection:Range|null; source:string; close:()=>void}) {
-  const [layout,setLayout]=useState(()=>loadLayout(plan));
+  const [layout,setLayout]=useState(()=>loadLayout(plan,true));
   const [error,setError]=useState("");
   const compact=(t:number)=>plan.keepSegments.reduce((sum,[a,b])=>sum+Math.max(0,Math.min(t,b)-a),0);
   const [anchor]=useState(()=>useStore.getState().playhead);

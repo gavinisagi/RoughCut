@@ -11,7 +11,7 @@ export function BackgroundLane({scale,cursor}:{scale:number;cursor:number}){
   const {pending,selected,draft,undo,redo}=bg(),{clips,assets}=project();
   const lane=useRef<HTMLDivElement>(null);
   const drag=useRef<{block:Block;x:number;mode:string}|null>(null);
-  const items=blocks(clips);
+  const items=blocks();
   const time=(x:number)=>Math.max(0,(x-lane.current!.getBoundingClientRect().left)/scale);
   const active=items.find(b=>b.id===selected);
   return <div ref={lane} className="background-lane" aria-label={t("背景轨")}
