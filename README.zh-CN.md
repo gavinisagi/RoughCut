@@ -13,7 +13,7 @@ RoughCut 用于剪辑口播视频和语音录音。Agent 传入素材，一条�
 把下面的命令和素材交给 Agent：将引号内的视频路径换成实际路径，执行后读取 JSON，将 `artifacts.output` 指向的成片交给我。纯音频取 `artifacts.audio`，失败时告诉我 `error.message`。
 
 ```sh
-npx --yes --allow-git=root "git+https://github.com/gavinisagi/RoughCut.git#328010459203c2c8b2725f3934ce374b078774f8" auto-edit "/路径/口播视频.mp4"
+npx --yes --allow-git=root "git+https://github.com/gavinisagi/RoughCut.git#agent-v1" auto-edit "/路径/口播视频.mp4"
 ```
 
 需要 Node.js 20 或更高版本、带 npx 的 npm，以及 Git。首次执行时，npx 会从 GitHub 获取指定版本的 RoughCut 并准备好 CLI。
