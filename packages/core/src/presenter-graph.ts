@@ -21,8 +21,10 @@ export function presenterGraph(layout: PresenterLayout, video: VideoStreamInfo, 
     const trim = clip.kind === "video" ? `trim=start=${clip.from}:end=${clip.to},` : "";
     const fps = video.fps || 30;
     const f=clip.framing??{scale:1,x:.5,y:.5};
+    const shifts=(clip.speeds??[]).map(r=>`+clip(T-${r.start},0,${r.end-r.start})*(${1/r.rate}-1)/TB`).join("");
+    const speedFilter=shifts?`,setpts='PTS${shifts}'`:"";
     const slice = `,tpad=stop_mode=clone:stop_duration=${Math.max(1,end-clip.start+(clip.offset ?? 0))},fps=${fps},trim=start=${clip.offset ?? 0}:duration=${end-clip.start},setpts=PTS-STARTPTS`;
-    lines.push(`[${i+1}:v]settb=AVTB,setpts=PTS-STARTPTS,${trim}setpts='PTS-${clip.from}/TB${extra}'${slice},setpts=PTS+${clip.start}/TB,scale=${Math.max(2,2*Math.floor(width*f.scale/2))}:${Math.max(2,2*Math.floor(height*f.scale/2))}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)*${f.x}:(oh-ih)*${f.y},setsar=1[visual${i}]`);
+    lines.push(`[${i+1}:v]settb=AVTB,setpts=PTS-STARTPTS,${trim}setpts='PTS-${clip.from}/TB${extra}'${speedFilter}${slice},setpts=PTS+${clip.start}/TB,scale=${Math.max(2,2*Math.floor(width*f.scale/2))}:${Math.max(2,2*Math.floor(height*f.scale/2))}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)*${f.x}:(oh-ih)*${f.y},setsar=1[visual${i}]`);
     lines.push(`[${base}][visual${i}]overlay=enable='${active}'[back${i}]`);
     lines.push(`[back${i}][circle${i}]overlay=x=${g.x}:y=${g.y}:enable='${active}'[layer${i}]`);
     base = `layer${i}`;

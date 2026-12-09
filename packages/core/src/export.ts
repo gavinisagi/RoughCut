@@ -1,4 +1,6 @@
-import { renderCaptionSrt } from "./caption-srt.js";
+import {originalParts,speedParts,toOutput,validateSpeeds} from "./speed.js";
+import {timelineCues} from "./timeline-captions.js";
+import { renderCaptionSrt,subtitleDocument } from "./caption-srt.js";
 import { validateLayout } from "./presenter.js";
 import { presenterGraph } from "./presenter-graph.js";
 /**
@@ -16,7 +18,7 @@ import type { CutPlan, CutReport, ExportOptions, ExportResult } from "./types.js
 /** Build the filtergraph text for the kept segments. */
 export function buildFilterScript(
   keepSegments: [number, number][],
-  opts: { video: boolean; audio: boolean; seamCurves?: [number,number][][] },
+  opts: { video: boolean; audio: boolean; rates?:number[]; seamCurves?: [number,number][][] },
 ): string {
   if (keepSegments.length === 0) throw new Error("Nothing to keep: keepSegments is empty");
   if (!opts.video && !opts.audio) throw new Error("At least one of video/audio required");
@@ -24,8 +26,9 @@ export function buildFilterScript(
   const lines: string[] = [];
   const concatInputs: string[] = [];
   keepSegments.forEach(([s, e], i) => {
+    const rate=opts.rates?.[i]??1;
     if (opts.video) {
-      lines.push(`[0:v]trim=start=${fmt(s)}:end=${fmt(e)},setpts=PTS-STARTPTS[v${i}]`);
+      lines.push(`[0:v]trim=start=${fmt(s)}:end=${fmt(e)},setpts=${rate===1?"PTS-STARTPTS":`(PTS-STARTPTS)/${rate}`}[v${i}]`);
     }
     if (opts.audio) {
       const points=opts.seamCurves?.[i]??[];
@@ -40,7 +43,8 @@ export function buildFilterScript(
         expr=`if(lt(t,${points[0][0]}),1,${expr})`;
       }
       const gain=points.length?`,aeval=exprs='val(ch)*(${expr})':c=same`:"";
-      lines.push(`[0:a]atrim=start=${fmt(s)}:end=${fmt(e)},asetpts=PTS-STARTPTS${gain}[a${i}]`);
+      const tempo=rate===1?"":(rate<.5?",atempo=0.5,atempo=0.5":rate>2?",atempo=2,atempo=2":`,atempo=${rate}`)+`,apad,atrim=duration=${(e-s)/rate}`;
+      lines.push(`[0:a]atrim=start=${fmt(s)}:end=${fmt(e)},asetpts=PTS-STARTPTS${gain}${tempo}[a${i}]`);
     }
     concatInputs.push(
       opts.video && opts.audio ? `[v${i}][a${i}]` : opts.video ? `[v${i}]` : `[a${i}]`,
@@ -73,13 +77,15 @@ export function isAudioOnlyPath(path: string): boolean {
 }
 
 /** Execute the export described by plan + options. */
-import { mapStageRanges } from "./plan.js";
 
 export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<ExportResult> {
   const started = Date.now();
   const stage=plan.confirmedStage;
   const input=stage?.originalMedia??plan.input;
-  const keepSegments=stage?mapStageRanges(stage.sourceKeep,plan.keepSegments):plan.keepSegments;
+  if(opts.speeds)validateSpeeds(opts.speeds);
+  const parts=originalParts(plan,plan.keepSegments,opts.speeds);
+  const keepSegments=parts.map((p):[number,number]=>[p.start,p.end]);
+  const rates=parts.map(p=>p.rate);
   if ([opts.output,opts.audioOutput].some(path=>path && resolve(path)===resolve(input.path))) throw Error("请选择与原素材不同的输出文件");
   if (!opts.output && !opts.audioOutput) {
     throw new Error("Provide output and/or audioOutput");
@@ -87,12 +93,12 @@ export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<Exp
   const hasVideo = Boolean(input.video);
   const hasAudio = Boolean(input.audio);
   if (!hasAudio) throw new Error("Input has no audio track; nothing to cut by");
-  const expected = plan.stats.outputDuration;
+  const expected = toOutput(parts);
 
   const tmp = mkdtempSync(join(tmpdir(), "roughcut-"));
   try {
     if (opts.output) {
-      const script = buildFilterScript(keepSegments, { video: hasVideo, audio: true, seamCurves:opts.seamCurves });
+      const script = buildFilterScript(keepSegments, { video: hasVideo, audio: true,rates, seamCurves:opts.seamCurves });
       const scriptPath = join(tmp, "graph.txt");
       const layout = opts.presenter;
       const compose = layout?.mode === "circle" && layout.clips.length && input.video;
@@ -138,7 +144,8 @@ export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<Exp
         videoLabel="[captioned]";
       }
       writeFileSync(scriptPath,filters,"utf8");
-      const captions = opts.captionImages === undefined && hasVideo && opts.output.toLowerCase().endsWith(".mp4") ? renderCaptionSrt(plan) : "";
+      const captionParts=speedParts(plan.keepSegments,opts.speeds);
+      const captions = opts.captionImages === undefined && hasVideo && opts.output.toLowerCase().endsWith(".mp4") ? (opts.speeds?.length ? subtitleDocument(timelineCues(plan).map(c=>({text:c.text,start:toOutput(captionParts,c.start),end:toOutput(captionParts,c.end)}))).text : renderCaptionSrt(plan)) : "";
       const subtitlePath = join(tmp,"captions.srt");
       if (captions) writeFileSync(subtitlePath,captions,"utf8");
       const args = [
@@ -164,6 +171,7 @@ export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<Exp
       );
       if (captions) args.push("-map", (1 + (graph ? layout!.clips.length : 0)) + ":s:0", "-c:s","mov_text","-disposition:s:0","default");
       if (hasVideo) args.push("-movflags", "+faststart");
+      if(opts.speeds?.length)args.push("-t",String(expected));
       args.push(opts.output);
 
       await runFfmpeg(args, {
@@ -175,7 +183,7 @@ export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<Exp
     }
 
     if (opts.audioOutput) {
-      const script = buildFilterScript(keepSegments, { video: false, audio: true, seamCurves:opts.seamCurves });
+      const script = buildFilterScript(keepSegments, { video: false, audio: true,rates, seamCurves:opts.seamCurves });
       const scriptPath = join(tmp, "graph-audio.txt");
       writeFileSync(scriptPath, script, "utf8");
       const codecArgs = audioCodecArgs(opts.audioOutput, opts.audioBitrate);

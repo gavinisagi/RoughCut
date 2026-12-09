@@ -1,3 +1,5 @@
+import {type SpeedRange,validateSpeeds} from "@roughcut/core/pure";
+import {checkChanges,type CaptionChanges} from "./project-captions";
 import {validateTrack,type Block} from "./background-track";
 import {create} from "zustand";
 import {assertPlan, normalizePlan, type CutPlan, type MediaInfo, type PresenterLayout} from "@roughcut/core/pure";
@@ -5,11 +7,13 @@ import {assertPlan, normalizePlan, type CutPlan, type MediaInfo, type PresenterL
 export type History = Awaited<ReturnType<Window["roughcut"]["stages"]>>;
 export interface Asset {id:string; media:MediaInfo; missing?:boolean; hidden?:boolean}
 export interface Clip {
+  speeds?:SpeedRange[];
+  captionOrigin?:string;
   id:string; asset:string; plan?:CutPlan; history?:History;
   layout?:{sourceCoordinates?:boolean;layout:PresenterLayout;keep:[number,number][]};
 }
-export interface Project {backgrounds:Block[];smoothSeams?:boolean;name?:string;assets:Asset[]; clips:Clip[]; selected:string|null}
-export const project=create<Project>(()=>({backgrounds:[],assets:[],clips:[],selected:null}));
+export interface Project {captionChanges?:CaptionChanges;backgrounds:Block[];smoothSeams?:boolean;name?:string;assets:Asset[]; clips:Clip[]; selected:string|null}
+export const project=create<Project>(()=>({captionChanges:undefined,backgrounds:[],assets:[],clips:[],selected:null}));
 export function updateClip(id:string,patch:Partial<Clip>) {
   project.setState(p=>({clips:p.clips.map(c=>c.id===id?{...c,...patch}:c)}));
 }
@@ -29,6 +33,7 @@ export function readProject(value:unknown):Project {
   if(assets.size!==data.assets.length || data.assets.some(a=>!a.id||typeof a.media?.path!=="string")) throw Error("素材列表无效");
   if(new Set(data.clips.map(c=>c.id)).size!==data.clips.length) throw Error("片段标识重复");
   const clips=data.clips.map(c=>{
+    if(c.speeds)validateSpeeds(c.speeds);
     const a=assets.get(c.asset);
     if(!a||!c.id) throw Error("轨道引用的素材无效");
     const plan=c.plan && normalizePlan(assertPlan(c.plan));
@@ -36,5 +41,6 @@ export function readProject(value:unknown):Project {
     return {...c,plan};
   });
   if(data.backgrounds!==undefined) validateTrack(data.backgrounds);
-  return {backgrounds:data.backgrounds??[],smoothSeams:data.smoothSeams===true,assets:data.assets,clips,selected:clips.find(c=>c.id===data.selected)?.id??clips[0]?.id??null};
+  if(data.captionChanges!==undefined)checkChanges(data.captionChanges);
+  return {captionChanges:data.captionChanges,backgrounds:data.backgrounds??[],smoothSeams:data.smoothSeams===true,assets:data.assets,clips,selected:clips.find(c=>c.id===data.selected)?.id??clips[0]?.id??null};
 }

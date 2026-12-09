@@ -1,3 +1,7 @@
+import {clipDuration} from "@roughcut/core/pure";
+import {project} from "../project";
+import {projectCues,clipCues,displayCues} from "../project-captions";
+import {clipStart} from "../presenter-storage";
 import {timelineCues,type CutPlan,type CaptionImage} from "@roughcut/core/pure";
 
 // Page breaks affect display only. The enclosing ASR interval remains the
@@ -28,10 +32,13 @@ export function pagesFor(text: string, width: number, font: string) {
 
 // Rasterize with Chromium so the installed preview font (including FontFace),
 // line wrapping and accepted corrections are also available to the encoder.
-export function captureCaptions(plan: CutPlan): CaptionImage[] {
+export function captureCaptions(plan: CutPlan,clipId=project.getState().selected): CaptionImage[] {
+  const {clips,captionChanges}=project.getState();
+  const cues=clipId?displayCues(clipCues(projectCues(clips,captionChanges),clipStart(clips,clipId),clipDuration(clips.find(c=>c.id===clipId)))):
+    timelineCues(plan).map(c=>({...c,start:c.outputStart,end:c.outputEnd}));
   const box = document.querySelector<HTMLElement>(".subtitle-overlay");
   const video = plan.input.video;
-  if (!box?.dataset.captionRender || !video || !plan.transcript) return [];
+  if (!box?.dataset.captionRender || !video || !cues.length) return [];
   const {style,family,weight} = JSON.parse(box.dataset.captionRender);
   const w=Math.min(box.clientWidth,box.clientHeight*video.width/video.height);
   const h=w*video.height/video.width;
@@ -46,7 +53,7 @@ export function captureCaptions(plan: CutPlan): CaptionImage[] {
   const ctx=canvas.getContext("2d")!;
   ctx.scale(scale,scale);
   const output: CaptionImage[]=[];
-  for (const row of timelineCues(plan)) {
+  for (const row of cues) {
       const pages=pagesFor(row.text,w*.86,font);
       const length=pages.reduce((n,page)=>n+page.length,0);
       let offset=0;
@@ -54,7 +61,7 @@ export function captureCaptions(plan: CutPlan): CaptionImage[] {
         const from=row.start+(row.end-row.start)*offset/length;
         offset+=page.length;
         const to=row.start+(row.end-row.start)*offset/length;
-        const start=row.outputStart+from-row.start, end=row.outputStart+to-row.start;
+        const start=from,end=to;
         if (end<=start) continue;
         ctx.clearRect(0,0,w,canvas.height/scale);
         ctx.font=font;ctx.textAlign="center";ctx.textBaseline="middle";

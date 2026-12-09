@@ -1,70 +1,69 @@
-import {t} from "../interface-language";
+import {clipDuration,speedParts,toOutput} from "@roughcut/core/pure";
 import {useMemo,useState} from "react";
-import {editCaption,timelineCues,type TimelineCue,type Transcript} from "@roughcut/core/pure";
-import {project,updateClip} from "../project";
-import {perform,selectClip} from "../project-actions";
+import {t} from "../interface-language";
+import {project} from "../project";
+import {emptyChanges,projectCues,type EditorCue,type Subtitle} from "../project-captions";
+import {perform} from "../project-actions";
 import {useStore} from "../store";
-import {fmtTime} from "../util";
+import {locate} from "../background";
+import {recordEdit,restoreEdit} from "../timeline-history";
 
-type Entry=TimelineCue & {clip:string|null;time:number};
-type Change={clip:string|null;before:Transcript;after:Transcript};
-function planOf(clip:string|null){
-  return clip===project.getState().selected?useStore.getState().plan:project.getState().clips.find(c=>c.id===clip)?.plan;
+function seconds(value:string){
+  if(!/^(?:\d+:)?\d+(?:\.\d+)?$/.test(value.trim()))return NaN;
+  return value.trim().split(":").reduce((n,part)=>n*60+Number(part),0);
 }
-function write(clip:string|null,transcript:Transcript){
-  const base=planOf(clip);if(!base)return;
-  const plan={...base,transcript};
-  if(clip===project.getState().selected)useStore.setState({plan});
-  else if(clip)updateClip(clip,{plan});
+function timestamp(time:number){
+  const ms=Math.round(time*1000);
+  return Math.floor(ms/60000)+":"+((ms%60000)/1000).toFixed(3).padStart(6,"0");
+}
+function TimeField({value,label,commit}:{value:number;label:string;commit:(time:number)=>boolean}){
+  const [draft,setDraft]=useState<string|null>(null);
+  return <input aria-label={label} className="mono" value={draft??timestamp(value)}
+    onChange={e=>setDraft(e.target.value)} onBlur={()=>{if(draft!==null)commit(seconds(draft));setDraft(null);}}
+    onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur();}}/>;
 }
 export function CaptionEditor(){
-  const clips=project(p=>p.clips),selected=project(p=>p.selected);
-  const plan=useStore(s=>s.plan),busy=useStore(s=>!!s.asrBusy);
-  const [find,setFind]=useState(""),[replacement,setReplacement]=useState("");
-  const [undo,setUndo]=useState<Change[]>([]);
-  const rows=useMemo(()=>{
-    let offset=0;
-    const entries:Entry[]=[];
-    for(const clip of clips.length?clips:[{id:null,plan}]){
-      const base=clip.id===selected?plan:clip.plan;
-      if(!base)continue;
-      for(const cue of timelineCues(base))entries.push({...cue,clip:clip.id,time:offset+cue.outputStart});
-      offset+=base.stats.outputDuration;
-    }
-    return entries;
-  },[clips,selected,plan]);
+  const {clips,captionChanges}=project(),busy=useStore(s=>!!s.asrBusy);
+  const rows=useMemo(()=>projectCues(clips,captionChanges),[clips,captionChanges]);
+  const duration=clips.reduce((n,c)=>n+clipDuration(c),0);
+  const [find,setFind]=useState(""),[replacement,setReplacement]=useState(""),[error,setError]=useState("");
+  const [lastReplace,setLastReplace]=useState<typeof captionChanges>();
   const visible=find?rows.filter(c=>c.text.includes(find)):rows;
   const matches=find?visible.reduce((n,c)=>n+c.text.split(find).length-1,0):0;
-  function change(entries:Entry[],transform:(s:string)=>string,batch=false){
-    const changes=new Map<string|null,Change>();
-    for(const cue of entries){
-      const before=planOf(cue.clip)?.transcript;if(!before)continue;
-      let entry=changes.get(cue.clip);
-      if(!entry){entry={clip:cue.clip,before,after:{...before,cueEdits:{...before.cueEdits}}};changes.set(cue.clip,entry);}
-      const next=transform(cue.text);
-      const source=before.segments.find(r=>r.id===cue.id);
-      if(source && source.start===cue.start && source.end===cue.end && !before.boundaries?.some(m=>m.accepted&&(m.next===cue.id||m.previous===cue.id))){
-        entry.after.segments=entry.after.segments.map(r=>r.id===cue.id?editCaption(r,next):r);
-        delete entry.after.cueEdits![cue.key];
-      }else entry.after.cueEdits![cue.key]=next;
-    }
-    for(const c of changes.values())write(c.clip,c.after);
-    setUndo(batch?[...changes.values()]:[]);
+  function edit(changes:{prior?:EditorCue;next?:Subtitle}[],replace=false){
+    const before=project.getState().captionChanges,base=before??emptyChanges;
+    const keys=new Set(changes.map(c=>c.prior?.key));
+    const after={notes:[...base.notes.filter(n=>!keys.has(n.key)),...changes.flatMap(c=>c.next?[{key:c.next.key,text:c.next.text,start:c.next.start,end:c.next.end}]:[])],
+      removed:[...base.removed,...changes.flatMap(c=>c.prior?.source?[c.prior.source]:[])]};
+    project.setState({captionChanges:after});
+    recordEdit({valid:redo=>project.getState().captionChanges===(redo?before:after),
+      apply:redo=>project.setState({captionChanges:redo?after:before})});
+    setError("");setLastReplace(replace?after:undefined);
   }
-  async function locate(cue:Entry){
-    useStore.getState().stopPlayback();
-    if(cue.clip && cue.clip!==project.getState().selected)await selectClip(cue.clip);
-    if(project.getState().selected===cue.clip)useStore.getState().seek(cue.start);
+  function retime(c:EditorCue,start:number,end:number){
+    if(!(start>=0&&end>start&&end<=duration+.000001)){setError(t("时间须在成片内，结束时间须晚于开始时间"));return false;}
+    if(start!==c.start||end!==c.end)edit([{prior:c,next:{...c,start,end}}]);
+    return true;
+  }
+  function add(){
+    const selected=project.getState().selected;
+    let position=0;
+    for(const c of clips){if(c.id===selected){position+=toOutput(speedParts(c.plan?.keepSegments??[],c.speeds),useStore.getState().playhead);break;}position+=clipDuration(c);}
+    const start=Math.min(position,Math.max(0,duration-1));
+    setFind("");edit([{next:{key:crypto.randomUUID(),start,end:Math.min(duration,start+2),text:""}}]);
   }
   return <section className="panel card caption-editor" aria-label={t("主轨字幕编辑")}>
     <div className="caption-search"><label>{t("查找")}<input value={find} onChange={e=>setFind(e.target.value)}/></label>
     <label>{t("替换为")}<input value={replacement} onChange={e=>setReplacement(e.target.value)}/></label>
-    <button className="btn primary" disabled={busy||!matches||find===replacement} onClick={()=>change(visible,s=>s.split(find).join(replacement),true)}>{t("全部替换")}</button></div>
-    <div className="caption-count" aria-live="polite">{find?((visible.length) + t(" 条字幕 · 匹配 ") + (matches) + t(" 处")):(t("主轨 · ") + (rows.length) + t(" 条字幕"))}
-    {!!undo.length&&undo.every(c=>planOf(c.clip)?.transcript===c.after)&&<button className="btn small" disabled={busy} onClick={()=>{for(const c of undo)write(c.clip,c.before);setUndo([])}}>{t("撤销替换")}</button>}</div>
-    {visible.map(c=><div className="caption-row" key={c.clip+":"+c.key}>
-      <button className="btn small mono" title={t("定位到主轨时间")} onClick={()=>perform(locate(c))}>{fmtTime(c.time)}</button>
-      <input aria-label={(t("第 ") + (c.id) + t(" 条字幕"))} value={c.text} disabled={busy} onChange={e=>change([c],()=>e.target.value)}/>
-      {c.partial&&<small>{t("边界需试听")}</small>}</div>)}
+    <button className="btn primary" disabled={busy||!matches||find===replacement} onClick={()=>edit(visible.map(c=>({prior:c,next:{...c,text:c.text.split(find).join(replacement)}})),true)}>{t("全部替换")}</button></div>
+    <div className="caption-count">{visible.length}{t(" 条字幕")}{find&&(" · "+t("匹配 ")+matches+t(" 处"))}
+    <button className="btn small" disabled={busy||duration<=0} onClick={add}>{t("添加字幕")}</button>
+    {lastReplace&&lastReplace===captionChanges&&<button className="btn small" onClick={()=>perform(restoreEdit(false))}>{t("撤销替换")}</button>}</div>
+    {error&&<p role="alert">{error}</p>}
+    {visible.map(c=><div className="caption-row" key={c.key}>
+      <input aria-label={t("字幕文字")} value={c.text} disabled={busy} onChange={e=>edit([{prior:c,next:{...c,text:e.target.value}}])}/>
+      <div className="caption-times"><TimeField label={t("开始时间")} value={c.start} commit={start=>retime(c,start,c.end)}/> – <TimeField label={t("结束时间")} value={c.end} commit={end=>retime(c,c.start,end)}/>
+      <button className="btn small" title={t("定位到主轨时间")} onClick={()=>perform(locate(c.start))}>▶</button>
+      <button className="btn small" disabled={busy} onClick={()=>edit([{prior:c}])}>{t("删除字幕")}</button></div></div>)}
   </section>;
 }

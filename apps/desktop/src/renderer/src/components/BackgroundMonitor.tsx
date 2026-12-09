@@ -1,3 +1,4 @@
+import {backgroundParts,toSource} from "@roughcut/core/pure";
 import {t} from "../interface-language";
 import {useEffect,useMemo,useState} from "react";
 import {clipEnd,defaultLayout,type CutPlan} from "@roughcut/core/pure";
@@ -6,7 +7,7 @@ import {project} from "../project";
 import {perform} from "../project-actions";
 import {PresenterCanvas} from "./PresenterCanvas";
 
-export function BackgroundMonitor({plan,source,time,output,playing}:{plan:CutPlan;source:string;time:number;output:number;playing:boolean}){
+export function BackgroundMonitor({plan,source,time,output,playing,mainRate}:{mainRate:number;plan:CutPlan;source:string;time:number;output:number;playing:boolean}){
   const {pending,selected,draft,layer}=bg(),{backgrounds}=project();
   const [drawn,setDrawn]=useState(false);
   useEffect(()=>{setDrawn(false);
@@ -28,10 +29,11 @@ export function BackgroundMonitor({plan,source,time,output,playing}:{plan:CutPla
   if(!block||!plan.input.video)return null;
   const circle=block.circle??defaultLayout().circle;
   const edit=!playing&&!pending&&!!original;
-  let backgroundTime=block.from+output-block.start+(block.offset??0);
-  for(const h of [...block.holds].sort((a,b)=>a.at-b.at)){if(backgroundTime<=h.at)break;if(backgroundTime<h.at+h.extra){backgroundTime=h.at;break;}backgroundTime-=h.extra;}
+  let backgroundTime=block.from+toSource(backgroundParts(block),output-block.start+(block.offset??0));
+  let movieRate=backgroundParts(block).find(p=>backgroundTime-block.from>=p.start&&backgroundTime-block.from<p.end)?.rate??1;
+  for(const h of [...block.holds].sort((a,b)=>a.at-b.at)){if(backgroundTime<=h.at)break;if(backgroundTime<h.at+h.extra){backgroundTime=h.at;movieRate=0;break;}backgroundTime-=h.extra;}
   return <div className="bg-monitor"><PresenterCanvas width={plan.input.video.width} height={plan.input.video.height} source={source} time={time}
-    cropDrawn={drawn} playing={playing} background={pending?undefined:block} backgroundTime={Math.min(block.to,backgroundTime)} circle={circle}
+    mainRate={mainRate} movieRate={movieRate} cropDrawn={drawn} playing={playing} background={pending?undefined:block} backgroundTime={Math.min(block.to,backgroundTime)} circle={circle}
     onChange={pending?c=>{setDrawn(true);bg.setState({pending:{...pending,block:{...block,circle:c}}});}:edit&&layer==="circle"?c=>bg.setState({draft:{...block,circle:c}}):undefined}
     onFrameChange={edit&&layer==="background"?f=>bg.setState({draft:{...block,framing:f}}):undefined}
     onFinish={()=>{const v=bg.getState().draft;if(v&&original)commitBlock(original,v);}}/>

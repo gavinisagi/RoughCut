@@ -20,7 +20,7 @@ export interface RoughcutApi {
       retainSources(paths:string[]):Promise<void>;
       activateSource(path:string,needThumbs:boolean):Promise<{proxy?:string;thumbs?:import("../main/session").ThumbsPayload}|null>;
       probeAsset(path:string):Promise<import("@roughcut/core").MediaInfo>;
-      renderTrack(clips:import("../main/project-render").RenderClip[],output?:string):Promise<string>;
+      renderTrack(clips:import("../main/project-render").RenderClip[],output?:string,options?:{crf:number;preset:string;audioOutput?:string}):Promise<string>;
   writeSubtitles(path:string,text:string): Promise<void>;
   selectSavePath(defaultPath: string): Promise<string | null>;
   openVideo(path: string,warm?:boolean): Promise<unknown>;
@@ -67,7 +67,7 @@ const api: RoughcutApi = {
   retainSources:paths=>ipcRenderer.invoke("project:retain",paths),
   activateSource:(path,needThumbs)=>ipcRenderer.invoke("session:activate",path,needThumbs),
   probeAsset: path => ipcRenderer.invoke("project:probe",path),
-  renderTrack: (clips,output) => ipcRenderer.invoke("project:render",clips,output),
+  renderTrack: (clips,output,options) => ipcRenderer.invoke("project:render",clips,output,options),
   selectVideo: () => ipcRenderer.invoke("dialog:selectVideo"),
   writeSubtitles: (path,text) => ipcRenderer.invoke("subtitles:write",path,text),
   selectSavePath: (defaultPath) => ipcRenderer.invoke("dialog:selectSave", defaultPath),

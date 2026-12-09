@@ -58,9 +58,8 @@ export function SpokenCard(){
   const [tabs,setTabs]=useState(false);
   const [visitedAI,setVisitedAI]=useState(false);
   const [captions,setCaptions]=useState(false);
-  const subtitlesReady=!!single && !multi && !asr && !loading && !job.busy && !batchBusy && !!plan?.transcript?.reviewedBy;
+  const subtitlesReady=!!single && !multi && !asr && !loading && !job.busy && !batchBusy && !!plan;
   const showCaptions=subtitlesReady && section==="ai" && captions;
-  useEffect(()=>{setCaptions(false);},[single,subtitlesReady]);
   useEffect(()=>useStore.subscribe((s,prev)=>{
     if(s.tabRequest===prev.tabRequest)return;
     setTabs(true);if(s.activeTab!=="params")setVisitedAI(true);setSection(s.activeTab==="params"?"rough":"ai");setCaptions(s.activeTab==="captions");

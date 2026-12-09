@@ -141,12 +141,12 @@ async function run(win){
   assert.deepEqual(calls,depth===1?[1,1]:depth===2?[0,0,0,0,1,2,3]:[1,2,3,3]);
   if(depth===2){
     await shot("completion");
-    await click("采纳全部 2 项");await click("确认采纳");await click("撤销本次采纳");
-    await click("校对");await click("一键采纳（1）");await wait("document.querySelector('.proof-heading button').textContent==='已全部采纳'");await click("撤销修改");await click("确认断句");await click("字幕");
+    await click("采纳全部 3 项");await click("确认采纳");await click("撤销本次采纳");
+    await click("校对");await click("一键采纳（2）");await wait("document.querySelector('.proof-heading button').textContent==='已全部采纳'");await click("撤销修改");await click("字幕");
     await wait("Array.from(document.querySelectorAll('.caption-row input')).some(el=>el.value==='hack hack其')");
     await click("AI 剪辑");await click("校对");await click("撤销归并");
   }
-  if(depth===1){assert.equal(await js("document.querySelectorAll('.spoken-tabs button').length"),3);continue;}
+  if(depth===1){assert.equal(await js("document.querySelectorAll('.spoken-tabs button').length"),4);continue;}
   await click("字幕");await wait("!!document.querySelector('.caption-editor')");
   await js("let field=document.querySelector('.caption-search input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,'hack');field.dispatchEvent(new Event('input',{bubbles:true}))".replace("let field","var field"));
   await wait("document.querySelectorAll('.caption-row').length===" + depth + " && document.querySelector('.caption-count').textContent.includes('" + (depth*2) + " 处')");

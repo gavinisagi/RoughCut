@@ -172,6 +172,7 @@ export interface CutPlan {
 export interface CaptionImage { start:number; end:number; png:string }
 
 export interface ExportOptions {
+  speeds?:import("./speed.js").SpeedRange[];
   seamCurves?: [number,number][][];
   captionImages?: CaptionImage[];
   presenter?: import("./presenter.js").PresenterLayout;

@@ -305,9 +305,9 @@ void app.whenReady().then(async () => {
   });
   ipcMain.handle("project:overview", (_e,path:string,level:"wave"|"coarse"|"detail")=>trackOverview(path,level));
   ipcMain.handle("project:probe", (_e,path:string)=>sourceData(path).media);
-  ipcMain.handle("project:render", async (_e, clips:RenderClip[], output?:string)=>{
+  ipcMain.handle("project:render", async (_e, clips:RenderClip[], output?:string,options?:Parameters<typeof renderProject>[3])=>{
     const dest=output ?? session.previewPath();
-    try {await renderProject(clips,dest,r=>win.webContents.send("export:progress",r));}
+    try {await renderProject(clips,dest,r=>win.webContents.send("export:progress",r),options);}
     catch(e){if(!output) session.releasePreview(dest);throw e;}
     return output ?? toMediaUrl(dest);
   });
@@ -403,6 +403,7 @@ void app.whenReady().then(async () => {
   });
 
   ipcMain.handle("session:export", async (_e, planJson: unknown, opts: {
+    speeds?:import("@roughcut/core/pure").SpeedRange[];
     seamCurves?: [number,number][][];
     captionImages?: import("@roughcut/core").CaptionImage[];
     output?: string;
@@ -414,7 +415,7 @@ void app.whenReady().then(async () => {
   }) => {
     const plan = normalizePlan(assertPlan(planJson));
     const result = await exportCut(plan, {
-      seamCurves:opts.seamCurves, captionImages: opts.captionImages,
+      speeds:opts.speeds,seamCurves:opts.seamCurves, captionImages: opts.captionImages,
       presenter: opts.presenter,
       output: opts.output,
       audioOutput: opts.audioOutput,

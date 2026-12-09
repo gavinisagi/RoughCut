@@ -1,3 +1,4 @@
+import {stretch} from "./stretch";
 /**
  * Gapless playback of arbitrary [start,end] ranges of the source audio via
  * Web Audio scheduling. This is what makes "compact preview without export"
@@ -7,6 +8,7 @@
 
 import {scheduleGain,type Envelope} from "../seams";
 export interface PlayCallbacks {
+  rates?:number[];
   curves?:{a:number;b:number;curve:Envelope}[];
   /** Called every animation frame with the current position in ORIGINAL time. */
   onTime?: (originalSec: number) => void;
@@ -62,8 +64,9 @@ export class PreviewEngine {
     void ctx.resume();
 
     const clean = ranges
-      .map(([s, e]) => [Math.max(0, s), Math.min(this.buffer!.duration, e)] as [number, number])
-      .filter(([s, e]) => e - s > 0.005);
+      .map(([s,e],i)=>({s:Math.max(0,s),e:Math.min(this.buffer!.duration,e),rate:cbs.rates?.[i]??1}))
+      .filter(p=>p.e-p.s>.005)
+      .map(p=>({...p,buffer:p.rate===1?this.buffer!:stretch(ctx,this.buffer!,p.s,p.e,p.rate)}));
     if (clean.length === 0) {
       cbs.onEnd?.();
       return;
@@ -73,24 +76,24 @@ export class PreviewEngine {
     // compactStart[i] = compact-time offset at which range i begins.
     const compactStart: number[] = [];
     let acc = 0;
-    for (const [s, e] of clean) {
+    for (const {s,e,rate} of clean) {
       compactStart.push(acc);
-      acc += e - s;
+      acc += (e-s)/rate;
     }
     const totalCompact = acc;
 
     this.playing = true;
     for (let i = 0; i < clean.length; i++) {
-      const [s, e] = clean[i];
+      const {s,e,rate,buffer}=clean[i];
       const src = ctx.createBufferSource();
-      src.buffer = this.buffer;
+      src.buffer = buffer;
       const curve=cbs.curves?.find(p=>s>=p.a-.0005&&e<=p.b+.0005)?.curve;
       if(curve?.length){
         const gain=ctx.createGain();src.connect(gain);gain.connect(this.gain!);
-        scheduleGain(gain.gain,curve,s,e,t0+compactStart[i]);
+        scheduleGain(gain.gain,curve,s,e,t0+compactStart[i],rate);
         src.onended=()=>gain.disconnect();
       }else src.connect(this.gain!);
-      src.start(t0 + compactStart[i], s, e - s);
+      src.start(t0+compactStart[i],rate===1?s:0,(e-s)/rate);
       this.sources.push(src);
     }
 
@@ -99,7 +102,7 @@ export class PreviewEngine {
       const el = ctx.currentTime - t0;
       if (el >= totalCompact) {
         const last = clean[clean.length - 1];
-        cbs.onTime?.(last[1]);
+        cbs.onTime?.(last.e);
         this.stopInternal();
         cbs.onEnd?.();
         return;
@@ -108,7 +111,7 @@ export class PreviewEngine {
         // Find the active range (linear scan is fine: few hundred max).
         let idx = 0;
         while (idx + 1 < clean.length && compactStart[idx + 1] <= el) idx++;
-        const orig = clean[idx][0] + (el - compactStart[idx]);
+        const orig = clean[idx].s + (el - compactStart[idx])*clean[idx].rate;
         cbs.onTime?.(orig);
       }
       this.raf = requestAnimationFrame(tick);

@@ -1,0 +1,67 @@
+const assert=require("node:assert/strict");
+module.exports=async function({js,wait,button,shot,saved,dir,pointer}){
+  const {uncutPlan,DEFAULT_PARAMS}=await import("@roughcut/core");
+  const clip={...saved.clips[0],plan:uncutPlan(saved.clips[0].plan.input,DEFAULT_PARAMS)};
+  clip.plan.transcript={engine:"fixture",reviewedBy:"fixture",proofread:true,segments:[{id:0,start:0,end:2,text:"A",dropped:false},{id:1,start:2,end:5,text:"SPEED",dropped:false},{id:2,start:5,end:10,text:"B",dropped:false}]};
+  const background={id:"speed-bg",kind:"video",path:clip.plan.input.path,start:0,from:0,to:10,holds:[]};
+  const fixture={...saved,clips:[clip],selected:clip.id,backgrounds:[background]};
+  await require("./import-test-project.cjs")(js,dir,"speed.json",fixture);
+  const field=(i,value)=>js(`{const el=document.querySelectorAll('.modal input[type=number]')[${i}];Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'${value}');el.dispatchEvent(new Event('input',{bubbles:true}));}`);
+  const edit=async(target)=>{
+    if(target===".bg-block"){await pointer(target,.3);await wait("!!document.querySelector('.bg-block[aria-pressed=true]')");}
+    else await js("document.querySelector("+JSON.stringify(target)+").click()");
+    await button("局部变速");await wait("!!document.querySelector('.modal input[type=range]')");
+    await field(0,3);await field(1,7);
+  };
+  await edit(".track-item");
+  await js("Array.from(document.querySelectorAll('.modal button')).find(b=>b.textContent==='0.5×').click()");await wait("document.querySelector('.modal p').textContent.includes('14.00')");
+  await shot("range-speed-main");await button("应用");
+  await edit(".bg-block");await button("2×");
+  await wait("document.querySelector('.modal p').textContent.includes('8.00')");
+  await shot("range-speed-background");await button("应用");
+  await wait("document.querySelectorAll('.speed-badge').length===2");
+  await button("撤销");await wait("document.querySelectorAll('.speed-badge').length===1");
+  await button("重做");await wait("document.querySelectorAll('.speed-badge').length===2");
+  await js("document.querySelector('.speed-badge').click()");
+  await button("0.25×");await wait("!!document.querySelector('.modal [role=alert]')");
+  assert.ok(await js("Array.from(document.querySelectorAll('.modal button')).find(b=>b.textContent==='应用').disabled"));
+  await button("取消");
+  await button("保存项目");await wait("document.querySelector('.project-name').textContent.includes('project')");
+  const data=JSON.parse(require('node:fs').readFileSync(require('node:path').join(dir,'project.json')));
+  assert.equal(data.clips[0].speeds[0].rate,.5);
+  assert.equal(data.backgrounds[0].visibleDuration,8);
+  await require("./import-test-project.cjs")(js,dir,"speed-restored.json",data);
+  await wait("document.querySelectorAll('.speed-badge').length===2");
+  const {dialog}=require("electron"),fs=require("node:fs"),path=require("node:path");
+  const {probeMedia,ffmpegPath}=await import("@roughcut/core");
+  const target=path.join(dir,"speed.mp4"),srt=path.join(dir,"speed.srt"),original=dialog.showSaveDialog;
+  dialog.showSaveDialog=async(_,opts)=>({canceled:false,filePath:opts.defaultPath.endsWith(".srt")?srt:target});
+  try{
+    await button("导出成片");await button("仅字幕");await button("导出字幕");
+    await wait("!!document.querySelector('.modal')?.textContent.includes('字幕已导出')");
+    assert.match(fs.readFileSync(srt,"utf8"),/00:00:02,000 --> 00:00:07,000/);
+    await js("document.querySelector('.modal-actions .primary').click()");
+    await button("导出成片");await js("document.querySelector('.modal .path-row button').click()");
+    await wait("document.querySelector('.modal .path-row input').value.endsWith('speed.mp4')");
+    await button("开始导出");await wait("!!document.querySelector('.export-done')");
+    await js("document.querySelector('.modal-actions .primary').click()");
+    assert.ok(Math.abs((await probeMedia(target)).durationSec-14)<.15);
+    const audio=require("node:child_process").execFileSync(ffmpegPath(),["-v","error","-ss","4","-i",target,"-t","1","-vn","-ac","1","-ar","16000","-f","s16le","-"]);
+    let up=0;
+    for(let i=2;i<audio.length;i+=2)if(audio.readInt16LE(i-2)<=0&&audio.readInt16LE(i)>0)up++;
+    assert.ok(Math.abs(up-440)<5,"retimed audio frequency "+up);
+    const frame=t=>require("node:child_process").execFileSync(ffmpegPath(),["-v","error","-ss",String(t),"-i",target,"-vf","crop=64:48:16:112","-frames:v","1","-pix_fmt","rgb24","-f","rawvideo","-"]);
+    const during=frame(6),after=frame(7.5);
+    assert.ok(during.reduce((n,v,i)=>n+(Math.abs(v-after[i])>50),0)>10,"burned caption changes at retimed boundary");
+  }finally{dialog.showSaveDialog=original;}
+  const neighbor={...background,id:"next",start:9,to:2};
+  await require("./import-test-project.cjs")(js,dir,"speed-adjacent.json",{...data,backgrounds:[...data.backgrounds,neighbor]});
+  await js("document.querySelector('.speed-badge').click()");
+  await js("Array.from(document.querySelectorAll('.modal button')).find(b=>b.textContent==='1×').click()");
+  await wait("!!document.querySelector('.modal [role=alert]')");await button("取消");
+  await js("document.querySelector('.track-item').click()");
+  await pointer(".track-ruler",.45);
+  await wait("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='分割片段'&&!b.disabled)");
+  await button("分割片段");await wait("document.querySelectorAll('.track-item').length===2");
+  await button("撤销");await wait("document.querySelectorAll('.track-item').length===1 && document.querySelectorAll('.speed-badge').length===2");
+};

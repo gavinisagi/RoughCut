@@ -4,7 +4,8 @@ import type { ReviewTestResult } from "@roughcut/core";
 import type { SessionPayload } from "../../main/session";
 
 export interface ExportOpts {
-  seamCurves?: [number,number][][];
+  speeds?:import("@roughcut/core/pure").SpeedRange[];
+    seamCurves?: [number,number][][];
     captionImages?: import("@roughcut/core").CaptionImage[];
   presenter?: import("@roughcut/core/pure").PresenterLayout;
   output?: string;
@@ -42,7 +43,7 @@ declare global {
       retainSources(paths:string[]):Promise<void>;
       activateSource(path:string,needThumbs:boolean):Promise<{proxy?:string;thumbs?:import("../../main/session").ThumbsPayload}|null>;
       probeAsset(path:string):Promise<import("@roughcut/core").MediaInfo>;
-      renderTrack(clips:import("../../main/project-render").RenderClip[],output?:string):Promise<string>;
+      renderTrack(clips:import("../../main/project-render").RenderClip[],output?:string,options?:{crf:number;preset:string;audioOutput?:string}):Promise<string>;
       writeSubtitles(path:string,text:string): Promise<void>;
   selectSavePath(defaultPath: string): Promise<string | null>;
       openVideo(path: string,warm?:boolean): Promise<SessionPayload>;

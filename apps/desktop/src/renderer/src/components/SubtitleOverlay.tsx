@@ -1,3 +1,7 @@
+import {speedParts,toOutput,clipDuration} from "@roughcut/core/pure";
+import {project} from "../project";
+import {projectCues,clipCues,displayCues} from "../project-captions";
+import {clipStart} from "../presenter-storage";
 import { timelineCues } from "@roughcut/core/pure";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "../store";
@@ -13,7 +17,8 @@ export function SubtitleOverlay({ settings }: { settings: ReturnType<typeof useS
   const [height, setHeight] = useState(0);
   const media = useStore(s => s.session?.media.video);
   const plan = useStore(s => s.plan);
-  const time = useStore(s => s.playhead);
+  const playhead = useStore(s => s.playhead);
+
   useLayoutEffect(() => {
     const observer = new ResizeObserver(([entry]) => {
       setWidth(entry.contentRect.width);
@@ -28,7 +33,14 @@ export function SubtitleOverlay({ settings }: { settings: ReturnType<typeof useS
   const size = Math.max(10, Math.min(34, w * 0.06, h * 0.065)) * style.scale;
   const font = `${weight} ${size}px ${family}`;
   // The audio engine reports source time even when compact playback skips a cut.
-  const cues=useMemo(()=>plan?timelineCues(plan):[],[plan]);
+  const {clips,selected,captionChanges}=project();
+  const active=clips.find(c=>c.id===selected);
+  const time=toOutput(speedParts(plan?.keepSegments??[],active?.speeds),playhead);
+  const cues=useMemo(()=>{
+    if(!plan)return [];
+    if(selected)return displayCues(clipCues(projectCues(clips,captionChanges),clipStart(clips,selected),clipDuration(active)));
+    return timelineCues(plan).map(c=>({...c,start:c.outputStart,end:c.outputEnd}));
+  },[plan,clips,selected,captionChanges]);
   const cue=cues.find(c=>c.start<=time && time<c.end);
   const text=cue?.text??"";
   const pages = useMemo(() => w ? pagesFor(text, w * 0.86, font) : [], [text, w, font]);
