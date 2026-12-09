@@ -1,3 +1,4 @@
+import {validateTrack,type Block} from "./background-track";
 import {create} from "zustand";
 import {assertPlan, normalizePlan, type CutPlan, type MediaInfo, type PresenterLayout} from "@roughcut/core/pure";
 
@@ -7,8 +8,8 @@ export interface Clip {
   id:string; asset:string; plan?:CutPlan; history?:History;
   layout?:{sourceCoordinates?:boolean;layout:PresenterLayout;keep:[number,number][]};
 }
-export interface Project {smoothSeams?:boolean;name?:string;assets:Asset[]; clips:Clip[]; selected:string|null}
-export const project=create<Project>(()=>({assets:[],clips:[],selected:null}));
+export interface Project {backgrounds:Block[];smoothSeams?:boolean;name?:string;assets:Asset[]; clips:Clip[]; selected:string|null}
+export const project=create<Project>(()=>({backgrounds:[],assets:[],clips:[],selected:null}));
 export function updateClip(id:string,patch:Partial<Clip>) {
   project.setState(p=>({clips:p.clips.map(c=>c.id===id?{...c,...patch}:c)}));
 }
@@ -21,7 +22,7 @@ export function readProject(value:unknown):Project {
   if(data?.format!=="roughcut-project-v1") {
     const plan=normalizePlan(assertPlan(value));
     const asset=crypto.randomUUID(),id=crypto.randomUUID();
-    return {smoothSeams:false,assets:[{id:asset,media:plan.confirmedStage?.originalMedia ?? plan.input}],clips:[{id,asset,plan}],selected:id};
+    return {backgrounds:[],smoothSeams:false,assets:[{id:asset,media:plan.confirmedStage?.originalMedia ?? plan.input}],clips:[{id,asset,plan}],selected:id};
   }
   if(!Array.isArray(data.assets)||!Array.isArray(data.clips)) throw Error("项目格式无效");
   const assets=new Map(data.assets.map(a=>[a.id,a]));
@@ -34,5 +35,6 @@ export function readProject(value:unknown):Project {
     if(plan && (plan.confirmedStage?.original??plan.input.path)!==a.media.path) throw Error("片段与素材不匹配");
     return {...c,plan};
   });
-  return {smoothSeams:data.smoothSeams===true,assets:data.assets,clips,selected:clips.find(c=>c.id===data.selected)?.id??clips[0]?.id??null};
+  if(data.backgrounds!==undefined) validateTrack(data.backgrounds);
+  return {backgrounds:data.backgrounds??[],smoothSeams:data.smoothSeams===true,assets:data.assets,clips,selected:clips.find(c=>c.id===data.selected)?.id??clips[0]?.id??null};
 }

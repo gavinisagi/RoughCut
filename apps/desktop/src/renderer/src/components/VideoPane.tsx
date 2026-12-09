@@ -1,3 +1,4 @@
+import {loadLayout} from "../presenter-storage";
 import {t} from "../interface-language";
 import {blocks,insertBackground,bg} from "../background";
 import {perform} from "../project-actions";
@@ -206,7 +207,7 @@ export function VideoPane() {
           <SubtitleStyleMenu settings={subtitleSettings} />
           <details ref={tools} className="monitor-options stage-menu"><summary className="btn small">{t("更多")}</summary><div>
         {hasVideoTrack && plan && <button className="btn small" onClick={()=>{stopPlayback();const b=blocks().find(v=>currentTime>=v.start&&currentTime<clipEnd(v));if(b)bg.setState({selected:b.id});else perform(insertBackground(currentTime));}}>{t("画面编排")}</button>}
-        {hasVideoTrack && clips[currentIndex]?.layout?.layout.clips.length ? <button className="btn small" onClick={()=>{stopPlayback();useStore.setState({presenterOpen:true});}}>{t("高级编排与定格")}</button>:null}
+        {hasVideoTrack && plan && loadLayout(plan,true).clips.length ? <button className="btn small" onClick={()=>{stopPlayback();useStore.setState({presenterOpen:true});}}>{t("高级编排与定格")}</button>:null}
           <button className="btn small" aria-pressed={subtitles} disabled={!plan}
             title={plan?.transcript ? t("显示或隐藏预览字幕") : t("先在 AI 剪辑中生成字幕")}
             onClick={() => {

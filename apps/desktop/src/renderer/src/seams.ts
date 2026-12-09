@@ -2,7 +2,7 @@ import {mapStageRanges,type MediaInfo} from "@roughcut/core/pure";
 import {project,type Project} from "./project";
 
 /** Original-source intervals in final playback order, including simple splits. */
-export function trackParts(p:Project){
+export function trackParts(p:Pick<Project,"assets"|"clips">){
   let offset=0;
   return p.clips.flatMap(clip=>{
     const media=p.assets.find(a=>a.id===clip.asset)?.media;

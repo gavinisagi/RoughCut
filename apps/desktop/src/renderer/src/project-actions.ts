@@ -2,7 +2,9 @@ import {prepareOverview} from "./components/TrackStrip";
 import {batch} from "./batch-edit";
 import {project,readProject,type Clip} from "./project";
 import {useStore,flushCutParams,prepareSource,cancelSourceSwitch} from "./store";
-import {clipLayout} from "./presenter-storage";
+import {windowLayout} from "./background-track";
+import {migrateBackgrounds} from "./background";
+import {clipStart,sourceKeeps} from "./presenter-storage";
 import {splitInstance} from "@roughcut/core/pure";
 import {clipEnvelopes} from "./seams";
 import {captureCaptions} from "./components/caption-render";
@@ -121,6 +123,8 @@ export async function restoreProject(file:File) {
     const layout=localStorage.getItem("presenter-layout:"+path);
     if(layout){const saved=JSON.parse(layout);clip.layout={layout:saved.layout??saved,sourceCoordinates:saved.sourceCoordinates,keep:saved.keep??clip.plan!.keepSegments};}
   }
+  if(data.backgrounds===undefined)p.backgrounds=migrateBackgrounds(p.clips);
+  p.clips=p.clips.map(({layout,...clip})=>clip);
   clearEditor();batch.setState({selection:null,rows:[]});project.setState({...p,name:file.name.replace(/(?:\.roughcut)?\.json$/i,"")});
   await window.roughcut.retainSources(p.assets.map(a=>a.media.path));
   if(p.selected) await selectClip(p.selected);
@@ -146,7 +150,15 @@ export async function saveProject() {
   flushCutParams();
   const p=project.getState();
   const {name,...data}=p;
-  const path=await window.roughcut.savePlan({format:"roughcut-project-v1",...data},(name||"剪辑项目")+".roughcut.json");
+  // Older desktop builds read per-clip layouts. Keep those snapshots at the file boundary.
+  let start=0;
+  const clips=p.clips.map(c=>{
+    if(!c.plan)return c;
+    const layout=windowLayout(p.backgrounds,start,c.plan.stats.outputDuration,true);
+    start+=c.plan.stats.outputDuration;
+    return layout.clips.length?{...c,layout:{layout,sourceCoordinates:true,keep:sourceKeeps(c.plan)}}:c;
+  });
+  const path=await window.roughcut.savePlan({format:"roughcut-project-v1",...data,clips},(name||"剪辑项目")+".roughcut.json");
   if(path)project.setState({name:path.split("/").pop()?.replace(/(?:\.roughcut)?\.json$/i,"")});
 }
 export async function renderTrack(preview:boolean) {
@@ -158,7 +170,7 @@ export async function renderTrack(preview:boolean) {
   if(p.assets.some(a=>a.media.path===output))throw Error("请选择与项目素材不同的输出文件");
   const clips=await Promise.all(p.clips.map(async c=>{
     if(!c.plan || p.assets.find(a=>a.id===c.asset)?.missing) throw Error("请先定位或打开轨道上的缺失素材");
-    return {seamCurves:await clipEnvelopes(c.id,p),plan:c.plan,presenter:c.layout && clipLayout(c.layout,c.plan),captionImages:captureCaptions(c.plan)};
+    return {seamCurves:await clipEnvelopes(c.id,p),plan:c.plan,presenter:windowLayout(p.backgrounds,clipStart(p.clips,c.id),c.plan.stats.outputDuration),captionImages:captureCaptions(c.plan)};
   }));
   const state=useStore.getState();
   state.stopPlayback();

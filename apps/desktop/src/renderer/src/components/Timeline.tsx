@@ -1,3 +1,4 @@
+import {project} from "../project";
 import {t} from "../interface-language";
 import { sourceTime } from "../stage-time";
 import { fmtTime } from "../util";
@@ -69,6 +70,7 @@ function Waveform({visible}:{visible:Layers}) {
   const selectCut = useStore((s) => s.selectCut);
 
   const editorOpen=useStore(s=>s.presenterOpen);
+  const projectState=project();
   const placements=useMemo(()=>{
     if(!plan) return [];
     const layout=loadLayout(plan);
@@ -83,7 +85,7 @@ function Waveform({visible}:{visible:Layers}) {
       }
     }
     return spans;
-  },[plan,editorOpen]);
+  },[plan,editorOpen,projectState]);
   const selection = useStore(s => s.selection);
   const manualMode = useStore(s => s.manualMode);
   const anchor = useRef<number | null>(null);

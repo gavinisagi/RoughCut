@@ -1,20 +1,20 @@
 import {t} from "../interface-language";
 import {useEffect,useMemo,useState} from "react";
 import {clipEnd,defaultLayout,type CutPlan} from "@roughcut/core/pure";
-import {bg,blocks,cancelBackground,commitBlock} from "../background";
+import {bg,cancelBackground,commitBlock} from "../background";
 import {project} from "../project";
 import {perform} from "../project-actions";
 import {PresenterCanvas} from "./PresenterCanvas";
 
 export function BackgroundMonitor({plan,source,time,output,playing}:{plan:CutPlan;source:string;time:number;output:number;playing:boolean}){
-  const {pending,selected,draft,layer}=bg(),{clips}=project();
+  const {pending,selected,draft,layer}=bg(),{backgrounds}=project();
   const [drawn,setDrawn]=useState(false);
   useEffect(()=>{setDrawn(false);
     if(!pending)return;
     const escape=(e:KeyboardEvent)=>{if(e.key==="Escape"){e.preventDefault();perform(cancelBackground());}};
     window.addEventListener("keydown",escape);return ()=>window.removeEventListener("keydown",escape);
   },[pending?.block.id]);
-  const all=useMemo(()=>blocks(clips),[clips]),original=all.find(b=>b.id===selected&&output>=b.start&&output<clipEnd(b));
+  const all=useMemo(()=>backgrounds.filter(b=>!b.disabled),[backgrounds]),original=all.find(b=>b.id===selected&&output>=b.start&&output<clipEnd(b));
   const visual=all.map(b=>draft?.id===b.id?draft:b).find(b=>output>=b.start&&output<clipEnd(b));
   const block=pending?.block??visual;
   const upcoming=all.find(b=>b.start>output)?.path;

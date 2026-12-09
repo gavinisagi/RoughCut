@@ -188,6 +188,7 @@ async function run(win){
  first.layout={sourceCoordinates:false,keep:first.plan.keepSegments,layout:{mode:"circle",circle,clips:[{path:input,kind:"video",start:0,from:0,to:.5,holds:[],circle}]}};
  delete second.layout;
  const legacy={...fixture,clips:[first,second],selected:"first"};
+ delete legacy.backgrounds;
  await js(`{const field=document.querySelector('input[type=file]'),dt=new DataTransfer();
  dt.items.add(new File([${JSON.stringify(JSON.stringify(legacy))}],'legacy.json',{type:'application/json'}));field.files=dt.files;field.dispatchEvent(new Event('change',{bubbles:true}));}`);
  await wait("document.querySelectorAll('.track-item').length===2 && document.querySelectorAll('.bg-block').length===1 && !document.querySelector('.banner.loading')");
@@ -199,7 +200,7 @@ async function run(win){
  }
  await click("确认人像");await snapshot();
  const across=JSON.parse(fs.readFileSync(saved)).clips;
- const added=across[0].layout.layout.clips.find(c=>c.instanceId);
+ const added=across[0].layout.layout.clips.find(c=>across[1].layout.layout.clips.some(v=>v.instanceId===c.instanceId));
  assert.ok(added&&across[1].layout.layout.clips.some(c=>c.instanceId===added.instanceId && c.offset>0));
  assert.deepEqual(across[0].layout.layout.clips[0].circle,circle);
  console.log("PASS legacy layout, library drag across clips, independent confirmed crop and source offsets");
