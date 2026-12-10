@@ -1,3 +1,4 @@
+import {PresenterPosition} from "./PresenterPosition";
 import {backgroundParts,toOutput} from "@roughcut/core/pure";
 import {batch} from "../batch-edit";
 import {timelineHistory,restoreEdit} from "../timeline-history";
@@ -26,6 +27,7 @@ export function BackgroundLane({scale,cursor}:{scale:number;cursor:number}){
       else if(ids){const a=assets.find(a=>a.id===JSON.parse(ids)[0]);if(a)perform(insertBackground(t,a.media));}
     }}>
     <div className="bg-controls"><button disabled={!!pending||!clips.length} onClick={()=>perform(insertBackground(cursor))}>{t("＋ 背景")}</button>
+    {active&&!active.disabled&&!pending&&<PresenterPosition key={active.id} block={active} cursor={cursor}/>}
     {active&&<button onClick={()=>commitBlock(active,null)}>{t("移除背景")}</button>}
     {undo.length>0&&<button onClick={()=>perform(restoreEdit(false))}>{t("撤销")}</button>}{redo.length>0&&<button onClick={()=>perform(restoreEdit(true))}>{t("重做")}</button>}</div>
     {[...items,...(pending?[pending.block]:[])].map(item=>{
