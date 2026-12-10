@@ -12,6 +12,16 @@ import type { MediaInfo, ProgressCallback } from "./types.js";
 const isWindows = process.platform === "win32";
 
 const mediaChildren=new Set<ChildProcess>();
+const backgroundWorkers=new Set<ChildProcess>();
+let activeExports=0;
+function signalBackground(child:ChildProcess,paused:boolean){
+  if(child.connected)child.send(paused?"pause":"resume",()=>{});
+}
+export async function prioritizeExport<T>(action:()=>Promise<T>):Promise<T>{
+  if(++activeExports===1)for(const child of backgroundWorkers)signalBackground(child,true);
+  try{return await action();}
+  finally{if(--activeExports===0)for(const child of backgroundWorkers)signalBackground(child,false);}
+}
 let shuttingDown=false;
 function mediaProcess(binary:string,args:string[]){
   if(shuttingDown)throw Error("Media processing has stopped");
@@ -86,10 +96,15 @@ export interface RunResult {
 /** Run ffmpeg, optionally reporting progress parsed from stderr `time=`. */
 export function runFfmpeg(
   args: string[],
-  opts: { expectedDurationSec?: number; onProgress?: ProgressCallback } = {},
+  opts: { expectedDurationSec?: number; onProgress?: ProgressCallback; background?:boolean } = {},
 ): Promise<RunResult> {
   return new Promise((resolve, reject) => {
     const child = mediaProcess(ffmpegPath(),args);
+    if(opts.background&&child.connected&&!isWindows){
+      backgroundWorkers.add(child);
+      child.once("close",()=>backgroundWorkers.delete(child));
+      if(activeExports)signalBackground(child,true);
+    }
     let stderr = "";
     child.stderr.on("data", (chunk: Buffer) => {
       const text = chunk.toString("utf8");
@@ -258,7 +273,7 @@ export async function extractThumbnails(
       "-f", "image2",
       join(outDir, "thumb_%05d.jpg"),
     ],
-    { expectedDurationSec: duration, onProgress: opts.onProgress },
+    { expectedDurationSec: duration, onProgress: opts.onProgress,background:true },
   );
   const count = readdirSync(outDir).filter((f) => /^thumb_\d+\.jpg$/.test(f)).length;
   return { intervalSec, count };
@@ -289,7 +304,7 @@ export async function makeProxy(
       "-movflags", "+faststart",
       outPath,
     ],
-    { expectedDurationSec: opts.expectedDurationSec, onProgress: opts.onProgress },
+    { expectedDurationSec: opts.expectedDurationSec, onProgress: opts.onProgress,background:true },
   );
 }
 

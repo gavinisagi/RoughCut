@@ -34,11 +34,15 @@ export async function renderProject(input:RenderClip[],output:string,progress:(r
         const media = await probeMedia(path);
         plan = plan.confirmedStage ? {...plan, confirmedStage:{...plan.confirmedStage,original:path,originalMedia:media}} : {...plan,input:media};
       }
-      const raw=join(dir,i+(plan.input.video?"-cut.mp4":"-cut.wav"));
-      await exportCut(plan,{...(plan.input.video?{output:raw}:{audioOutput:raw}),speeds:clip.speeds,seamCurves:clip.seamCurves,presenter:clip.presenter,captionImages:clip.captionImages,preset,crf,onProgress:stage(0,.8)});
-      const name=i+".mp4";
-      const sources=plan.input.video?["-i",raw]:["-f","lavfi","-i",`color=s=${w}x${h}:r=30`,"-i",raw];
-      await runFfmpeg(["-stats",...sources,"-map","0:v:0","-map",plan.input.video?"0:a:0":"1:a:0","-vf",`scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30`,"-t",String(duration),"-c:v","libx264","-preset",preset,"-crf",String(crf),"-pix_fmt","yuv420p","-c:a","aac","-ar","48000","-ac","2",join(dir,name)],{expectedDurationSec:duration,onProgress:stage(.8,.2)});
+      const name=i+".mp4",dest=join(dir,name);
+      const common={speeds:clip.speeds,seamCurves:clip.seamCurves,presenter:clip.presenter,captionImages:clip.captionImages,preset,crf};
+      if(plan.input.video){
+        await exportCut(plan,{...common,output:dest,onProgress:stage(0,1)},{width:w,height:h});
+      }else{
+        const wav=join(dir,i+"-cut.wav");
+        await exportCut(plan,{...common,audioOutput:wav,onProgress:stage(0,.8)});
+        await runFfmpeg(["-stats","-f","lavfi","-i",`color=s=${w}x${h}:r=30`,"-i",wav,"-map","0:v:0","-map","1:a:0","-t",String(duration),"-c:v","libx264","-preset",preset,"-crf",String(crf),"-pix_fmt","yuv420p","-c:a","aac","-ar","48000","-ac","2",dest],{expectedDurationSec:duration,onProgress:stage(.8,.2)});
+      }
       files.push("file "+name+"\nduration "+duration);
       completed+=duration;
     }

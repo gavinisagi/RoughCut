@@ -78,7 +78,7 @@ export function isAudioOnlyPath(path: string): boolean {
 
 /** Execute the export described by plan + options. */
 
-export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<ExportResult> {
+export async function exportCut(plan: CutPlan, opts: ExportOptions, trackFormat?:{width:number;height:number}): Promise<ExportResult> {
   const started = Date.now();
   const stage=plan.confirmedStage;
   const input=stage?.originalMedia??plan.input;
@@ -149,6 +149,11 @@ export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<Exp
         filters+=";\n["+(1+(graph?.inputCount??0))+":v]settb=1/1000000,setpts=PTS/"+timeScale+"[caption-layer];\n"+videoLabel+"[caption-layer]overlay=x=0:y=H-h:eof_action=pass:enable='"+enable+"'[captioned]";
         videoLabel="[captioned]";
       }
+      if(trackFormat&&hasVideo){
+        const {width,height}=trackFormat;
+        filters+=`;\n${videoLabel}scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30[track-video]`;
+        videoLabel="[track-video]";
+      }
       writeFileSync(scriptPath,filters,"utf8");
       const captionParts=speedParts(plan.keepSegments,opts.speeds);
       const captions = opts.captionImages === undefined && hasVideo && opts.output.toLowerCase().endsWith(".mp4") ? (opts.speeds?.length ? subtitleDocument(timelineCues(plan).map(c=>({text:c.text,start:toOutput(captionParts,c.start),end:toOutput(captionParts,c.end)}))).text : renderCaptionSrt(plan)) : "";
@@ -182,7 +187,8 @@ export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<Exp
       );
       if (captions) args.push("-map", (1 + (graph?.inputCount??0)) + ":s:0", "-c:s","mov_text","-disposition:s:0","default");
       if (hasVideo) args.push("-movflags", "+faststart");
-      if(opts.speeds?.length)args.push("-t",String(expected));
+      if(trackFormat)args.push("-ar","48000","-ac","2");
+      if(trackFormat||opts.speeds?.length)args.push("-t",String(expected));
       args.push(opts.output);
 
       await runFfmpeg(args, {

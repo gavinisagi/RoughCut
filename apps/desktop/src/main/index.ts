@@ -21,7 +21,7 @@ import {
 import {
   roughStagePreview, roughStageChild, stageAnalysis, recomputeInstance, analyzeAudio, uncutPlan, type AnalysisParams,
   timedWhisperRows,
-  stopMediaProcesses,probeMedia, videoFrameTimes, type PresenterLayout,
+  prioritizeExport,stopMediaProcesses,probeMedia, videoFrameTimes, type PresenterLayout,
   assertPlan,
   buildReport,
   exportCut,
@@ -307,7 +307,7 @@ void app.whenReady().then(async () => {
   ipcMain.handle("project:probe", (_e,path:string)=>sourceData(path).media);
   ipcMain.handle("project:render", async (_e, clips:RenderClip[], output?:string,options?:Parameters<typeof renderProject>[3])=>{
     const dest=output ?? session.previewPath();
-    try {await renderProject(clips,dest,r=>{if(!win.isDestroyed())win.webContents.send("export:progress",r);},options);}
+    try {await prioritizeExport(()=>renderProject(clips,dest,r=>{if(!win.isDestroyed())win.webContents.send("export:progress",r);},options));}
     catch(e){if(!output) session.releasePreview(dest);throw e;}
     return output ?? toMediaUrl(dest);
   });
@@ -414,7 +414,7 @@ void app.whenReady().then(async () => {
     writeReport?: boolean;
   }) => {
     const plan = normalizePlan(assertPlan(planJson));
-    const result = await exportCut(plan, {
+    const result = await prioritizeExport(()=>exportCut(plan, {
       speeds:opts.speeds,seamCurves:opts.seamCurves, captionImages: opts.captionImages,
       presenter: opts.presenter,
       output: opts.output,
@@ -424,7 +424,7 @@ void app.whenReady().then(async () => {
       onProgress: (ratio) => {
         if (!win.isDestroyed()) win.webContents.send("export:progress", ratio);
       },
-    });
+    }));
     const report = buildReport(plan, result);
     let reportPath: string | null = null;
     if (opts.writeReport !== false) {
