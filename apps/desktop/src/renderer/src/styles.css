@@ -1652,3 +1652,5 @@ select:focus {
 .presenter-position .position-grid button{min-height:23px}
 .presenter-position .position-grid button[aria-pressed=true]{background:#24486e;border-color:#519cff}
 .presenter-position small{color:#bac5d2;white-space:normal}
+.presenter-position fieldset{display:flex;gap:4px;padding:0;border:0;margin:6px 0}
+.presenter-position fieldset button[aria-pressed=true]{background:#24486e;border-color:#519cff}

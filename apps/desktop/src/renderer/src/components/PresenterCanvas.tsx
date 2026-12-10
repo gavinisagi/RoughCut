@@ -42,8 +42,13 @@ export function PresenterCanvas({width,height,source,time,circle,background,back
     ctx.fillStyle="#101010";ctx.fillRect(0,0,width,height);
     const g=circleGeometry(circle,width,height);
     const line=width/250;
+    function outline(x:number,y:number,d:number) {
+      ctx!.beginPath();
+      if(circle.shape==="square")ctx!.rect(x,y,d,d);
+      else ctx!.arc(x+d/2,y+d/2,d/2,0,Math.PI*2);
+    }
     function ring(x:number,y:number,d:number) {
-      ctx!.beginPath();ctx!.arc(x+d/2,y+d/2,d/2,0,Math.PI*2);
+      outline(x,y,d);
       ctx!.strokeStyle="white";ctx!.lineWidth=line;ctx!.stroke();
     }
     if(!background) {
@@ -60,7 +65,7 @@ export function PresenterCanvas({width,height,source,time,circle,background,back
       ctx.drawImage(bg,(width-w*k)*f.x,(height-h*k)*f.y,w*k,h*k);
     }
     if(video.readyState>=2) {
-      ctx.save();ctx.beginPath();ctx.arc(g.x+g.size/2,g.y+g.size/2,g.size/2,0,2*Math.PI);ctx.clip();
+      ctx.save();outline(g.x,g.y,g.size);ctx.clip();
       const kx=video.videoWidth/width,ky=video.videoHeight/height;
       ctx.drawImage(video,g.sx*kx,g.sy*ky,g.crop*kx,g.crop*ky,g.x,g.y,g.size,g.size);ctx.restore();
     }
@@ -86,7 +91,7 @@ export function PresenterCanvas({width,height,source,time,circle,background,back
     if(background) {
       const hit=12*width/e.currentTarget.getBoundingClientRect().width;
       if(Math.hypot(x-g.x-g.size,y-g.y-g.size)<hit) mode="resize";
-      else if(Math.hypot(x-g.x-g.size/2,y-g.y-g.size/2)<=g.size/2+hit) mode="move";
+      else if((circle.shape==="square"?Math.max(Math.abs(x-g.x-g.size/2),Math.abs(y-g.y-g.size/2)):Math.hypot(x-g.x-g.size/2,y-g.y-g.size/2))<=g.size/2+hit) mode="move";
       else return;
     }
     grip.current={x,y,mode,circle};e.currentTarget.setPointerCapture(e.pointerId);
