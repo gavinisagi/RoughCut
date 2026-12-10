@@ -182,6 +182,22 @@ async function inspect(win){
     for(const type of ["mouseDown","mouseUp"])win.webContents.sendInputEvent({type,button:"left",clickCount:1,
       x:Math.round(r.x+r.width*fraction),y:Math.round(r.y+r.height*.5)});
   };
+  await button("平滑接缝");
+  await wait("document.querySelector('.bg-monitor video')?.readyState>=2 && !document.querySelector('.bg-monitor video').seeking");
+  // Force a decode gap on the presenter and count paints on the visible canvas.
+  const blankPaints=await js(`(async()=>{
+    const video=document.querySelector('.bg-monitor video'),ctx=document.querySelector('.bg-monitor canvas').getContext('2d');
+    const fill=ctx.fillRect;let paints=0;
+    ctx.fillRect=function(...args){paints++;return fill.apply(this,args)};
+    Object.defineProperty(video,'readyState',{configurable:true,value:1});
+    try{
+      video.dispatchEvent(new Event('seeked'));
+      await new Promise(resolve=>setTimeout(resolve,100));
+      return paints;
+    }finally{delete video.readyState;ctx.fillRect=fill;video.dispatchEvent(new Event('seeked'))}
+  })()`);
+  assert.equal(blankPaints,0,"preview cleared while waiting for the presenter frame");
+  await button("平滑接缝");
   await pointer(".bg-block",.3);await wait("!!document.querySelector('.bg-block[aria-pressed=true]') && !document.querySelector('.banner.loading')");await pointer(".track-ruler",.4);
   await wait("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='分割片段'&&!b.disabled)");
   await wait("!!document.querySelector('.bg-block[aria-pressed=true]')");
