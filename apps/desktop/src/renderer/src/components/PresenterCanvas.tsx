@@ -22,7 +22,7 @@ export function PresenterCanvas({width,height,source,time,circle,background,back
   useEffect(()=>{
     for(const [v,t,rate] of [[head.current,time,mainRate],[movie.current,movieTime,movieRate]] as const){
       if(!v||v.readyState<1)continue;
-      if(Math.abs(v.currentTime-t)>(playing?.09:.015))v.currentTime=t;
+      if((!playing||!v.seeking)&&Math.abs(v.currentTime-t)>(playing?.09:.015))v.currentTime=t;
       if(rate>0)v.playbackRate=rate;
       if(playing&&rate>0&&v.paused)void v.play().catch(()=>{});
       if((!playing||rate===0)&&!v.paused)v.pause();
@@ -33,6 +33,12 @@ export function PresenterCanvas({width,height,source,time,circle,background,back
     if(!c || !video) return;
     const ctx=c.getContext("2d");
     if(!ctx) return;
+    // A cut seeks the source video asynchronously. Keep the last complete
+    // composition visible until every layer has a drawable frame.
+    if(video.seeking || video.readyState<2 || !video.videoWidth)return;
+    if(background?.kind==="video" && (!movie.current || movie.current.seeking ||
+      movie.current.readyState<2 || !movie.current.videoWidth))return;
+    if(background?.kind==="image" && !still.current?.naturalWidth)return;
     ctx.fillStyle="#101010";ctx.fillRect(0,0,width,height);
     const g=circleGeometry(circle,width,height);
     const line=width/250;
