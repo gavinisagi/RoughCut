@@ -13,6 +13,11 @@
 - **WHEN** the author selects Edit main-track overlay on a background interval
 - **THEN** the original framing canvas opens on the main-track source with its current crop. The author can redraw, move or resize the crop. Confirm updates the same interval and returns to composite placement. Cancel preserves the saved framing.
 
+#### Scenario: Arrange the presenter across selected background clips
+- **WHEN** the author toggles background clips with Command/Ctrl-click or selects a contiguous range with Shift-click
+- **THEN** the lane highlights the selection and shows its count. The author can move and resize the main-track overlay on the composite preview and confirm once.
+- **THEN** the selected intervals receive the same normalized overlay position and size while retaining their own crop, background framing and timing. Cancel discards the draft, and one undo restores all affected placements.
+
 #### Scenario: Add an image behind a presenter
 - **WHEN** 作者选择口播的一段时间，圈定脸部，再选择背景图并将圆窗拖到左上方
 - **THEN** 保存后仅该段使用指定背景和左上方圆窗，预览和导出使用相同取景

@@ -305,6 +305,7 @@ async function inspect(win){
   win.setContentSize(1440,900);
   await require("./check-free-captions.cjs")({js,wait,button,shot,saved,dir});
 
+  await require("./check-batch-presenter.cjs")({js,wait,button,shot,saved,dir,win});
   if(process.env.ROUGHCUT_VISUAL_REFERENCE){
     const fixture=fs.mkdtempSync(path.join(dir,"landscape-"));
     const names=["01_漓江晨景","02_山峰云海","03_江湾远景"];

@@ -12,11 +12,12 @@ import {basename} from "../util";
 
 export function BackgroundLane({scale,cursor}:{scale:number;cursor:number}){
   const {undo,redo}=timelineHistory();
-  const {pending,selected,draft}=bg(),{clips,assets}=project();
+  const {pending,selected,draft,group}=bg(),{clips,assets}=project();
   const lane=useRef<HTMLDivElement>(null);
   const drag=useRef<{block:Block;x:number;mode:string}|null>(null);
   const items=blocks();
   const time=(x:number)=>Math.max(0,(x-lane.current!.getBoundingClientRect().left)/scale);
+  const anchor=useRef<string|null>(null);
   const active=items.find(b=>b.id===selected);
   return <div ref={lane} className="background-lane" aria-label={t("背景轨")}
     onDragOver={e=>{e.preventDefault();e.stopPropagation();}} onDrop={e=>{
@@ -26,14 +27,33 @@ export function BackgroundLane({scale,cursor}:{scale:number;cursor:number}){
       else if(ids){const a=assets.find(a=>a.id===JSON.parse(ids)[0]);if(a)perform(insertBackground(t,a.media));}
     }}>
     <div className="bg-controls"><button disabled={!!pending||!clips.length} onClick={()=>perform(insertBackground(cursor))}>{t("＋ 背景")}</button>
-    {active&&!active.disabled&&!pending&&<button onClick={()=>perform(editPresenter(active,cursor))}>{t("编辑主轨画面")}</button>}
-    {active&&<button onClick={()=>commitBlock(active,null)}>{t("移除背景")}</button>}
-    {undo.length>0&&<button onClick={()=>perform(restoreEdit(false))}>{t("撤销")}</button>}{redo.length>0&&<button onClick={()=>perform(restoreEdit(true))}>{t("重做")}</button>}</div>
+    {group.length>1&&active&&<button onClick={()=>perform((async()=>{
+      useStore.getState().stopPlayback();
+      if(cursor<active.start||cursor>=clipEnd(active))await locate(active.start);
+      if(!useStore.getState().plan?.input.video)throw Error(t("此处主轨没有可圈选的人物画面"));
+      bg.setState({placing:true});
+    })())}>{t("批量编排主轨画面")} ({group.length})</button>}
+    {group.length<2&&active&&!active.disabled&&!pending&&<button onClick={()=>perform(editPresenter(active,cursor))}>{t("编辑主轨画面")}</button>}
+    {group.length<2&&active&&<button onClick={()=>commitBlock(active,null)}>{t("移除背景")}</button>}
+    {undo.length>0&&<button onClick={()=>perform(restoreEdit(false))}>{t("撤销")}</button>}{redo.length>0&&<button onClick={()=>perform(restoreEdit(true))}>{t("重做")}</button>}
+    {active&&!pending&&<small className="bg-selection-hint">{t("⌘/Ctrl 点选，Shift 连选背景片段")}</small>}</div>
     {[...items,...(pending&&!pending.original?[pending.block]:[])].map(item=>{
       const b=draft?.id===item.id?draft:item;
-      return <button key={item.id+"-"+item.start} className="bg-block" aria-pressed={selected===b.id} disabled={!!pending}
-        style={{left:b.start*scale,width:Math.max(3,(clipEnd(b)-b.start)*scale)}} title={basename(b.path)}
-        onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);useStore.getState().stopPlayback();
+      return <button key={item.id+"-"+item.start} className="bg-block" aria-pressed={selected===b.id||group.includes(b.id)} disabled={!!pending}
+        style={{left:b.start*scale,width:Math.max(3,(clipEnd(b)-b.start)*scale)}} title={basename(b.path)+" · "+t("⌘/Ctrl 点选，Shift 连选背景片段")}
+        onPointerDown={e=>{
+          if(e.shiftKey||e.ctrlKey||e.metaKey){
+            e.preventDefault();useStore.getState().stopPlayback();batch.setState({selection:null});
+            const ids=group.length?group:selected?[selected]:[];
+            const pivot=items.findIndex(b=>b.id===(anchor.current??selected)),index=items.indexOf(item);
+            const next=e.shiftKey&&pivot>=0?items.slice(Math.min(pivot,index),Math.max(pivot,index)+1).map(b=>b.id):
+              ids.includes(item.id)?ids.filter(id=>id!==item.id):[...ids,item.id];
+            if(!e.shiftKey)anchor.current=item.id;
+            const primary=selected&&next.includes(selected)?selected:next[0]??null;
+            bg.setState({selected:primary,group:next.length>1?next:[],draft:null});return;
+          }
+          anchor.current=item.id;bg.setState({group:[],placing:false});
+          e.currentTarget.setPointerCapture(e.pointerId);useStore.getState().stopPlayback();
           drag.current={block:item,x:e.clientX,mode:(e.target as HTMLElement).dataset.edge??"move"};
           batch.setState({selection:null});bg.setState({selected:item.id});if(cursor<item.start||cursor>=clipEnd(item))perform(locate(item.start));}}
         onPointerMove={e=>{const d=drag.current;if(!d||d.block!==item&&d.block.id!==item.id)return;

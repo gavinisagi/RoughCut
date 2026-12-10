@@ -1,6 +1,6 @@
 import {clipDuration,toSource,speedParts} from "@roughcut/core/pure";
 import {create} from "zustand";
-import {clipEnd,defaultLayout,type MediaInfo} from "@roughcut/core/pure";
+import {clipEnd,defaultLayout,type PresenterCircle,type MediaInfo} from "@roughcut/core/pure";
 import {project,type Clip} from "./project";
 import {clipLayout} from "./presenter-storage";
 import {validateTrack,type Block} from "./background-track";
@@ -11,7 +11,18 @@ import {sourceTime} from "./stage-time";
 
 import {recordEdit} from "./timeline-history";
 type Pending={original?:Block;block:Block;prior:string|null;priorBackground:string|null;owner:string|null;time:number};
-export const bg=create<{layer:"circle"|"background";pending:Pending|null;selected:string|null;draft:Block|null}>(()=>({layer:"circle",pending:null,selected:null,draft:null}));
+export const bg=create<{group:string[];placing:boolean;layer:"circle"|"background";pending:Pending|null;selected:string|null;draft:Block|null}>(()=>({group:[],placing:false,layer:"circle",pending:null,selected:null,draft:null}));
+bg.subscribe((next,prev)=>{
+  if(next.selected!==prev.selected && next.group===prev.group && next.group.length)
+    bg.setState({group:[],placing:false});
+});
+export function applyPresenterPlacement(ids:string[],{x,y,size}:PresenterCircle){
+  const before=project.getState().backgrounds;
+  const after=before.map(b=>ids.includes(b.id)?{...b,circle:{...(b.circle??defaultLayout().circle),x,y,size}}:b);
+  validateTrack(after);
+  const selected=bg.getState().selected;
+  applyBackgroundEdit(before,after,selected,selected);
+}
 export function migrateBackgrounds(clips:Clip[]){
   let base=0;const out:Block[]=[],seen=new Set<string>();
   for(const c of clips){
