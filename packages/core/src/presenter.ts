@@ -1,6 +1,7 @@
 import {speedParts,toOutput,validateSpeeds,type SpeedRange} from "./speed.js";
 export interface PresenterCircle {
   x: number; y: number; size: number;
+  shape?: "circle" | "square";
   focusX: number; focusY: number; cropSize?: number;
 }
 
@@ -46,6 +47,7 @@ export function clipEnd(c: VisualClip): number {
 export function validateLayout(layout: PresenterLayout, duration: number): void {
   if (!["full", "circle"].includes(layout.mode)) throw Error("无效的构图模式");
   for (const circle of [layout.circle,...layout.clips.map(c => c.circle ?? layout.circle)]) {
+  if(circle.shape!==undefined && circle.shape!=="circle" && circle.shape!=="square")throw Error("无效的主轨画面形状");
   const { x, y, size, focusX, focusY, cropSize = 1 } = circle;
   if (![x, y, size, focusX, focusY,cropSize].every(v => Number.isFinite(v) && v >= 0 && v <= 1) || size < .1 || cropSize < .03)
     throw Error("圆窗参数超出范围");

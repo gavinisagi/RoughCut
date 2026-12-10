@@ -15,7 +15,8 @@ export function presenterGraph(layout: PresenterLayout, video: VideoStreamInfo, 
     const active = `gte(t,${clip.start})*lt(t,${end})`;
     const g = circleGeometry(clip.circle ?? circle,width,height);
     const radius = g.size/2;
-    lines.push(`[head${i}]crop=${g.crop}:${g.crop}:${g.sx}:${g.sy},scale=${g.size}:${g.size},format=yuva444p,geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='255*lte(hypot(X-${radius},Y-${radius}),${radius})'[circle${i}]`);
+    const alpha=(clip.circle??circle).shape==="square"?"255":`255*lte(hypot(X-${radius},Y-${radius}),${radius})`;
+    lines.push(`[head${i}]crop=${g.crop}:${g.crop}:${g.sx}:${g.sy},scale=${g.size}:${g.size},format=yuva444p,geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='${alpha}'[circle${i}]`);
     // Shift frames after each selected PTS; framesync repeats the selected frame in the gap.
     const extra = clip.holds.map(h => `+gt(T,${h.at + 0.000001})*${h.extra}/TB`).join("");
     const trim = clip.kind === "video" ? `trim=start=${clip.from}:end=${clip.to},` : "";

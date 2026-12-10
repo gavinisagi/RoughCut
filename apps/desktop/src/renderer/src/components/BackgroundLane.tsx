@@ -4,7 +4,7 @@ import {timelineHistory,restoreEdit} from "../timeline-history";
 import {t} from "../interface-language";
 import {useRef} from "react";
 import {clipEnd} from "@roughcut/core/pure";
-import {bg,blocks,insertBackground,commitBlock,locate,trackEnd,type Block} from "../background";
+import {bg,blocks,editPresenter,insertBackground,commitBlock,locate,trackEnd,type Block} from "../background";
 import {project} from "../project";
 import {perform} from "../project-actions";
 import {useStore} from "../store";
@@ -26,9 +26,10 @@ export function BackgroundLane({scale,cursor}:{scale:number;cursor:number}){
       else if(ids){const a=assets.find(a=>a.id===JSON.parse(ids)[0]);if(a)perform(insertBackground(t,a.media));}
     }}>
     <div className="bg-controls"><button disabled={!!pending||!clips.length} onClick={()=>perform(insertBackground(cursor))}>{t("＋ 背景")}</button>
+    {active&&!active.disabled&&!pending&&<button onClick={()=>perform(editPresenter(active,cursor))}>{t("编辑主轨画面")}</button>}
     {active&&<button onClick={()=>commitBlock(active,null)}>{t("移除背景")}</button>}
     {undo.length>0&&<button onClick={()=>perform(restoreEdit(false))}>{t("撤销")}</button>}{redo.length>0&&<button onClick={()=>perform(restoreEdit(true))}>{t("重做")}</button>}</div>
-    {[...items,...(pending?[pending.block]:[])].map(item=>{
+    {[...items,...(pending&&!pending.original?[pending.block]:[])].map(item=>{
       const b=draft?.id===item.id?draft:item;
       return <button key={item.id+"-"+item.start} className="bg-block" aria-pressed={selected===b.id} disabled={!!pending}
         style={{left:b.start*scale,width:Math.max(3,(clipEnd(b)-b.start)*scale)}} title={basename(b.path)}

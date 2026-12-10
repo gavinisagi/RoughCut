@@ -6,6 +6,8 @@ export const english: Readonly<Record<string, string>> = {
   "慢放超出背景轨可用空间": "Slowing this range would exceed the available background space.",
   "片段时长": "Clip duration",
   "应用": "Apply",
+  "编辑主轨画面": "Edit main-track overlay",
+  "拖动选区移动取景，拖动边缘缩放，或在空白处重新圈选": "Drag the selection to move it, drag its edge to resize, or draw a new selection outside it.",
   "导入项目": "Import project",
   "最近项目": "Recent projects",
   "关闭项目": "Close project",

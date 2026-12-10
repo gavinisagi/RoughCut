@@ -10,7 +10,7 @@ import {selectClip} from "./project-actions";
 import {sourceTime} from "./stage-time";
 
 import {recordEdit} from "./timeline-history";
-type Pending={block:Block;prior:string|null;priorBackground:string|null;owner:string|null;time:number};
+type Pending={original?:Block;block:Block;prior:string|null;priorBackground:string|null;owner:string|null;time:number};
 export const bg=create<{layer:"circle"|"background";pending:Pending|null;selected:string|null;draft:Block|null}>(()=>({layer:"circle",pending:null,selected:null,draft:null}));
 export function migrateBackgrounds(clips:Clip[]){
   let base=0;const out:Block[]=[],seen=new Set<string>();
@@ -58,6 +58,15 @@ export async function insertBackground(t:number,media?:MediaInfo){
   useStore.getState().stopPlayback();await locate(t);
   if(!useStore.getState().plan?.input.video)throw Error("此处主轨没有可圈选的人物画面");
   bg.setState({layer:"circle",selected:null,pending:{prior,time,priorBackground:bg.getState().selected,owner:project.getState().selected,block:{id:crypto.randomUUID(),path:media.path,kind:image?"image":"video",start:t,from:0,to:image?len:media.durationSec,sourceDuration:image?undefined:media.durationSec,visibleDuration:len,holds:[],circle:{...defaultLayout().circle,cropSize:.4}}}});
+}
+export async function editPresenter(block:Block,cursor:number){
+  if(bg.getState().pending)return;
+  const prior=project.getState().selected,time=useStore.getState().playhead;
+  useStore.getState().stopPlayback();
+  if(cursor<block.start||cursor>=clipEnd(block))await locate(block.start);
+  if(!useStore.getState().plan?.input.video)throw Error("此处主轨没有可圈选的人物画面");
+  bg.setState({layer:"circle",draft:null,selected:null,pending:{original:block,block,prior,time,
+    owner:project.getState().selected,priorBackground:block.id}});
 }
 export async function cancelBackground(){
   const p=bg.getState().pending;if(!p)return;
