@@ -84,7 +84,11 @@ export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<Exp
   const input=stage?.originalMedia??plan.input;
   if(opts.speeds)validateSpeeds(opts.speeds);
   const parts=originalParts(plan,plan.keepSegments,opts.speeds);
-  const keepSegments=parts.map((p):[number,number]=>[p.start,p.end]);
+  // Seek before a late first cut instead of decoding minutes of discarded 4K
+  // footage. A short preroll keeps the exact cut with the trim filters.
+  const seek=Math.max(0,Math.floor(parts[0]?.start??0)-1);
+  const inputArgs=seek?["-ss",String(seek),"-i",input.path]:["-i",input.path];
+  const keepSegments=parts.map((p):[number,number]=>[p.start-seek,p.end-seek]);
   const rates=parts.map(p=>p.rate);
   if ([opts.output,opts.audioOutput].some(path=>path && resolve(path)===resolve(input.path))) throw Error("请选择与原素材不同的输出文件");
   if (!opts.output && !opts.audioOutput) {
@@ -150,10 +154,14 @@ export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<Exp
       const captions = opts.captionImages === undefined && hasVideo && opts.output.toLowerCase().endsWith(".mp4") ? (opts.speeds?.length ? subtitleDocument(timelineCues(plan).map(c=>({text:c.text,start:toOutput(captionParts,c.start),end:toOutput(captionParts,c.end)}))).text : renderCaptionSrt(plan)) : "";
       const subtitlePath = join(tmp,"captions.srt");
       if (captions) writeFileSync(subtitlePath,captions,"utf8");
+      // Each frame-thread can retain multiple 4K surfaces. Bound concurrency
+      // for large compositions instead of scaling buffers with host CPU count.
+      const largeGraph=!!graph&&!!input.video&&input.video.width*input.video.height>=3840*2160;
       const args = [
         "-v", "error", "-stats",
+        ...(largeGraph?["-filter_complex_threads","4","-threads","4"]:[]),
         opts.overwrite === false ? "-n" : "-y",
-        "-i", input.path, ...(graph?.args ?? []), ...overlayArgs,
+        ...inputArgs, ...(graph?.args ?? []), ...overlayArgs,
         ...(captions ? ["-c:s","text","-i",subtitlePath] : []),
         "-filter_complex_script", scriptPath,
       ];
@@ -161,6 +169,7 @@ export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<Exp
         args.push(
           "-map", videoLabel,
           "-c:v", "libx264",
+          ...(largeGraph?["-threads","8"]:[]),
           "-crf", String(opts.crf ?? 18),
           "-preset", opts.preset ?? "veryfast",
           "-pix_fmt", "yuv420p",
@@ -193,7 +202,7 @@ export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<Exp
         [
           "-v", "error", "-stats",
           opts.overwrite === false ? "-n" : "-y",
-          "-i", input.path,
+          ...inputArgs,
           "-filter_complex_script", scriptPath,
           "-map", "[aout]",
           ...codecArgs,
