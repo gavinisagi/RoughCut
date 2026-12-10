@@ -113,10 +113,13 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
   const insertion=caretIndex<0?total:durations.slice(0,caretIndex).reduce((sum,d)=>sum+d,0);
   const selectedIndex=clips.findIndex(c=>c.id===selected);
   const currentPlan=clips[selectedIndex]?.plan;
-  const clipParts=speedParts(currentPlan?.keepSegments??[],clips[selectedIndex]?.speeds);
+  const loadedId=useStore(s=>s.installedClipId);
+  const loadedIndex=clips.findIndex(c=>c.id===loadedId);
+  const loaded=clips[loadedIndex];
+  const clipParts=speedParts(loaded?.plan?.keepSegments??[],loaded?.speeds);
   const realOffset=toOutput(clipParts,sourceTime);
   const offset=currentPlan?.keepSegments.reduce((sum,[a,b])=>sum+Math.max(0,Math.min(b,sourceTime)-a),0)??0;
-  const cursor=durations.slice(0,Math.max(0,selectedIndex)).reduce((sum,d)=>sum+d,0)+realOffset;
+  const cursor=durations.slice(0,Math.max(0,loadedIndex)).reduce((sum,d)=>sum+d,0)+realOffset;
   const multiBg=bg(s=>s.group.length>1);
   const backgroundId=bg(s=>s.selected);
   const background=project(s=>s.backgrounds.find(b=>b.id===backgroundId));

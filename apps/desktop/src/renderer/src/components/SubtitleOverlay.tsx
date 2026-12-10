@@ -33,7 +33,8 @@ export function SubtitleOverlay({ settings }: { settings: ReturnType<typeof useS
   const size = Math.max(10, Math.min(34, w * 0.06, h * 0.065)) * style.scale;
   const font = `${weight} ${size}px ${family}`;
   // The audio engine reports source time even when compact playback skips a cut.
-  const {clips,selected,captionChanges}=project();
+  const {clips,captionChanges}=project();
+  const selected=useStore(s=>s.installedClipId);
   const active=clips.find(c=>c.id===selected);
   const time=toOutput(speedParts(plan?.keepSegments??[],active?.speeds),playhead);
   const cues=useMemo(()=>{
