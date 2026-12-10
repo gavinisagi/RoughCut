@@ -39,3 +39,23 @@ it("maps portrait crop and placement independently for each clip, including lega
   expect(graph.script).toContain("[head0]crop=48:48:0:48");
   expect(graph.script).toContain("[head1]crop=96:96:32:0");
 });
+
+it("decodes a shared recording once and packs adjacent forward cuts with the same placement",async()=>{
+  const {presenterGraph}=await import("../src/presenter-graph.js");
+  const clip={...demo,holds:[],to:20,sourceDuration:20,visibleDuration:2};
+  const layout={...defaultLayout(),clips:[clip,{...clip,start:2,offset:8},{...clip,start:4,offset:1}, {...still,start:6}]};
+  const graph=presenterGraph(layout,{width:160,height:96,fps:10,codec:"h264"},7);
+  expect(graph.args).toEqual(["-i",demo.path,"-i",still.path]);
+  expect(graph.inputCount).toBe(2);
+  expect(graph.script).toContain("gte(t,8)*lt(t,10)");
+  expect(graph.script).toContain("split=4");
+  expect(graph.script).toContain("[2:v]");
+});
+
+it("seeks once to the first used recording frame of a later main-track clip",async()=>{
+  const {presenterGraph}=await import("../src/presenter-graph.js");
+  const clip={...demo,holds:[],from:0,to:60,sourceDuration:60,offset:40,visibleDuration:2};
+  const graph=presenterGraph({...defaultLayout(),clips:[clip,{...clip,start:2,offset:45}]},{width:160,height:96,fps:10,codec:"h264"},4);
+  expect(graph.args).toEqual(["-ss","40","-i","demo.mp4"]);
+  expect(graph.script).toContain("gte(t,5)*lt(t,7)");
+});

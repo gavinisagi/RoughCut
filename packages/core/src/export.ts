@@ -2,7 +2,7 @@ import {originalParts,speedParts,toOutput,validateSpeeds} from "./speed.js";
 import {timelineCues} from "./timeline-captions.js";
 import { renderCaptionSrt,subtitleDocument } from "./caption-srt.js";
 import { validateLayout } from "./presenter.js";
-import { presenterGraph } from "./presenter-graph.js";
+import { packedVideo,presenterGraph } from "./presenter-graph.js";
 /**
  * CutPlan -> exported media via ffmpeg trim/atrim + concat.
  * The filtergraph is always written to a temp file and passed with
@@ -98,7 +98,9 @@ export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<Exp
   const tmp = mkdtempSync(join(tmpdir(), "roughcut-"));
   try {
     if (opts.output) {
-      const script = buildFilterScript(keepSegments, { video: hasVideo, audio: true,rates, seamCurves:opts.seamCurves });
+      const streamVideo=hasVideo&&parts.length>=8&&rates.every(rate=>rate===1);
+      const audioAndCuts=buildFilterScript(keepSegments,{video:hasVideo&&!streamVideo,audio:true,rates,seamCurves:opts.seamCurves});
+      const script=streamVideo?audioAndCuts+";\n[0:v]"+packedVideo(keepSegments)+"[vout]":audioAndCuts;
       const scriptPath = join(tmp, "graph.txt");
       const layout = opts.presenter;
       const compose = layout?.mode === "circle" && layout.clips.length && input.video;
@@ -140,7 +142,7 @@ export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<Exp
         writeFileSync(manifest,entries.join("\n")+"\n");
         overlayArgs.push("-f","concat","-safe","0","-i",manifest);
         const enable=ranges.map(([a,b])=>"gte(t,"+a+")*lt(t,"+b+")").join("+");
-        filters+=";\n["+(1+(graph ? layout!.clips.length : 0))+":v]settb=1/1000000,setpts=PTS/"+timeScale+"[caption-layer];\n"+videoLabel+"[caption-layer]overlay=x=0:y=H-h:eof_action=pass:enable='"+enable+"'[captioned]";
+        filters+=";\n["+(1+(graph?.inputCount??0))+":v]settb=1/1000000,setpts=PTS/"+timeScale+"[caption-layer];\n"+videoLabel+"[caption-layer]overlay=x=0:y=H-h:eof_action=pass:enable='"+enable+"'[captioned]";
         videoLabel="[captioned]";
       }
       writeFileSync(scriptPath,filters,"utf8");
@@ -169,7 +171,7 @@ export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<Exp
         "-map", "[aout]",
         ...audioCodecArgs(hasVideo ? ".m4a" : opts.output, opts.audioBitrate),
       );
-      if (captions) args.push("-map", (1 + (graph ? layout!.clips.length : 0)) + ":s:0", "-c:s","mov_text","-disposition:s:0","default");
+      if (captions) args.push("-map", (1 + (graph?.inputCount??0)) + ":s:0", "-c:s","mov_text","-disposition:s:0","default");
       if (hasVideo) args.push("-movflags", "+faststart");
       if(opts.speeds?.length)args.push("-t",String(expected));
       args.push(opts.output);

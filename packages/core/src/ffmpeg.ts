@@ -3,12 +3,36 @@
  * spawns elsewhere, see CLAUDE.md). Lookup order: ROUGHCUT_FFMPEG env var
  * (path to ffmpeg binary or its directory) -> system PATH.
  */
-import { spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync,type ChildProcess,type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync, readdirSync, statSync } from "node:fs";
+import {fileURLToPath} from "node:url";
 import { join } from "node:path";
 import type { MediaInfo, ProgressCallback } from "./types.js";
 
 const isWindows = process.platform === "win32";
+
+const mediaChildren=new Set<ChildProcess>();
+let shuttingDown=false;
+function mediaProcess(binary:string,args:string[]){
+  if(shuttingDown)throw Error("Media processing has stopped");
+  // Electron can be force-quit before any JS shutdown hook runs.
+  const worker=fileURLToPath(new URL("./media-worker.js",import.meta.url));
+  const child=process.versions.electron
+    ? spawn(process.execPath,[worker,binary,...args],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:"1"},stdio:["pipe","pipe","pipe","ipc"]})
+    : spawn(binary,args,{windowsHide:true});
+  mediaChildren.add(child);
+  child.once("close",()=>mediaChildren.delete(child));
+  // Both spawn variants above explicitly provide all three pipes.
+  return child as ChildProcessWithoutNullStreams;
+}
+export function stopMediaProcesses(){
+  if(shuttingDown)return;
+  shuttingDown=true;
+  for(const child of mediaChildren){
+    if(child.connected)child.disconnect();
+    else if(!process.versions.electron)child.kill("SIGKILL");
+  }
+}
 
 let cachedFfmpeg: string | null = null;
 let cachedFfprobe: string | null = null;
@@ -65,7 +89,7 @@ export function runFfmpeg(
   opts: { expectedDurationSec?: number; onProgress?: ProgressCallback } = {},
 ): Promise<RunResult> {
   return new Promise((resolve, reject) => {
-    const child = spawn(ffmpegPath(), args, { windowsHide: true });
+    const child = mediaProcess(ffmpegPath(),args);
     let stderr = "";
     child.stderr.on("data", (chunk: Buffer) => {
       const text = chunk.toString("utf8");
@@ -102,7 +126,7 @@ export async function probeMedia(path: string): Promise<MediaInfo> {
     path,
   ];
   const out = await new Promise<string>((resolve, reject) => {
-    const child = spawn(ffprobePath(), args, { windowsHide: true });
+    const child = mediaProcess(ffprobePath(),args);
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (c: Buffer) => (stdout += c.toString("utf8")));
@@ -167,7 +191,7 @@ export function extractPcm(path: string, sampleRate: number): Promise<Buffer> {
       "-f", "s16le",
       "-",
     ];
-    const child = spawn(ffmpegPath(), args, { windowsHide: true });
+    const child = mediaProcess(ffmpegPath(),args);
     const chunks: Buffer[] = [];
     let stderr = "";
     child.stdout.on("data", (c: Buffer) => chunks.push(c));
@@ -274,7 +298,7 @@ export async function videoFrameTimes(path: string): Promise<number[]> {
   const args = ["-v","error","-select_streams","v:0","-show_frames","-show_entries",
     "frame=best_effort_timestamp_time","-of","csv=p=0",path];
   return new Promise((resolve, reject) => {
-    const child = spawn(ffprobePath(), args, { windowsHide: true });
+    const child = mediaProcess(ffprobePath(),args);
     let text = "";
     child.stdout.on("data", chunk => { text += chunk; });
     child.stderr.resume();

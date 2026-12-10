@@ -21,7 +21,7 @@ import {
 import {
   roughStagePreview, roughStageChild, stageAnalysis, recomputeInstance, analyzeAudio, uncutPlan, type AnalysisParams,
   timedWhisperRows,
-  probeMedia, videoFrameTimes, type PresenterLayout,
+  stopMediaProcesses,probeMedia, videoFrameTimes, type PresenterLayout,
   assertPlan,
   buildReport,
   exportCut,
@@ -307,7 +307,7 @@ void app.whenReady().then(async () => {
   ipcMain.handle("project:probe", (_e,path:string)=>sourceData(path).media);
   ipcMain.handle("project:render", async (_e, clips:RenderClip[], output?:string,options?:Parameters<typeof renderProject>[3])=>{
     const dest=output ?? session.previewPath();
-    try {await renderProject(clips,dest,r=>win.webContents.send("export:progress",r),options);}
+    try {await renderProject(clips,dest,r=>{if(!win.isDestroyed())win.webContents.send("export:progress",r);},options);}
     catch(e){if(!output) session.releasePreview(dest);throw e;}
     return output ?? toMediaUrl(dest);
   });
@@ -555,6 +555,8 @@ void app.whenReady().then(async () => {
   }
 });
 
+app.on("before-quit",stopMediaProcesses);
+process.once("exit",stopMediaProcesses);
 app.on("window-all-closed", () => {
   for(const item of prepared.values())item.owner.dispose();
   prepared.clear();session.dispose();
