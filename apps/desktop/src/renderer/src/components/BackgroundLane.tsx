@@ -4,7 +4,7 @@ import {timelineHistory,restoreEdit} from "../timeline-history";
 import {t} from "../interface-language";
 import {useRef} from "react";
 import {clipEnd} from "@roughcut/core/pure";
-import {bg,blocks,editPresenter,insertBackground,commitBlock,locate,trackEnd,type Block} from "../background";
+import {bg,blocks,toggleRecordingLinks,editPresenter,insertBackground,commitBlock,locate,trackEnd,type Block} from "../background";
 import {project} from "../project";
 import {perform} from "../project-actions";
 import {useStore} from "../store";
@@ -19,6 +19,8 @@ export function BackgroundLane({scale,cursor}:{scale:number;cursor:number}){
   const time=(x:number)=>Math.max(0,(x-lane.current!.getBoundingClientRect().left)/scale);
   const anchor=useRef<string|null>(null);
   const active=items.find(b=>b.id===selected);
+  const recordings=items.filter(b=>b.kind==="video"&&(group.length?group.includes(b.id):b.id===selected));
+  const synced=recordings.length>0&&recordings.every(b=>b.recordingId);
   return <div ref={lane} className="background-lane" aria-label={t("背景轨")}
     onDragOver={e=>{e.preventDefault();e.stopPropagation();}} onDrop={e=>{
       e.preventDefault();e.stopPropagation();const t=time(e.clientX);
@@ -33,6 +35,7 @@ export function BackgroundLane({scale,cursor}:{scale:number;cursor:number}){
       if(!useStore.getState().plan?.input.video)throw Error(t("此处主轨没有可圈选的人物画面"));
       bg.setState({placing:true});
     })())}>{t("批量编排主轨画面")} ({group.length})</button>}
+    {!!recordings.length&&!pending&&<button aria-pressed={synced} onClick={()=>toggleRecordingLinks(recordings.map(b=>b.id))}>{t(synced?"解除同步剪切":"同步剪切")}</button>}
     {group.length<2&&active&&!active.disabled&&!pending&&<button onClick={()=>perform(editPresenter(active,cursor))}>{t("编辑主轨画面")}</button>}
     {group.length<2&&active&&<button onClick={()=>commitBlock(active,null)}>{t("移除背景")}</button>}
     {undo.length>0&&<button onClick={()=>perform(restoreEdit(false))}>{t("撤销")}</button>}{redo.length>0&&<button onClick={()=>perform(restoreEdit(true))}>{t("重做")}</button>}
@@ -72,7 +75,7 @@ export function BackgroundLane({scale,cursor}:{scale:number;cursor:number}){
           bg.setState({draft:next});}}
         onPointerCancel={()=>{drag.current=null;bg.setState({draft:null});}}
         onPointerUp={()=>{const v=bg.getState().draft;if(v&&drag.current)commitBlock(drag.current.block,v);drag.current=null;}}>
-        <i data-edge="left"/>{b.kind==="image"?<img alt="" src={"rcmedia://media/"+encodeURIComponent(b.path)}/>:<video muted playsInline preload="metadata" onLoadedMetadata={e=>{e.currentTarget.currentTime=b.from+(b.offset??0)+.001;}} src={"rcmedia://media/"+encodeURIComponent(b.path)}/>} {pending?.block===item?t("待圈选 · "):""}{basename(b.path)}<i data-edge="right"/></button>;
+        <i data-edge="left"/>{b.kind==="image"?<img alt="" src={"rcmedia://media/"+encodeURIComponent(b.path)}/>:<video muted playsInline preload="metadata" onLoadedMetadata={e=>{e.currentTarget.currentTime=b.from+(b.offset??0)+.001;}} src={"rcmedia://media/"+encodeURIComponent(b.path)}/>} {pending?.block===item?t("待圈选 · "):""}{b.recordingId?"↔ ":""}{basename(b.path)}<i data-edge="right"/></button>;
     })}
   </div>;
 }

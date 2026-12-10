@@ -4,7 +4,7 @@ import {project,updateClip} from "../project";
 import {roughDraft,useDraftRevision,previewRough} from "../rough-draft";
 import {useEffect,useState} from "react";
 import {batch,runBatch} from "../batch-edit";
-import {useStore} from "../store";
+import {recordLinkedPlans,useStore} from "../store";
 import {RoughFields,RoughFooter} from "./ParamsPanel";
 export function BatchPanel({ids}:{ids:string[]}) {
   const [params,setParams]=useState(()=>useStore.getState().params);
@@ -16,12 +16,15 @@ export function BatchPanel({ids}:{ids:string[]}) {
   const seconds=ready.reduce((sum,c)=>sum+roughStagePreview(roughDraft(c.plan)!).removed,0);
   const [confirm,setConfirm]=useState(false);
   function apply(){
+    const edits=[];
     for(const c of ready){
       const draft=roughDraft(c.plan);
-      if(!draft)continue;
+      if(!draft||!c.plan)continue;
+      edits.push({id:c.id,before:c.plan,after:draft});
       if(project.getState().selected===c.id)useStore.setState({plan:draft,params:draft.params});
       else updateClip(c.id,{plan:draft});
     }
+    recordLinkedPlans(edits);
     setConfirm(false);
   }
   const [changed,setChanged]=useState(false);

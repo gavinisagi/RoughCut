@@ -9,6 +9,7 @@ import {useStore} from "./store";
 import {selectClip} from "./project-actions";
 import {sourceTime} from "./stage-time";
 
+import {linkRecording,type RecordingLink} from "./recording-links";
 import {recordEdit} from "./timeline-history";
 type Pending={original?:Block;block:Block;prior:string|null;priorBackground:string|null;owner:string|null;time:number};
 export const bg=create<{group:string[];placing:boolean;layer:"circle"|"background";pending:Pending|null;selected:string|null;draft:Block|null}>(()=>({group:[],placing:false,layer:"circle",pending:null,selected:null,draft:null}));
@@ -93,13 +94,32 @@ export function commitBlock(old:Block|null,next:Block|null){
   validateTrack(after);
   applyBackgroundEdit(before,after,old?.id??null,next?.id??null);
 }
-function applyBackgroundEdit(before:Block[],after:Block[],prior:string|null,selected:string|null){
-  project.setState({backgrounds:after});
+export function toggleRecordingLinks(ids:string[]){
+  const p=project.getState(),targets=p.backgrounds.filter(b=>ids.includes(b.id)&&b.kind==="video");
+  if(!targets.length)return;
+  const enable=targets.some(b=>!b.recordingId);
+  const after=p.backgrounds.map(b=>targets.includes(b)&&enable!==!!b.recordingId?{...b,recordingId:enable?b.id:undefined}:b);
+  // Rebuild only the affected link families, so unlinking one piece leaves its siblings linked.
+  applyBackgroundEdit(p.backgrounds,after,bg.getState().selected,bg.getState().selected);
+}
+export function applyBackgroundEdit(before:Block[],after:Block[],prior:string|null,selected:string|null){
+  const p=project.getState(),oldLinks=p.recordingLinks;
+  const changed=new Set([...before.filter(b=>!after.includes(b)),...after.filter(b=>!before.includes(b))].map(b=>b.recordingId).filter(Boolean));
+  let links:RecordingLink[]|undefined=oldLinks;
+  if(changed.size){
+    links=(oldLinks??[]).filter(l=>!changed.has(l.block.id));
+    after=after.map(b=>{
+      if(!b.recordingId||!changed.has(b.recordingId))return b;
+      const linked={...b,recordingId:b.id};
+      links!.push(linkRecording(linked,p.clips));return linked;
+    });
+  }
+  project.setState({backgrounds:after,recordingLinks:links});
   bg.setState({pending:null,draft:null,selected});
   recordEdit({
-    valid:redo=>project.getState().backgrounds===(redo?before:after),
+    valid:redo=>JSON.stringify(project.getState().backgrounds)===JSON.stringify(redo?before:after),
     apply:redo=>{
-      project.setState({backgrounds:redo?after:before});
+      project.setState({backgrounds:redo?after:before,recordingLinks:redo?links:oldLinks});
       bg.setState({draft:null,selected:redo?selected:prior});
     }
   });

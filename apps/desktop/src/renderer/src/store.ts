@@ -22,6 +22,27 @@ import {
 import type { SessionPayload } from "./env";
 import { clipRanges, engine, rangesFrom } from "./audio/PreviewEngine";
 
+import {recordEdit} from "./timeline-history";
+
+export function recordLinkedPlans(edits:{id:string;before:CutPlan;after:CutPlan}[]){
+  if(!project.getState().recordingLinks?.length||!edits.length)return;
+  recordEdit({
+    valid:redo=>edits.every(e=>project.getState().clips.find(c=>c.id===e.id)?.plan===(redo?e.before:e.after)),
+    apply:redo=>{
+      for(const e of edits){
+        const plan=redo?e.after:e.before;
+        if(selectedClip()?.id===e.id)useStore.setState({plan,params:plan.params});
+        else updateClip(e.id,{plan});
+      }
+    }
+  });
+}
+function recordLinkedChoice(before:CutPlan,after:CutPlan){
+  const clip=selectedClip();
+  if(clip&&JSON.stringify(before.keepSegments)!==JSON.stringify(after.keepSegments))
+    recordLinkedPlans([{id:clip.id,before,after}]);
+}
+
 export type PlayMode = "idle" | "compact" | "cut" | "raw";
 export type SideTab = "params" | "review" | "captions";
 
@@ -326,6 +347,11 @@ export const useStore = create<RoughcutState>((set, get) => ({
       if(clip) updateClip(clip.id,{plan:next.plan,history:next});
       set({session:stageSession(originalSession,next.plan), plan:next.plan, history:next,
         params:next.plan.params, loading:null, playhead:0, selectedCutId:null, selection:null});
+      if(target===undefined&&clip&&project.getState().recordingLinks?.length){
+        const parent=next.stages.find(stage=>stage.id===next.head)?.parent;
+        if(parent)recordEdit({valid:redo=>selectedClip()?.id===clip.id&&get().history?.head===(redo?parent:next.head),
+          apply:async redo=>{if(!await get().switchRoughStage(redo?next.head:parent))throw Error("无法恢复剪辑阶段");}});
+      }
       return true;
     } catch(error) {set({loading:null,error:String(error)});return false;}
   },
@@ -364,6 +390,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
     if (!selectedClip() && !next.keepSegments.length) {set({error:"至少保留一段成片"});return;}
     get().stopPlayback();
     set({plan:next,selectedCutId:null});
+    recordLinkedChoice(plan,next);
   },
 
   async importVideo() {
@@ -855,11 +882,12 @@ export const useStore = create<RoughcutState>((set, get) => ({
     if (!plan?.transcript) return;
     const seg = plan.transcript.segments.find((s) => s.id === id);
     if (!seg) return;
-    set({ plan: withTranscript(plan, {
+    const next=withTranscript(plan, {
       ...plan.transcript,
       segments: plan.transcript.segments.map(row => row.id === id
         ? { ...row, dropped: !row.dropped, restoredByUser: row.dropped } : row),
-    }) });
+    });
+    set({plan:next});recordLinkedChoice(plan,next);
   },
 
   setCandidatesDropped(ids, dropped) {
@@ -868,7 +896,8 @@ export const useStore = create<RoughcutState>((set, get) => ({
     const selected = new Set(ids);
     const segments = plan.transcript.segments.map(row => selected.has(row.id) && row.dropped !== dropped
       ? {...row, dropped, restoredByUser: !dropped} : row);
-    set({plan: withTranscript(plan, {...plan.transcript, segments})});
+    const next=withTranscript(plan,{...plan.transcript,segments});
+    set({plan:next});recordLinkedChoice(plan,next);
   },
 
   playSegment(id, splice = false) {
