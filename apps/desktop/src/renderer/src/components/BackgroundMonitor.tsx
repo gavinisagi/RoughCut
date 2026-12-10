@@ -10,7 +10,7 @@ import {PresenterCanvas} from "./PresenterCanvas";
 export function BackgroundMonitor({plan,source,time,output,playing,mainRate}:{mainRate:number;plan:CutPlan;source:string;time:number;output:number;playing:boolean}){
   const {pending,selected,draft,layer}=bg(),{backgrounds}=project();
   const [drawn,setDrawn]=useState(false);
-  useEffect(()=>{setDrawn(false);
+  useEffect(()=>{setDrawn(!!pending?.original);
     if(!pending)return;
     const escape=(e:KeyboardEvent)=>{if(e.key==="Escape"){e.preventDefault();perform(cancelBackground());}};
     window.addEventListener("keydown",escape);return ()=>window.removeEventListener("keydown",escape);
@@ -37,8 +37,8 @@ export function BackgroundMonitor({plan,source,time,output,playing,mainRate}:{ma
     onChange={pending?c=>{setDrawn(true);bg.setState({pending:{...pending,block:{...block,circle:c}}});}:edit&&layer==="circle"?c=>bg.setState({draft:{...block,circle:c}}):undefined}
     onFrameChange={edit&&layer==="background"?f=>bg.setState({draft:{...block,framing:f}}):undefined}
     onFinish={()=>{const v=bg.getState().draft;if(v&&original)commitBlock(original,v);}}/>
-    {pending?<div className="bg-monitor-tools"><strong>{t("圈选人像")}</strong><span>{t("从脸部中心向外拖动")}</span>
-      <button onClick={()=>perform(cancelBackground())}>{t("取消")}</button><button disabled={!drawn} onClick={()=>commitBlock(null,pending.block)}>{t("确认人像")}</button></div>:
+    {pending?<div className="bg-monitor-tools"><strong>{t("圈选人像")}</strong><span>{t(pending.original?"拖动选区移动取景，拖动边缘缩放，或在空白处重新圈选":"从脸部中心向外拖动")}</span>
+      <button onClick={()=>perform(cancelBackground())}>{t("取消")}</button><button disabled={!drawn} onClick={()=>commitBlock(pending.original??null,pending.block)}>{t("确认人像")}</button></div>:
     null}
   </div>;
 }

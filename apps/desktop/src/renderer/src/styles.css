@@ -1647,10 +1647,3 @@ select:focus {
 .track-sheet .seam-pin,.track-sheet .seam-divider{height:12px}
 .track-sheet .seam-part{padding-inline:0;white-space:nowrap;min-width:0}
 .track-sheet .speed-badge{position:absolute;z-index:6;overflow:hidden;padding:0 2px;height:17px;border:1px solid #5997c8;border-radius:3px;background:#22486a;color:white;font-size:11px;line-height:15px;text-align:left;white-space:nowrap;cursor:pointer}
-.presenter-position{position:fixed;inset:auto;margin:0;width:244px;box-sizing:border-box;padding:10px;border:1px solid #485362;border-radius:6px;background:#1b2029;color:#edf1f7;box-shadow:0 6px 18px #0005}
-.presenter-position .position-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:6px 0}
-.presenter-position .position-grid button{min-height:23px}
-.presenter-position .position-grid button[aria-pressed=true]{background:#24486e;border-color:#519cff}
-.presenter-position small{color:#bac5d2;white-space:normal}
-.presenter-position fieldset{display:flex;gap:4px;padding:0;border:0;margin:6px 0}
-.presenter-position fieldset button[aria-pressed=true]{background:#24486e;border-color:#519cff}

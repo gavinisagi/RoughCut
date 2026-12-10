@@ -9,9 +9,9 @@
 ### Requirement: Place a circular presenter in a selected interval
 系统 SHALL 使用画布直接编辑选区中的人像取景、背景及圆窗位置。
 
-#### Scenario: Reposition the presenter on an existing background clip
-- **WHEN** the author selects a background clip and edits the main-track overlay shape (circle or square) and position using the background lane controls
-- **THEN** the preview and export use that shape and position for the selected background interval, retaining the presenter crop and size. The author can drag the inset for finer placement or undo the move.
+#### Scenario: Reopen presenter framing on an existing background clip
+- **WHEN** the author selects Edit main-track overlay on a background interval
+- **THEN** the original framing canvas opens on the main-track source with its current crop. The author can redraw, move or resize the crop. Confirm updates the same interval and returns to composite placement. Cancel preserves the saved framing.
 
 #### Scenario: Add an image behind a presenter
 - **WHEN** 作者选择口播的一段时间，圈定脸部，再选择背景图并将圆窗拖到左上方
