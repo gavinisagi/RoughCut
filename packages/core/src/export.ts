@@ -59,7 +59,7 @@ export function buildFilterScript(
 }
 
 function fmt(sec: number): string {
-  return sec.toFixed(3);
+  return sec.toFixed(6).replace(/(\.\d{3}\d*?)0+$/, "$1");
 }
 
 /** Encoder flags for an audio output, chosen by file extension. */
