@@ -26,8 +26,9 @@ export function VideoPane() {
   const playMode = useStore((s) => s.playMode);
   const plan = useStore((s) => s.plan);
   const tools=useDismissDetails();
-  const {clips,selected}=project();
-  const currentIndex=clips.findIndex(clip=>clip.id===selected);
+  const clips=project(s=>s.clips);
+  const loadedClip=useStore(s=>s.installedClipId);
+  const currentIndex=clips.findIndex(clip=>clip.id===loadedClip);
   const duration=clipDuration;
   const sourceClock=playMode==="raw"||currentIndex<0;
   const parts=speedParts(plan?.keepSegments??[],clips[currentIndex]?.speeds);

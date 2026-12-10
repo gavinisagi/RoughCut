@@ -45,7 +45,7 @@ export function clearEditor() {
   flushCutParams();
   cancelSourceSwitch();
   useStore.getState().stopPlayback();
-  useStore.setState({plan:null,session:null,history:undefined,selection:null,presenterOpen:false,asrBusy:null,asrError:null});
+  useStore.setState({plan:null,session:null,installedClipId:undefined,history:undefined,selection:null,presenterOpen:false,asrBusy:null,asrError:null});
 }
 export async function selectClip(id:string,preserveSelection=false) {
   const p=project.getState(),clip=p.clips.find(c=>c.id===id);
