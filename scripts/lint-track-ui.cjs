@@ -232,7 +232,9 @@ async function inspect(win){
   await deleteKey(".track-item[aria-pressed=true]");await button("确认删除");
   await wait("document.querySelectorAll('.track-item').length===2 && !document.querySelector('.banner.loading')");
   await history(false);await wait("document.querySelectorAll('.track-item').length===3");
+  await wait("!document.querySelector('.track-item').disabled && !document.querySelector('.banner.loading')");
   await pointer(".track-item",.5);
+  await wait("document.querySelector('.track-item').getAttribute('aria-pressed')==='true' && !document.querySelector('.bg-block[aria-pressed=true]') && Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='分割片段'&&!b.disabled)");
   await button("分割片段");
   await wait("document.querySelectorAll('.track-item').length===4 && document.querySelectorAll('.bg-block').length===2");
   const historyKey=redo=>js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'z',metaKey:true,shiftKey:"+redo+"}))");
