@@ -175,6 +175,18 @@ async function inspect(win){
   }
 
   const background={id:"background",kind:"video",path:sources[0],start:0,from:0,to:10,holds:[],visibleDuration:10};
+  // The background ends just after the source switch. Adding the departing
+  // source time to the incoming clip start would briefly remove the compositor.
+  const boundary=left.stats.outputDuration;
+  const seamBackgrounds=[{...background,visibleDuration:boundary-.15},
+    {...background,id:"following",start:boundary-.15,visibleDuration:1}];
+  await require("./import-test-project.cjs")(js,dir,"seam.json",{...saved,selected:saved.clips[0].id,backgrounds:seamBackgrounds});
+  await js("document.querySelector('.track-item').dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1,clientX:document.querySelector('.track-item').getBoundingClientRect().right-10}))");
+  await wait("!!document.querySelector('.bg-monitor canvas') && document.querySelector('.timecode').textContent.startsWith('00:03')");
+  await js("window.seamCanvas=document.querySelector('.bg-monitor canvas');document.querySelector('.transport-buttons .accent').click()");
+  await wait("document.querySelector('.timecode').textContent.startsWith('00:04.2')");
+  assert.ok(await js("window.seamCanvas===document.querySelector('.bg-monitor canvas')"),"background compositor disappeared at source switch");
+  await js("document.querySelector('.transport-buttons .accent').click();delete window.seamCanvas");
   await require("./import-test-project.cjs")(js,dir,"timeline.json",{...saved,backgrounds:[background]});
   await wait("!!document.querySelector('.bg-block')");
   const pointer=async(selector,fraction)=>{

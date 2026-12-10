@@ -116,6 +116,7 @@ export function thumbAt(thumbs: Thumbs | null, timeSec: number): ImageBitmap | n
 }
 
 interface RoughcutState {
+  installedClipId?: string;
   session: SessionPayload | null;
   videoUrl: string | null;
   /** Proxy URL once built. Playback prefers it: low-res but instant seeks. */
@@ -215,10 +216,9 @@ export function prepareSource(media:SessionPayload["media"]){
 let activeMedia:SessionPayload["media"]|undefined;
 let openTicket=0;
 let playbackGeneration=0;
-let installedClipId:string|undefined;
 const thumbCache=new WeakMap<SessionPayload,Thumbs>();
 const checkedHistories=new WeakMap<SessionPayload["media"],Set<string>>();
-export function cancelSourceSwitch(){openTicket++;installedClipId=undefined;}
+export function cancelSourceSwitch(){openTicket++;}
 
 
 const stageCache=new WeakMap<SessionPayload,WeakMap<NonNullable<CutPlan["confirmedStage"]>,SessionPayload>>();
@@ -414,8 +414,8 @@ export const useStore = create<RoughcutState>((set, get) => ({
       if (!videoUrl && session.originalVideoUrl && probeDirectPlayback(session.media.video?.codec)) {
         videoUrl = session.originalVideoUrl;
       }
-      installedClipId=clip?.id;
       set({
+        installedClipId:clip?.id,
         session,
         presenterOpen: false, manualMode: false, selection: null,
         plan:restored??null,history,loading:null,error:null,
@@ -439,7 +439,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
       set({
         loading: null,
         error: err instanceof Error ? err.message : String(err),
-        session: null,
+        session: null, installedClipId:undefined,
         presenterOpen: false, manualMode: false, selection: null,
   plan: null,
       });
@@ -891,5 +891,5 @@ export const useStore = create<RoughcutState>((set, get) => ({
 
 useStore.subscribe((state,prev)=>{
  const id=project.getState().selected;
- if(id && id===installedClipId && state.plan && !state.loading && (state.plan!==prev.plan || state.history!==prev.history || prev.loading)) updateClip(id,{plan:state.plan,history:state.history});
+ if(id && id===state.installedClipId && state.plan && !state.loading && (state.plan!==prev.plan || state.history!==prev.history || prev.loading)) updateClip(id,{plan:state.plan,history:state.history});
 });
