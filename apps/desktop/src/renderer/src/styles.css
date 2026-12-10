@@ -1647,3 +1647,7 @@ select:focus {
 .track-sheet .seam-pin,.track-sheet .seam-divider{height:12px}
 .track-sheet .seam-part{padding-inline:0;white-space:nowrap;min-width:0}
 .track-sheet .speed-badge{position:absolute;z-index:6;overflow:hidden;padding:0 2px;height:17px;border:1px solid #5997c8;border-radius:3px;background:#22486a;color:white;font-size:11px;line-height:15px;text-align:left;white-space:nowrap;cursor:pointer}
+.batch-presenter{position:fixed;inset:0;margin:auto;width:min(720px,92vw);max-height:92vh;overflow:auto;color:var(--text);background:var(--bg);border:1px solid #49515d}
+.batch-presenter::backdrop{background:#0009}
+
+.bg-selection-hint{align-self:center;color:var(--text-dim);margin-inline:4px;pointer-events:none}

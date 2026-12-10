@@ -117,6 +117,7 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
   const realOffset=toOutput(clipParts,sourceTime);
   const offset=currentPlan?.keepSegments.reduce((sum,[a,b])=>sum+Math.max(0,Math.min(b,sourceTime)-a),0)??0;
   const cursor=durations.slice(0,Math.max(0,selectedIndex)).reduce((sum,d)=>sum+d,0)+realOffset;
+  const multiBg=bg(s=>s.group.length>1);
   const backgroundId=bg(s=>s.selected);
   const background=project(s=>s.backgrounds.find(b=>b.id===backgroundId));
   const [pickedMain,setPickedMain]=useState<string|null>(null);
@@ -125,7 +126,7 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
   const [targets,setTargets]=useState<{ids:string[];background:boolean}|null>(null);
   useEffect(()=>{if(targets)deletion.current?.showModal();},[targets]);
   function deleteKey(e:React.KeyboardEvent){
-    if(!["Delete","Backspace"].includes(e.key)||e.repeat||busy||targets||!(e.target instanceof Element)||
+    if(multiBg||!["Delete","Backspace"].includes(e.key)||e.repeat||busy||targets||!(e.target instanceof Element)||
       e.target.closest("input,textarea,[contenteditable=true],dialog"))return;
     const ids=backgroundId?[backgroundId]:selection??(mainTarget?[mainTarget]:[]);
     if(!ids.length)return;
@@ -144,8 +145,8 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
     });
   }
   const speedClip=clips.find(c=>c.id===mainTarget&&assets.find(a=>a.id===c.asset)?.media.video);
-  const canSpeed=backgroundId?background?.kind==="video":!selection&&!!speedClip?.plan;
-  const canSplit=!busy && (backgroundId ? !!background && cursor>background.start+.001 && cursor<clipEnd(background)-.001 : mainTarget===selected && !selection && !!currentPlan && offset>.001 && offset<currentPlan.stats.outputDuration-.001);
+  const canSpeed=!multiBg&&(backgroundId?background?.kind==="video":!selection&&!!speedClip?.plan);
+  const canSplit=!multiBg&&!busy && (backgroundId ? !!background && cursor>background.start+.001 && cursor<clipEnd(background)-.001 : mainTarget===selected && !selection && !!currentPlan && offset>.001 && offset<currentPlan.stats.outputDuration-.001);
   function split(){
     if(background){splitBackground(background,cursor);return;}
     if(selected)perform(splitClip(selected,offset).then(()=>setPickedMain(project.getState().selected)));

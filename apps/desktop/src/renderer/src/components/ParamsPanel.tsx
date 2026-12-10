@@ -27,9 +27,10 @@ export function RoughFooter({dock,children}:{dock:boolean;children:ReactNode}){
   return dock&&host?createPortal(footer,host):footer;
 }
 export function ParamsPanel() {
-  const {selected,draft,layer}=bg();
+  const {selected,draft,layer,group}=bg();
   const track=project(p=>p.backgrounds);
   const original=selected?track.find(b=>b.id===selected):undefined;
+  if(group.length>1)return <aside className="params-pane bg-inspector"><strong>{t("已选背景片段")} ({group.length})</strong><p>{t("使用背景轨上的批量编排按钮调整主轨画面")}</p></aside>;
   if(original){
     const block=draft??original,f=block.framing??{x:.5,y:.5,scale:1};
     const finish=()=>{const v=bg.getState().draft;if(v)commitBlock(original,v);};
