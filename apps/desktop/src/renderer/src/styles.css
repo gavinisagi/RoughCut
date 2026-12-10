@@ -1651,3 +1651,5 @@ select:focus {
 .batch-presenter::backdrop{background:#0009}
 
 .bg-selection-hint{align-self:center;color:var(--text-dim);margin-inline:4px;pointer-events:none}
+
+.batch-size{display:flex;align-items:center;gap:12px;margin:12px 0}.batch-size input{flex:1}.batch-size output{min-width:4ch;text-align:right;font-variant-numeric:tabular-nums}

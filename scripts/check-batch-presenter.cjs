@@ -1,7 +1,7 @@
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 module.exports=async({js,wait,button,shot,saved,dir,win})=>{
   const blocks=[0,1,2].map((n)=>({id:"batch-bg-"+n,kind:"video",path:saved.clips[0].plan.input.path,start:n*2,
-    from:0,to:2,holds:[],circle:{x:.5,y:.5,size:.4,focusX:.25*n,focusY:.5,cropSize:.5},framing:{x:.5,y:.5,scale:1}}));
+    from:0,to:2,holds:[],circle:{x:.5+.1*n,y:.5,size:.4+.05*n,focusX:.25*n,focusY:.5,cropSize:.5},framing:{x:.5,y:.5,scale:1}}));
   await require("./import-test-project.cjs")(js,dir,"batch-presenter.json",{...saved,backgrounds:blocks});
   const select=async(index,modifier)=>{
     const r=await js("document.querySelectorAll('.bg-block')["+index+"].getBoundingClientRect().toJSON()");
@@ -38,4 +38,12 @@ module.exports=async({js,wait,button,shot,saved,dir,win})=>{
   await wait("Array.from(document.querySelectorAll('.bg-controls button')).some(b=>b.textContent==='重做')");assert.deepEqual(await snapshot(),blocks);
   await js("Array.from(document.querySelectorAll('.bg-controls button')).find(b=>b.textContent==='重做').click()");
   await wait("!Array.from(document.querySelectorAll('.bg-controls button')).some(b=>b.textContent==='重做')");assert.deepEqual(await snapshot(),after);
+  await require("./import-test-project.cjs")(js,dir,"batch-size.json",{...saved,backgrounds:blocks});
+  await select(0);await count(1);await select(2,"shift");await count(3);
+  await button("批量编排主轨画面");await wait("!!document.querySelector('.batch-size input')");
+  await js("const sizeSlider=document.querySelector('.batch-size input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(sizeSlider,'60');sizeSlider.dispatchEvent(new Event('input',{bubbles:true}))");
+  await wait("document.querySelector('.batch-size output')?.textContent==='60%' && !document.querySelector('.batch-presenter input[type=checkbox]').checked");
+  await shot("batch-overlay-size");
+  await button("应用到所选片段");await wait("!document.querySelector('.batch-presenter')");
+  assert.deepEqual(await snapshot(),blocks.map(b=>({...b,circle:{...b.circle,size:.6}})));
 };
