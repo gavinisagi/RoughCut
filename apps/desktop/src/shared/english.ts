@@ -8,6 +8,8 @@ export const english: Readonly<Record<string, string>> = {
   "应用": "Apply",
   "编辑主轨画面": "Edit main-track overlay",
   "拖动选区移动取景，拖动边缘缩放，或在空白处重新圈选": "Drag the selection to move it, drag its edge to resize, or draw a new selection outside it.",
+  "主轨画面大小": "Main overlay size",
+  "同时统一位置": "Also match position",
   "批量编排主轨画面": "Arrange main overlay for selection",
   "应用到所选片段": "Apply to selected clips",
   "拖动画面调整位置，拖动右下角调整大小": "Drag the overlay to move it. Drag the bottom-right handle to resize.",

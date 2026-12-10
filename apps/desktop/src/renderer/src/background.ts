@@ -16,9 +16,9 @@ bg.subscribe((next,prev)=>{
   if(next.selected!==prev.selected && next.group===prev.group && next.group.length)
     bg.setState({group:[],placing:false});
 });
-export function applyPresenterPlacement(ids:string[],{x,y,size}:PresenterCircle){
+export function applyPresenterPlacement(ids:string[],placement:Pick<PresenterCircle,"size"> & Partial<Pick<PresenterCircle,"x"|"y">>){
   const before=project.getState().backgrounds;
-  const after=before.map(b=>ids.includes(b.id)?{...b,circle:{...(b.circle??defaultLayout().circle),x,y,size}}:b);
+  const after=before.map(b=>ids.includes(b.id)?{...b,circle:{...(b.circle??defaultLayout().circle),...placement}}:b);
   validateTrack(after);
   const selected=bg.getState().selected;
   applyBackgroundEdit(before,after,selected,selected);

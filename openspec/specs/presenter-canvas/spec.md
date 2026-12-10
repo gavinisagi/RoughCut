@@ -18,6 +18,10 @@
 - **THEN** the lane highlights the selection and shows its count. The author can move and resize the main-track overlay on the composite preview and confirm once.
 - **THEN** the selected intervals receive the same normalized overlay position and size while retaining their own crop, background framing and timing. Cancel discards the draft, and one undo restores all affected placements.
 
+#### Scenario: Match only the size of selected overlays
+- **WHEN** the author sets the main overlay size using the percentage slider and confirms with position matching off
+- **THEN** every selected overlay uses that size and retains its own position and crop. The author may enable position matching to apply both together.
+
 #### Scenario: Add an image behind a presenter
 - **WHEN** 作者选择口播的一段时间，圈定脸部，再选择背景图并将圆窗拖到左上方
 - **THEN** 保存后仅该段使用指定背景和左上方圆窗，预览和导出使用相同取景
