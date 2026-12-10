@@ -61,7 +61,12 @@ module.exports=async function checkBatch({js,wait,button,shot,saved,dir,sleep}){
     for(const i of [0,2])saved.clips[i].plan.input=media;
     const segments=[{id:1,start:1,end:2,text:"synthetic-left",dropped:false},{id:2,start:6,end:7,text:"synthetic-right",dropped:false}];
     for(const i of [0,2])saved.clips[i].plan.transcript={engine:"fixture",reviewedBy:null,proofread:true,timingSource:"whisper",segments};
-    await open(saved);
+    const screen=path.join(dir,"linked-clock.mp4");
+    await runFfmpeg(["-f","lavfi","-i","nullsrc=s=96x160:r=10:d=15,geq=lum='30+12*T':cb=128:cr=128","-c:v","libx264",screen]);
+    await open({...saved,backgrounds:[{id:"screen",kind:"video",path:screen,start:0,from:0,to:15,holds:[]}]});
+    await js("document.querySelector('.bg-block').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,ctrlKey:true}))");
+    await button("同步剪切");await wait("document.querySelector('.bg-block').textContent.includes('↔')");
+    await shot("linked-recording-cuts");
     await button("导出成片");await button("仅字幕");await shot("subtitle-only");
     await button("取消");
     const subtitleFile=path.join(dir,"timeline.srt");
@@ -79,7 +84,7 @@ module.exports=async function checkBatch({js,wait,button,shot,saved,dir,sleep}){
     assert.match(srt,/1\n00:00:01,000 --> 00:00:02,000\nsynthetic-left/);
     assert.match(srt,/2\n00:00:11,000 --> 00:00:12,000\nsynthetic-right/);
     assert.deepEqual(fs.readdirSync(dir).filter(f=>!beforeFiles.includes(f)),["timeline.srt"]);
-    await button("完成");
+    await js("document.querySelector('.modal .modal-actions .primary').click()");await wait("!document.querySelector('.modal-backdrop')");
     await pick(0);await pick(2,"shiftKey");
     assert.equal(await js("document.querySelectorAll('.track-item[aria-pressed=true]').length"),3);
     await pick(1,"metaKey");
@@ -100,10 +105,19 @@ module.exports=async function checkBatch({js,wait,button,shot,saved,dir,sleep}){
     await button("确认粗剪");assert.ok(await visibleAction("应用到主轨"));await button("取消");assert.deepEqual((await save()).clips.map(c=>c.plan),pending.clips.map(c=>c.plan));
     await button("确认粗剪");await button("应用到主轨");
     const rough=await save();
+    assert.deepEqual(pending.backgrounds,beforeRough.backgrounds);
+    assert.ok(rough.backgrounds.length>1);
+    const totalBackground=p=>p.backgrounds.reduce((sum,b)=>sum+b.visibleDuration,0);
+    assert.ok(Math.abs(totalBackground(rough)-rough.clips.reduce((sum,c)=>sum+c.plan.stats.outputDuration,0))<1e-5);
     for(const i of [0,2]){
       assert.deepEqual(rough.clips[i].plan.sourceRange,saved.clips[i].plan.sourceRange);
       assert.ok(rough.clips[i].plan.stats.outputDuration<saved.clips[i].plan.stats.outputDuration-.3);
     }
+    const timelineAction=async label=>js("Array.from(document.querySelectorAll('.bg-controls button')).find(b=>b.textContent==="+JSON.stringify(label)+").click()");
+    await timelineAction("撤销");
+    assert.deepEqual((await save()).clips.map(c=>c.plan.keepSegments),beforeRough.clips.map(c=>c.plan.keepSegments));
+    await timelineAction("重做");
+    assert.deepEqual((await save()).backgrounds,rough.backgrounds);
     await pick(0);await shot("rough-review");await pick(2,"metaKey");
     await openAi();await button("重新审查");await finished();
     assert.equal(requests,2);
@@ -121,11 +135,19 @@ module.exports=async function checkBatch({js,wait,button,shot,saved,dir,sleep}){
     await js("document.querySelectorAll('.batch-results>div button')[1].click()");
     await wait("!document.querySelector('.banner.loading') && !!document.querySelector('.review-stages')");
     await js("document.querySelector('.ai-details summary').click()");await button("审查");await shot("fine-review");
+    await js("document.querySelector('[data-seg=\"2\"] input[type=checkbox]').click()");
+    const single=await save();
+    assert.ok(totalBackground(single)<totalBackground(rough)-.3);
+    await timelineAction("撤销");assert.deepEqual((await save()).backgrounds,rough.backgrounds);
     await button("采纳剪辑建议（1）");
+    await timelineAction("撤销");assert.deepEqual((await save()).backgrounds,rough.backgrounds);
+    await timelineAction("重做");
     await js("document.querySelector('.stage-menu summary').click()");
     await button("保存当前语义阶段");
     await wait("!document.querySelector('.banner.loading')");
     const applied=await save();
+    assert.deepEqual(reviewed.backgrounds,rough.backgrounds);
+    assert.deepEqual(applied.backgrounds,single.backgrounds);
     assert.ok(applied.clips[2].history.revision>0);
     await pick(0);
     const leftHistory=(await save()).clips[0].history;
@@ -135,6 +157,9 @@ module.exports=async function checkBatch({js,wait,button,shot,saved,dir,sleep}){
     assert.deepEqual(applied.clips[0].plan,reviewed.clips[0].plan);
     await open(applied);
     await js("document.querySelector('.track-item').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true}))");await button("整轨预览");await wait("!!document.querySelector('.modal video')?.src");
+    const previewUrl=await js("document.querySelector('.modal video').src");
+    const previewPath=path.join(dir,"linked-preview.mp4");
+    fs.copyFileSync(decodeURIComponent(new URL(previewUrl).pathname.slice(1)),previewPath);
     await js("document.querySelector('.modal button').click()");
     const output=path.join(dir,"result.mp4");
     fs.unlinkSync(output);await button("导出成片");await js("document.querySelector('.modal .path-row button').click()");await wait("document.querySelector('.modal .path-row input').value.endsWith('result.mp4')");
@@ -142,6 +167,27 @@ module.exports=async function checkBatch({js,wait,button,shot,saved,dir,sleep}){
     for(let i=0;i<300&&!fs.existsSync(output);i++)await sleep(50);
     const expected=applied.clips.reduce((total,c)=>total+c.plan.stats.outputDuration,0);
     assert.ok(Math.abs((await probeMedia(output)).durationSec-expected)<.15);
+    const {ffmpegPath}=await import("@roughcut/core");
+    const sample=(file,time)=>require("node:child_process").execFileSync(ffmpegPath(),["-v","error","-ss",time.toFixed(3),"-i",file,"-vf","crop=2:2:10:10","-frames:v","1","-pix_fmt","gray","-f","rawvideo","-"])[0];
+    const {clipDuration,originalParts,toOutput,toSource}=await import("@roughcut/core/pure");
+    const referenceTime=outputTime=>{
+      let baseline=0;
+      for(const [index,c] of applied.clips.entries()){
+        const before=beforeRough.clips[index];
+        if(outputTime<clipDuration(c)){
+          const source=toSource(originalParts(c.plan,c.plan.keepSegments,c.speeds),outputTime);
+          return baseline+toOutput(originalParts(before.plan,before.plan.keepSegments,before.speeds),source);
+        }
+        baseline+=clipDuration(before);outputTime-=clipDuration(c);
+      }
+      throw Error("Time outside presenter timeline");
+    };
+    for(const block of applied.backgrounds.filter(b=>b.visibleDuration>.5)){
+      for(const local of [.2,block.visibleDuration-.2]){
+        const reference=sample(screen,referenceTime(block.start+local));
+        for(const file of [previewPath,output])assert.ok(Math.abs(sample(file,block.start+local)-reference)<6,"screen clock mismatch in "+path.basename(file));
+      }
+    }
     await pick(0);await pick(2,"metaKey");await pick(0,"metaKey");await pick(2,"metaKey");
     assert.equal(await selectCount(),0);
     assert.equal(await js("!!document.querySelector('.batch-actions')"),false);

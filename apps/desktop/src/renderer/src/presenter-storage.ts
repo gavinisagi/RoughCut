@@ -1,3 +1,4 @@
+import {applyBackgroundEdit,bg} from "./background";
 import {clipDuration} from "@roughcut/core/pure";
 import {editWindow,windowLayout,validateTrack} from "./background-track";
 import {selectedClip,project,type Clip} from "./project";
@@ -32,7 +33,8 @@ export function saveLayout(plan: CutPlan, layout: PresenterLayout) {
     const p=project.getState();
     const backgrounds=editWindow(p.backgrounds,clipStart(p.clips,clip.id),clipDuration(clip),layout);
     validateTrack(backgrounds);
-    project.setState({backgrounds});
+    const selected=bg.getState().selected;
+    applyBackgroundEdit(p.backgrounds,backgrounds,selected,selected);
     return;
   }
   localStorage.setItem("presenter-layout:" + plan.input.path, JSON.stringify({layout,keep:sourceKeeps(plan),sourceCoordinates:true}));

@@ -1,5 +1,7 @@
 // Application-owned interface strings. Project content is rendered verbatim.
 export const english: Readonly<Record<string, string>> = {
+  "同步剪切": "Sync cuts",
+  "解除同步剪切": "Unlink cuts",
   "局部变速": "Range speed",
   "区间开始": "Range start",
   "区间结束": "Range end",

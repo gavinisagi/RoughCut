@@ -1,4 +1,5 @@
-import {type SpeedRange,validateSpeeds} from "@roughcut/core/pure";
+import {originalParts,type SpeedRange,validateSpeeds} from "@roughcut/core/pure";
+import {checkLinks,projectRecordings,type RecordingLink} from "./recording-links";
 import {checkChanges,type CaptionChanges} from "./project-captions";
 import {validateTrack,type Block} from "./background-track";
 import {create} from "zustand";
@@ -12,10 +13,19 @@ export interface Clip {
   id:string; asset:string; plan?:CutPlan; history?:History;
   layout?:{sourceCoordinates?:boolean;layout:PresenterLayout;keep:[number,number][]};
 }
-export interface Project {captionChanges?:CaptionChanges;backgrounds:Block[];smoothSeams?:boolean;name?:string;assets:Asset[]; clips:Clip[]; selected:string|null}
+export interface Project {recordingLinks?:RecordingLink[];captionChanges?:CaptionChanges;backgrounds:Block[];smoothSeams?:boolean;name?:string;assets:Asset[]; clips:Clip[]; selected:string|null}
 export const project=create<Project>(()=>({captionChanges:undefined,backgrounds:[],assets:[],clips:[],selected:null}));
 export function updateClip(id:string,patch:Partial<Clip>) {
-  project.setState(p=>({clips:p.clips.map(c=>c.id===id?{...c,...patch}:c)}));
+  project.setState(p=>{
+    const prior=p.clips.find(c=>c.id===id);
+    const clips=p.clips.map(c=>c===prior?{...c,...patch}:c);
+    if(!p.recordingLinks?.length||!patch.plan||prior?.plan===patch.plan)return {clips};
+    const previous=prior?.plan;
+    if(previous&&JSON.stringify(originalParts(previous,previous.keepSegments,prior.speeds))===
+      JSON.stringify(originalParts(patch.plan,patch.plan.keepSegments,prior.speeds)))return {clips};
+    const backgrounds=projectRecordings(p.backgrounds,p.recordingLinks,clips);
+    return JSON.stringify(backgrounds)===JSON.stringify(p.backgrounds)?{clips}:{clips,backgrounds};
+  });
 }
 export function selectedClip() {
   const p=project.getState();
@@ -40,7 +50,8 @@ export function readProject(value:unknown):Project {
     if(plan && (plan.confirmedStage?.original??plan.input.path)!==a.media.path) throw Error("片段与素材不匹配");
     return {...c,plan};
   });
+  if(data.recordingLinks!==undefined)checkLinks(data.recordingLinks);
   if(data.backgrounds!==undefined) validateTrack(data.backgrounds);
   if(data.captionChanges!==undefined)checkChanges(data.captionChanges);
-  return {captionChanges:data.captionChanges,backgrounds:data.backgrounds??[],smoothSeams:data.smoothSeams===true,assets:data.assets,clips,selected:clips.find(c=>c.id===data.selected)?.id??clips[0]?.id??null};
+  return {recordingLinks:data.recordingLinks,captionChanges:data.captionChanges,backgrounds:data.backgrounds??[],smoothSeams:data.smoothSeams===true,assets:data.assets,clips,selected:clips.find(c=>c.id===data.selected)?.id??clips[0]?.id??null};
 }

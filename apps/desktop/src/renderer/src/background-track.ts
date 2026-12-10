@@ -1,6 +1,6 @@
 import {clipEnd,defaultLayout,validateLayout,type PresenterLayout,type VisualClip} from "@roughcut/core/pure";
 
-export type Block = VisualClip & {id:string; disabled?:boolean};
+export type Block = VisualClip & {id:string; recordingId?:string; disabled?:boolean};
 
 /** Intersect a project-time block with a window; offsets are elapsed background time, including holds. */
 function slice(block:Block, start:number, end:number):Block {
@@ -14,7 +14,7 @@ export function windowLayout(track:Block[], start:number, duration:number, inclu
   if(enabled.length || !includeDisabled) visible=enabled;
   const clips=visible.map(b=>{
     const a=Math.max(start,b.start),z=Math.min(end,clipEnd(b));
-    const {id,disabled,...part}=slice(b,a,z);
+    const {id,disabled,recordingId,...part}=slice(b,a,z);
     return {...part,instanceId:id,start:a-start};
   });
   return {mode:enabled.length?"circle":"full",circle:clips[0]?.circle??defaultLayout().circle,clips};
@@ -31,7 +31,7 @@ export function editWindow(track:Block[], start:number, duration:number, layout:
     if(layout.mode===original.mode && next && JSON.stringify(next)===JSON.stringify(prior))return [b];
     const parts:Block[]=[];
     if(b.start<start)parts.push({...slice(b,b.start,start),id:crypto.randomUUID()});
-    if(next)parts.push({...next,id:b.id,start:start+next.start,disabled:layout.mode==="full",circle:next.circle??layout.circle});
+    if(next)parts.push({...next,recordingId:b.recordingId,id:b.id,start:start+next.start,disabled:layout.mode==="full",circle:next.circle??layout.circle});
     if(clipEnd(b)>end)parts.push({...slice(b,end,clipEnd(b)),id:crypto.randomUUID()});
     return parts;
   });
