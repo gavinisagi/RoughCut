@@ -61,3 +61,12 @@ it("confirms only silence, then maps a later edit across the original seam",()=>
     .toEqual([[0,3],[5,6],[7,10]]);
   expect(parent.input.durationSec).toBe(10);
 });
+
+it("preserves fractional split times across confirmed-stage source gaps",()=>{
+  const start=1.00013,end=6.64849;
+  const mapped=mapStageRanges([[0,3],[7,12]],[[start,end]]);
+  expect(mapped).toHaveLength(2);
+  expect(mapped[0][0]).toBe(start);
+  expect(mapped[1][1]).toBeCloseTo(7+end-3,12);
+  expect(mapped.reduce((n,[a,b])=>n+b-a,0)).toBeCloseTo(end-start,12);
+});

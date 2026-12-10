@@ -488,7 +488,7 @@ export function mapStageRanges(parent: [number,number][], child: [number,number]
     const base=offset;
     offset+=b-a;
     return child.filter(([s,e])=>s<offset && e>base).map(([s,e]):[number,number]=>
-      [round3(a+Math.max(0,s-base)),round3(a+Math.min(b-a,e-base))]);
+      [a+Math.max(0,s-base),a+Math.min(b-a,e-base)]);
   });
 }
 
