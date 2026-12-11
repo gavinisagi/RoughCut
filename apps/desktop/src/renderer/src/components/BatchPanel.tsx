@@ -1,12 +1,10 @@
-import {rippleBackgroundVideo} from "../recording-links";
-import {recordEdit} from "../timeline-history";
 import {selectedClips,t} from "../interface-language";
 import {roughStagePreview} from "@roughcut/core/pure";
-import {project} from "../project";
+import {project,updateClip} from "../project";
 import {roughDraft,useDraftRevision,previewRough} from "../rough-draft";
 import {useEffect,useState} from "react";
 import {batch,runBatch} from "../batch-edit";
-import {useStore} from "../store";
+import {recordLinkedPlans,useStore} from "../store";
 import {RoughFields,RoughFooter} from "./ParamsPanel";
 export function BatchPanel({ids}:{ids:string[]}) {
   const [params,setParams]=useState(()=>useStore.getState().params);
@@ -18,26 +16,15 @@ export function BatchPanel({ids}:{ids:string[]}) {
   const seconds=ready.reduce((sum,c)=>sum+roughStagePreview(roughDraft(c.plan)!).removed,0);
   const [confirm,setConfirm]=useState(false);
   function apply(){
-    const before=project.getState();
-    const clips=before.clips.map(c=>{
-      const draft=ready.some(r=>r.id===c.id)?roughDraft(c.plan):undefined;
-      return draft?{...c,plan:draft}:c;
-    });
-    const after={clips,...rippleBackgroundVideo(before,clips)};
-    const install=(snapshot:Pick<typeof before,"clips"|"backgrounds"|"recordingLinks">)=>{
-      project.setState({clips:snapshot.clips,backgrounds:snapshot.backgrounds,recordingLinks:snapshot.recordingLinks});
-      const plan=snapshot.clips.find(c=>c.id===project.getState().selected)?.plan;
-      if(plan)useStore.setState({plan,params:plan.params});
-    };
-    install(after);
-    recordEdit({
-      valid:redo=>{
-        const current=project.getState(), expected=redo?before:after;
-        return current.backgrounds===expected.backgrounds&&current.clips.length===expected.clips.length&&
-          current.clips.every((c,i)=>c.id===expected.clips[i].id&&c.plan===expected.clips[i].plan);
-      },
-      apply:redo=>install(redo?after:before)
-    });
+    const edits=[];
+    for(const c of ready){
+      const draft=roughDraft(c.plan);
+      if(!draft||!c.plan)continue;
+      edits.push({id:c.id,before:c.plan,after:draft});
+      if(project.getState().selected===c.id)useStore.setState({plan:draft,params:draft.params});
+      else updateClip(c.id,{plan:draft});
+    }
+    recordLinkedPlans(edits);
     setConfirm(false);
   }
   const [changed,setChanged]=useState(false);

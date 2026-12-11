@@ -334,7 +334,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
   asrProgress: 0,
   asrError: null,
 
-  async switchRoughStage(target,syncBackground=target===undefined) {
+  async switchRoughStage(target,syncBackground) {
     flushCutParams();
     const {plan,session,history,loading,asrBusy}=get();
     if(!plan || !session || !history || loading || asrBusy) return false;
