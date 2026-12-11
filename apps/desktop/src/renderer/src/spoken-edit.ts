@@ -1,6 +1,7 @@
 import {checkedModel} from "./model-health";
 import {create} from "zustand";
-import {roughStagePreview} from "@roughcut/core/pure";
+import {reviewTogether,result} from "./unified-review";
+import {mergeBoundary,roughStagePreview} from "@roughcut/core/pure";
 import {project} from "./project";
 import {selectClip} from "./project-actions";
 import {batch} from "./batch-edit";
@@ -40,7 +41,8 @@ export async function runSpoken(ids:string[],rough=true){
       if(active!==target.id){await selectClip(target.id,!!selection);active=target.id;check();}
       const prefix=`${i+1}/${targets.length} · `;
       if(!state().plan||state().error)throw Error(state().error||"片段未就绪");
-      if(rough&&!state().plan?.confirmedStage){
+      const current=state().plan!;
+      if(rough&&!current.confirmedStage&&!current.sourceRange&&!current.transcript&&!current.cuts.some(c=>c.kind==="manual"||!c.enabled)){
         mark("粗剪");progress(prefix+"波形粗剪");state().recompute();
         const draft=roughDraft(state().plan);
         if(draft&&roughStagePreview(draft).count && !await state().switchRoughStage())throw Error(state().error||"无法保存粗剪");
@@ -49,14 +51,30 @@ export async function runSpoken(ids:string[],rough=true){
       useStore.setState({asrError:null});
       const stages=[
         ["转录",()=>!!state().plan?.transcript,()=>state().runTranscribe(signal)],
-        ["字幕校对",()=>!model||!!state().plan?.transcript?.proofread,()=>state().runProofread(signal)],
-        ["语义审查",()=>!model||!!state().plan?.transcript?.reviewedBy,()=>state().runReview(signal)]
+        ["字幕校对",()=>!model||!!state().plan?.transcript?.proofread,()=>state().runProofread(signal)]
       ] as const;
       for(const [name,done,run] of stages){
         if(done())continue;
         mark(name);progress(prefix+name);await run();check();if(state().asrError||!done())throw Error(state().asrError||"阶段未完成");
       }
+      const plan=state().plan!,tr=plan.transcript;
+      if(tr&&model){
+        const segments=tr.segments.map(s=>({...s,captionFixes:s.captionFixes?.map(f=>f.skippedByUser?f:{...f,accepted:true})}));
+        const boundaries=tr.boundaries?.map(m=>{
+          const i=segments.findIndex(s=>s.id===m.next),row=segments[i],left=segments[i-1];
+          if(Object.keys(tr.cueEdits??{}).some(key=>[m.previous,m.next].includes(Number(key.split("/")[0]))))return m;
+          if(m.accepted||!row||!left||left.id!==m.previous||row.dropped||left.dropped)return m;
+          const at=mergeBoundary(row,m.prefix);
+          return at!==undefined&&at>row.start&&at<=row.end&&plan.keepSegments.some(([a,b])=>left.end>a&&row.start>=a&&at<=b)?{...m,accepted:true,at}:m;
+        });
+        useStore.setState({plan:{...plan,transcript:{...tr,segments,boundaries}}});
+      }
     }
+    if(model){
+      mark("语义审查");progress("语义审查");result.setState({rows:[],baseline:"",unified:false});
+      await reviewTogether(ids,check,progress);check();
+    }
+    project.setState({smoothSeams:true});
     progress(`已完成 ${targets.length} 段 · ${Math.max(1,Math.round((performance.now()-started)/1000))} 秒`);
   }catch(e){if(signal.aborted)progress("已取消");else spoken.setState({error:label+" · "+String(e)});}
   finally{

@@ -124,13 +124,14 @@ type Recognize=(path:string,parts:ReturnType<typeof originalParts>)=>Promise<Rec
 const fillers=/然后的话|然后|这个|呃+|额+|嗯+/g;
 
 // Local ASR runs on the retained audio, so its offsets are in output seconds.
-export async function recallFillers(project:Project,timed:Filler[],recognize:Recognize,waves:Map<string,{peaks?:Float32Array;hop:number}>){
+export async function recallFillers(project:Project,timed:Filler[],recognize:Recognize,waves:Map<string,{peaks?:Float32Array;hop:number}>,ids?:string[]){
   const extra:Filler[]=[];
   let base=0;
   for(const clip of project.clips){
     const plan=clip.plan;
     if(!plan)continue;
     const parts=speedParts(plan.keepSegments,clip.speeds);
+    if(ids&&!ids.includes(clip.id)){base+=clipDuration(clip);continue;}
     const cues=timelineCues(plan);
     for(const [index,cue] of cues.entries()){
       const begin=toOutput(parts,cue.start),finish=toOutput(parts,cue.end);
@@ -219,4 +220,60 @@ export async function recallFillers(project:Project,timed:Filler[],recognize:Rec
     base+=clipDuration(clip);
   }
   return extra;
+}
+
+export function sentenceCandidates(project:Project,ids:string[]):Filler[]{
+  let offset=0;
+  return project.clips.flatMap(clip=>{
+    const base=offset,plan=clip.plan;
+    offset+=clipDuration(clip);
+    if(!plan||!ids.includes(clip.id))return [];
+    const parts=speedParts(plan.keepSegments,clip.speeds),cues=timelineCues(plan);
+    return cues.flatMap((cue,i)=>{
+      const original=originalParts(plan,[[cue.start,cue.end]],clip.speeds);
+      if(!original.length)return [];
+      return [{clip:clip.id,start:cue.start,end:cue.end,a:base+toOutput(parts,cue.start),b:base+toOutput(parts,cue.end),
+        phrase:cue.text,sentence:cue.text,context:cues.slice(Math.max(0,i-2),i+3).map(c=>c.text).join(" / "),
+        path:plan.confirmedStage?.original??plan.input.path,left:original[0].start,right:original.at(-1)!.end,
+        continuous:original.length===1&&original[0].rate===1&&plan.keepSegments.some(([a,b])=>a<=cue.start&&b>=cue.end),
+        leftSpace:cue.start-(cues[i-1]?.end??cue.start),rightSpace:(cues[i+1]?.start??cue.end)-cue.end}];
+    });
+  });
+}
+
+export function resolveEdges(c:Filler,peaks:ArrayLike<number>,hop:number):Filler{
+  if(!c.continuous||c.listenOnly||!(hop>0))return c;
+  function shift(time:number,space:number,direction:number){
+    for(let d=0;d<=Math.min(.08,space/2);d+=hop)
+      if(quietEdge(peaks,hop,time+direction*d))return direction*d;
+    return 0;
+  }
+  const l=shift(c.left,c.leftSpace,-1),r=shift(c.right,c.rightSpace,1);
+  return {...c,left:c.left+l,start:c.start+l,a:c.a+l,right:c.right+r,end:c.end+r,b:c.b+r};
+}
+
+export function locateAnchor(project:Project,c:Filler,anchor:string):Filler{
+  if(anchor===c.phrase)return c;
+  const uncertain={...c,phrase:anchor,listenOnly:true};
+  const clip=project.clips.find(clip=>clip.id===c.clip),plan=clip?.plan;
+  if(!plan||c.sentence!==c.phrase||!c.sentence.includes(anchor)||!anchor.trim())return uncertain;
+  const words=plan.transcript?.segments.flatMap(row=>row.words??[]).filter(w=>w.start>=c.start&&w.end<=c.end)??[];
+  const matches:Filler[]=[];
+  for(let i=0;i<words.length;i++){
+    let text="";
+    for(let j=i;j<words.length;j++){
+      text+=words[j].text;
+      if(!anchor.startsWith(text))break;
+      if(text!==anchor)continue;
+      const start=words[i].start,end=words[j].end,parts=speedParts(plan.keepSegments,clip.speeds);
+      const original=originalParts(plan,[[start,end]],clip.speeds);
+      if(original.length!==1)break;
+      const offset=c.a-toOutput(parts,c.start);
+      matches.push({...c,phrase:anchor,start,end,a:offset+toOutput(parts,start),b:offset+toOutput(parts,end),
+        left:original[0].start,right:original[0].end,leftSpace:i?start-words[i-1].end:c.leftSpace,
+        rightSpace:j+1<words.length?words[j+1].start-end:c.rightSpace});
+      break;
+    }
+  }
+  return matches.length===1?matches[0]:uncertain;
 }

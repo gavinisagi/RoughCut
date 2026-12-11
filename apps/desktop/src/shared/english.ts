@@ -1,5 +1,9 @@
 // Application-owned interface strings. Project content is rendered verbatim.
 export const english: Readonly<Record<string, string>> = {
+  "粗剪 → 自动校对 → 句子与口语词审查 → 平滑接缝": "Rough cut → Auto-proofread → Sentence and filler review → Smooth seams",
+  "句子与口语词审查": "Sentence and filler review",
+  "采纳剪切": "Apply cut",
+  "已采纳剪切": "Cut applied",
   "同步剪切": "Sync cuts",
   "解除同步剪切": "Unlink cuts",
   "局部变速": "Range speed",

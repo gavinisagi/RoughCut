@@ -15,6 +15,9 @@ let fail=false, badConfig=false;
 const handle=ipcMain.handle.bind(ipcMain);
 ipcMain.handle=(channel,callback)=>handle(channel,async(event,...args)=>{
   if(channel==="layout:preview")throw Error("Timeline preview invoked offline rendering");
+  if(process.env.ROUGHCUT_JOINT_TEST&&channel==="asr:codex-available")return true;
+  if(channel==="filler:audio")return {text:"",words:[]};
+  if(channel==="filler:review"){calls.push(3);assert.ok(args[0].some(row=>JSON.parse(row.text).目标句==="hack hack!其"));return args[0].map(row=>({id:row.id,verdict:"keep",reason:""}));}
   if(channel==="asr:codex-available")return healthMode?codexPresent:!!process.env.ROUGHCUT_AI_STATES||codexPresentForBasic;
   if(healthMode&&channel==="asr:test-llm"){
     probes.push(args[0]==="codex"?"codex":"http");
@@ -50,6 +53,20 @@ async function run(win){
  await add(1);
  const header=(name)=>js("Array.from(document.querySelectorAll('.spoken-disclosure')).find(b=>b.textContent.startsWith("+JSON.stringify(name)+")).click()");
  await wait("!!document.querySelector('.spoken-start')");
+ if(process.env.ROUGHCUT_JOINT_TEST){
+   for(let i=0;i<2;i++){
+     calls.length=0;await click("一键口播剪辑");
+     await wait("document.querySelector('.spoken-card small[role=status]')?.textContent.includes('已完成')");
+     const plan=await snapshot();
+     assert.ok(plan.confirmedStage&&plan.transcript.boundaries[0].accepted);
+     assert.ok(JSON.parse(fs.readFileSync(saved)).smoothSeams);
+     assert.equal(calls.filter(c=>c===3).length,1);
+     assert.equal(calls.filter(c=>c===1).length,i===0?1:0);
+     assert.equal(calls.filter(c=>c===2).length,i===0?1:0);
+   }
+   await click("查看结果");await shot("joint-review");
+   console.log("PASS corrected merged text, one joint request, retained stages, smooth seams");return;
+ }
  if(healthMode){
    const status=color=>wait("document.querySelector('.model-connection[data-health="+color+"]')?.getBoundingClientRect().height>0");
    await status("pending");await shot("quick-pending");
@@ -80,8 +97,8 @@ async function run(win){
  }
  await shot("default");
  assert.equal(await js("!!document.querySelector('.rough-band')"),false);
- await header("高级设置");assert.equal(await js("!!document.querySelector('.spoken-tabs')"),false);await shot("advanced");
- await header("粗剪");assert.equal(await js("Array.from(document.querySelectorAll('.rough-scroll input')).filter(i=>i.getBoundingClientRect().height>0).length"),5);await shot("rough");
+ await wait("!!document.querySelector('.spoken-tabs')");await shot("advanced");
+ await click("粗剪");assert.equal(await js("Array.from(document.querySelectorAll('.rough-scroll input')).filter(i=>i.getBoundingClientRect().height>0).length"),5);await shot("rough");
  assert.equal(await js("!!document.querySelector('.spoken-start')"),false);await click("AI 剪辑");await shot("ai");await click("快捷");
  assert.ok(calls.every(call=>call===0));calls.length=0;
  assert.equal(await js("!!document.querySelector('.rough-band')"),false);
@@ -114,14 +131,14 @@ async function run(win){
  const clips=JSON.parse(fs.readFileSync(saved)).clips;
  assert.ok(clips.every(c=>c.plan.transcript&&c.plan.confirmedStage));
  await js("document.querySelectorAll('.track-item')[0].click()");
- await wait("document.querySelector('.spoken-card header span')?.textContent.includes('1 个')");
+ await wait("document.querySelector('.spoken-card header span')?.textContent.includes('3 个')");
  await js("document.querySelector('.file-menu summary').click()");await click("设置");
  await js("{const s=document.querySelector('.settings-dialog select');s.value='codex';s.dispatchEvent(new Event('change',{bubbles:true}));}");await click("保存");
  calls.length=0;codexPresentForBasic=true;
  await js("document.querySelector('.model-config').click()");await click("重新检测");
  await wait("!!document.querySelector('.settings-dialog [data-health=ok]')");await click("取消");
  await click("一键口播剪辑");await wait("document.querySelector('.spoken-card small[role=status]')?.textContent.includes('已完成')");
- assert.deepEqual(calls,[0,2,3]);await click("查看结果");await wait("!!document.querySelector('.adopt-summary')");
+ assert.equal(calls.filter(c=>c===3).length,1);await click("查看结果");await wait("document.body.innerText.includes('句子与口语词审查')");await click("快捷");
  await add(4);await click("一键口播剪辑");
  await wait("document.querySelector('.spoken-start').textContent.includes('转录')");
  await click("取消");await wait("document.querySelector('.spoken-card small[role=status]')?.textContent.includes('已取消')");

@@ -1,3 +1,5 @@
+import {JointReview} from "./JointReview";
+import {result} from "../unified-review";
 import {useInterfaceLanguage,selectedClips,statusText,t} from "../interface-language";
 import {AiStatus,type AiPhase} from "./AiStatus";
 import {ModelConnection,ModelConfigButton} from "./ModelConnection";
@@ -53,7 +55,10 @@ export function SpokenCard(){
   const detecting=health.codex.status!=="ok"&&health.http.status!=="ok"&&(health.codex.status==="pending"||health.http.status==="pending");
   const configured=!!llmConfigOf(useStore(s=>s.settings));
   const ids=multi??(single?[single]:[]);
-  const showResult=job.scope===JSON.stringify([...ids].sort());
+  const jobIds=multi??clips.map(c=>c.id);
+  const reviewed=result(s=>s.unified);
+  const joint=reviewed&&job.scope===JSON.stringify([...jobIds].sort())&&job.label.startsWith("已完成")&&jobIds.includes(single??"");
+  const showResult=[ids,jobIds].some(scope=>job.scope===JSON.stringify([...scope].sort()));
   const [advanced,setAdvanced]=useState(false);
   const [section,setSection]=useState<"rough"|"ai"|null>(null);
   const [tabs,setTabs]=useState(false);
@@ -73,9 +78,9 @@ export function SpokenCard(){
     {subtitlesReady&&<button aria-pressed={showCaptions} onClick={()=>{show("ai");setCaptions(true);}}>{english ? "Subtitles" : "字幕"}</button>}
   </nav>}
   <aside className="params-pane spoken-card" data-open={section??(advanced?"advanced":"closed")}>
-    {section===null&&<><header><div className="model-heading"><h3>{t("口播剪辑")}</h3><ModelConfigButton/></div><ModelConnection/><span>{selectedClips(job.busy?job.count:ids.length)}</span></header>
-    <button className="btn primary spoken-start" disabled={detecting||disabled||!ids.length} onClick={()=>{setSection(null);setCaptions(false);void runSpoken(ids);}}>{job.busy?statusText(job.label):t("一键口播剪辑")}</button>
-    <small className="spoken-flow">{t("波形粗剪 → AI 剪辑")}</small>
+    {section===null&&<><header><div className="model-heading"><h3>{t("口播剪辑")}</h3><ModelConfigButton/></div><ModelConnection/><span>{selectedClips(job.busy?job.count:jobIds.length)}</span></header>
+    <button className="btn primary spoken-start" disabled={detecting||disabled||!ids.length} onClick={()=>{setSection(null);setCaptions(false);void runSpoken(jobIds);}}>{job.busy?statusText(job.label):t("一键口播剪辑")}</button>
+    <small className="spoken-flow">{t("粗剪 → 自动校对 → 句子与口语词审查 → 平滑接缝")}</small>
     {job.busy?<button className="btn small" onClick={()=>job.controller?.abort()}>{t("取消")}</button>:
       showResult&&job.error?<p role="alert">{statusText(job.error)}</p>:showResult&&job.label&&<small role="status">{statusText(job.label)}<span className="spoken-timing">{Object.entries(job.times).map(([name,ms])=>t(name)+" "+(ms/1000).toFixed(1)+t(" 秒")).join(" · ")}</span> {plan?.transcript&&!multi&&<button className="btn small" onClick={()=>{show("ai");}}>{t("查看结果")}</button>}</small>}
     {!tabs&&!subtitlesReady&&<><button className="spoken-disclosure" aria-expanded={advanced} onClick={()=>setAdvanced(!advanced)}>{t("高级设置")}</button>
@@ -85,7 +90,8 @@ export function SpokenCard(){
     </div></>}</>}
     {section==="rough"&&<div className="spoken-options spoken-tool">{multi?<BatchPanel ids={multi}/>:<ParamsTab/>}</div>}
     <div className="spoken-options spoken-tool" hidden={section!=="ai"}>
-      {visitedAI&&(multi?<><AiStatus phase={showResult?(job.busy?({预检:"preflight",转录:"transcribe",字幕校对:"proofread",语义审查:"review"}[job.phase] as AiPhase??"preflight"):job.error?"failure":job.label.startsWith("已完成")?"complete":"ready"):"ready"}
+      {visitedAI&&joint&&!showCaptions&&<JointReview ids={jobIds}/>}
+      {visitedAI&&(!joint||showCaptions)&&(multi?<><AiStatus phase={showResult?(job.busy?({预检:"preflight",转录:"transcribe",字幕校对:"proofread",语义审查:"review"}[job.phase] as AiPhase??"preflight"):job.error?"failure":job.label.startsWith("已完成")?"complete":"ready"):"ready"}
         index={job.index} count={ids.length} model={configured} error={statusText(job.error)} failedStep={job.phase} timing={{total:job.total,stages:job.times}}
         stopped={showResult&&job.label==="已取消"} disabled={disabled} start={()=>void runSpoken(ids,false)} cancel={()=>job.controller?.abort()}/>
         {!job.busy&&showResult&&job.label.startsWith("已完成")&&clips.filter(c=>ids.includes(c.id)).map(c=><button className="btn small" key={c.id} onClick={()=>void selectClip(c.id).then(()=>useStore.getState().setActiveTab("review"))}>{t("查看结果 · ")}{basename(c.plan?.input.path??"")}</button>)}
