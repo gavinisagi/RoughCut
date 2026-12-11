@@ -1,3 +1,4 @@
+import {fillerAudio} from "./filler-audio";
 import {sourceData,sourceKey,sourceAudio,releaseAnalysis} from "./source-analysis";
 import type {SessionPayload,ThumbsPayload} from "./session";
 import {trackOverview} from "./track-overview";
@@ -27,7 +28,7 @@ import {
   exportCut,
   isAudioOnlyPath,
   proofread, codexExecutable, createSpokenReviewer,
-  codexReview,
+  codexReview,llmReview,
   reviewTestSamples,
   testReviewSettings,
   normalizePlan,
@@ -302,6 +303,11 @@ void app.whenReady().then(async () => {
     const raw=await sourceAudio(media.path);
     const analysis=plan.confirmedStage ? stageAnalysis(raw,plan.input.durationSec,plan.confirmedStage.sourceKeep) : raw;
     return recomputeInstance(plan.input,analysis,params,plan);
+  });
+  ipcMain.handle("filler:audio",(_event,path,parts,recognize)=>fillerAudio(path,parts,recognize));
+  ipcMain.handle("filler:review",(_event,rows:SpeechSegment[],config:LlmConfig|"codex")=>{
+    const instructions="逐项判断标出的候选词组能否从该句删除。保留指代、时序、强调及有意重复。去掉完整候选后自然且不损失信息则 drop，存疑 review，否则 keep。仅返回 JSON 数组，每项含 id、verdict、reason。不要生成切点。";
+    return config==="codex"?codexReview(rows,{executable:codexExecutable(),instructions}):llmReview(rows,config,fetch,instructions);
   });
   ipcMain.handle("project:overview", (_e,path:string,level:"wave"|"coarse"|"detail")=>trackOverview(path,level));
   ipcMain.handle("project:probe", (_e,path:string)=>sourceData(path).media);

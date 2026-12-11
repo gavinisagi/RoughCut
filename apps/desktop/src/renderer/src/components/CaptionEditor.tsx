@@ -1,3 +1,4 @@
+import {FillerReview} from "./FillerReview";
 import {clipDuration,speedParts,toOutput} from "@roughcut/core/pure";
 import {useEffect,useRef,useMemo,useState} from "react";
 import {t} from "../interface-language";
@@ -68,6 +69,7 @@ export function CaptionEditor(){
     setFind("");edit([{next:{key:crypto.randomUUID(),start,end:Math.min(duration,start+2),text:""}}]);
   }
   return <section className="panel card caption-editor" aria-label={t("主轨字幕编辑")}>
+    <FillerReview/>
     <div className="caption-search"><label>{t("查找")}<input value={find} onChange={e=>setFind(e.target.value)}/></label>
     <label>{t("替换为")}<input value={replacement} onChange={e=>setReplacement(e.target.value)}/></label>
     <button className="btn primary" disabled={busy||!matches||find===replacement} onClick={()=>edit(visible.map(c=>({prior:c,next:{...c,text:c.text.split(find).join(replacement)}})),true)}>{t("全部替换")}</button></div>
