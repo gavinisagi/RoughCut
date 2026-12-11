@@ -6,7 +6,7 @@ import {cleanCandidate,sentenceCandidates,resolveEdges,type Filler} from "./fill
 import {t} from "./interface-language";
 export type Row={cut:Filler;safe:boolean;reason:string};
 export const signature=(p:Project)=>JSON.stringify([p.clips.map(c=>[c.id,c.plan,c.speeds]),p.backgrounds,p.captionChanges]);
-export const result=create<{rows:Row[];baseline:string;unified:boolean}>(()=>({rows:[],baseline:"",unified:false}));
+export const result=create<{rows:Row[];baseline:string;unified:boolean;report?:{before:Project;rows:Row[];accepted:Filler[]}}>(()=>({rows:[],baseline:"",unified:false}));
 type AudioResult=Awaited<ReturnType<typeof window.roughcut.fillerAudio>>;
 const clean=(text:string)=>text.replace(/[\s\p{P}]/gu,"");
 function groundedCut(p:Project,c:Filler,anchor:string,audio:AudioResult,windowStart:number):Filler{

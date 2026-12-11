@@ -73,11 +73,11 @@ export async function runSpoken(ids:string[],rough=true){
       }
     }
     if(model){
-      mark("语义审查");progress("语义审查");result.setState({rows:[],baseline:"",unified:false});
+      mark("语义审查");progress("语义审查");result.setState({rows:[],baseline:"",unified:false,report:undefined});
       const reviewed=await reviewTogether(ids,check,progress);check();
       const before=project.getState();
       if(signature(before)!==reviewed.baseline)throw Error("工程已变化，请重新检查");
-      const {next,count}=autoSpokenCuts(before,reviewed.rows.filter(r=>r.safe).map(r=>r.cut));
+      const {next,count,accepted}=autoSpokenCuts(before,reviewed.rows.filter(r=>r.safe).map(r=>r.cut));
       if(count){
         const install=async(p:typeof before)=>{
           const selected=project.getState().selected;
@@ -91,7 +91,7 @@ export async function runSpoken(ids:string[],rough=true){
         recordEdit({valid:redo=>signature(project.getState())===(redo?previous:completed),apply:redo=>install(redo?next:before)});
       }
       spoken.setState({applied:count});
-      result.setState({rows:[],baseline:"",unified:true});
+      result.setState({rows:[],baseline:"",unified:true,report:{before,rows:reviewed.rows,accepted}});
     }
     project.setState({smoothSeams:true});
     progress(`已完成 ${targets.length} 段 · ${Math.max(1,Math.round((performance.now()-started)/1000))} 秒`);

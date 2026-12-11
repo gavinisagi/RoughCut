@@ -24,7 +24,7 @@ export function autoSpokenCuts(before:Project,eligible:Filler[]){
     clips[index]={...clip,plan:addManualCut(plan,cut.start,cut.end),history:undefined};
     accepted.push(cut);
   }
-  if(!accepted.length)return {next:before,count:0};
+  if(!accepted.length)return {next:before,count:0,accepted};
   const removed=[...changes.removed],replaceNotes=new Set<string>();
   const ripple=(t:number)=>t-accepted.reduce((sum,c)=>sum+Math.max(0,Math.min(t,c.b)-c.a),0);
   const notes=[];
@@ -37,5 +37,5 @@ export function autoSpokenCuts(before:Project,eligible:Filler[]){
   const priorNotes=anchorNotes(before.clips,changes.notes.filter(n=>!replaceNotes.has(n.key)));
   const captionChanges={removed,notes:[...priorNotes,...anchorNotes(clips,notes)]};
   const backgrounds=before.recordingLinks?.length?projectRecordings(before.backgrounds,before.recordingLinks,clips):before.backgrounds;
-  return {next:{...before,clips,backgrounds,captionChanges},count:accepted.length};
+  return {next:{...before,clips,backgrounds,captionChanges},count:accepted.length,accepted};
 }

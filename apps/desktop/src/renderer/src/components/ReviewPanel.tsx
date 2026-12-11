@@ -33,7 +33,7 @@ const timings=new Map<string,Timing>();
 
 const retries=new Map<string,{transcript:CutPlan["transcript"]; timing:Timing}>();
 
-export function ReviewPanel() {
+export function ReviewPanel({jointComplete=false}:{jointComplete?:boolean}={}) {
   const plan = useStore((s) => s.plan);
   const asrBusy = useStore((s) => s.asrBusy);
   const shortcut=spoken();
@@ -116,10 +116,10 @@ export function ReviewPanel() {
     }finally{if(id && current() && state().asrError)retries.set(id,{transcript:state().plan?.transcript,timing:elapsed()});
       if(control.current===controller){control.current=null;setChecking(false);setRunning(false);}}
   }
-  const done=!!plan?.transcript&&(!model||!!plan.transcript.reviewedBy);
+  const done=!!plan?.transcript&&(jointComplete||!model||!!plan.transcript.reviewedBy);
   const failedStep=asrError?.startsWith("模型预检失败")?t("预检"):stage==="cuts"?t("审查"):stage==="proof"?t("校对"):t("转录");
   const phase=checking?"preflight":asrBusy??(asrError?"failure":done?"complete":"ready");
-  const timing=timings.get(clipId??"")??(clipId&&shortcut.scope===JSON.stringify([clipId])&&shortcut.label.startsWith("已完成")?
+  const timing=timings.get(clipId??"")??(clipId&&(jointComplete||shortcut.scope===JSON.stringify([clipId]))&&shortcut.label.startsWith("已完成")?
     {total:Object.values(shortcut.times).reduce((a,b)=>a+b,0),stages:shortcut.times}:undefined);
   const transcript=plan?.transcript;
   return <div className="fine-inspector">

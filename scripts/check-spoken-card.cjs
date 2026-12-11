@@ -65,7 +65,10 @@ async function run(win){
      assert.equal(calls.filter(c=>c===1).length,1);
      assert.equal(calls.filter(c=>c===2).length,1);
    }
-   await wait("document.body.innerText.includes('已自动剪除 0 处')");await shot("joint-review");
+   await wait("document.body.innerText.includes('已自动剪除 0 处')");await click("查看结果");await wait("document.querySelector('[aria-label=剪辑记录]')?.innerText.includes('已保留')");
+   await wait("document.querySelector('[aria-label=剪辑记录]')?.innerText.includes('试听原句')");
+   await wait("!!document.querySelector('.fine-inspector .ai-details')");
+   await shot("joint-review");
    console.log("PASS corrected merged text, one joint request, retained stages, smooth seams");return;
  }
  if(healthMode){
@@ -117,7 +120,7 @@ async function run(win){
    assert.ok(await js("document.querySelector('.ai-status').textContent.includes('转录与校对已保留')"));
    fail=false;await click("重试审查");await state("complete");
    assert.deepEqual(calls,[1,2,3,3]);
-   await click("采纳全部 2 项");await click("确认采纳");await click("撤销本次采纳");
+   await click("采纳全部 3 项");await click("确认采纳");await click("撤销本次采纳");
    await js("document.querySelector('.ai-details summary').click()");
    assert.ok(await js("document.querySelector('.review-stages').getBoundingClientRect().height>0"));
    console.log("PASS seven actual AI states, retry at review, bulk accept and undo");return;

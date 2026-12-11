@@ -33,3 +33,8 @@ The joint reviewer SHALL first obtain explicit verbatim deletion anchors from on
 #### Scenario: Safe removals only
 - **WHEN** unique aligned boundaries and both waveform edges pass
 - **THEN** the action applies the safe cuts, updates linked recordings and captions, and reports the applied count without a confirmation step
+
+#### Scenario: Inspect a completed run
+- **WHEN** a one-click run completes
+- **THEN** View Results shows the applied and retained phrases with their pre-edit times, reasons and original-audio audition, alongside the existing single-clip details or multi-clip navigation
+- **AND** inspecting the record does not apply a cut a second time
