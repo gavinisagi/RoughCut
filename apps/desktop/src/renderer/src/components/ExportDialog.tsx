@@ -1,4 +1,4 @@
-import {clipDuration} from "@roughcut/core/pure";
+import {clipDuration,clipEnd} from "@roughcut/core/pure";
 import {statusText,t} from "../interface-language";
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "../store";
@@ -19,7 +19,8 @@ export function ExportDialog(){
   const [approved,setApproved]=useState("");
   const captions=useMemo(()=>clips.length?subtitleDocument(projectCues(clips,captionChanges)):projectSubtitles(clips.length?clips.flatMap(c=>c.plan?[c.plan]:[]):plan?[plan]:[]),[clips,plan,captionChanges]);
   const missing=clips.some(c=>!c.plan);
-  const track=clips.length>1 || (!!clips.length && !session?.media.audio);
+  const backgrounds=project(p=>p.backgrounds);
+  const track=backgrounds.some(b=>!b.disabled&&clipEnd(b)>clips.reduce((n,c)=>n+clipDuration(c),0)) || clips.length>1 || (!!clips.length && !session?.media.audio);
   const locked=busy||mediaState.running;
   const close=()=>{if(!locked)useStore.getState().setExportState({open:false});};
   async function subtitleAction(write:boolean){
@@ -74,6 +75,7 @@ function MediaExport({track}:{track:boolean}) {
   const stats=track?clips.reduce((sum,c)=>({originalDuration:sum.originalDuration+(c.plan?.sourceRange?c.plan.sourceRange[1]-c.plan.sourceRange[0]:c.plan?.stats.originalDuration??0),
     outputDuration:sum.outputDuration+clipDuration(c),cutCount:sum.cutCount+(c.plan?.stats.cutCount??0)}),
     {originalDuration:0,outputDuration:0,cutCount:0}):{...first.stats,outputDuration:clips.length?clipDuration(clips[0]):first.stats.outputDuration};
+  if(track)stats.outputDuration=Math.max(stats.outputDuration,...project.getState().backgrounds.filter(b=>!b.disabled).map(clipEnd));
   async function submit(){
     if(!track)return runExport({output:output.trim(),alsoAudio,crf,preset});
     setExportState({running:true,ratio:0,done:null,error:null});

@@ -25,7 +25,7 @@ function runs(layout:PresenterLayout){
   return groups;
 }
 
-export function presenterGraph(layout: PresenterLayout, video: VideoStreamInfo, duration: number) {
+export function presenterGraph(layout: PresenterLayout, video: VideoStreamInfo, duration: number, backgroundOnly=false) {
   const {circle}=layout;
   const groups=runs(layout);
   const paths=[...new Set(layout.clips.map(c=>c.path))];
@@ -38,10 +38,10 @@ export function presenterGraph(layout: PresenterLayout, video: VideoStreamInfo, 
     return clips.every(plain)?Math.min(...clips.map(sourceStart)):0;
   });
   const args=paths.flatMap((path,i)=>seeks[i]>0?["-ss",String(seeks[i]),"-i",path]:["-i",path]);
-  const fullCover=groups.length===1&&groups[0][0].start===0&&clipEnd(groups[0].at(-1)!)>=duration-1e-7;
+  const fullCover=!backgroundOnly&&groups.length===1&&groups[0][0].start===0&&clipEnd(groups[0].at(-1)!)>=duration-1e-7;
   const source=`[vout]fps=${video.fps||30},tpad=stop_mode=clone:stop_duration=1,trim=duration=${duration}`;
   const branches=groups.map((_,i)=>`[head${i}]`).join("");
-  const lines=[fullCover?source+branches:source+`,split=${groups.length+1}[base]`+branches];
+  const lines=[backgroundOnly?source+"[base]":fullCover?source+branches:source+`,split=${groups.length+1}[base]`+branches];
   let base = "base";
 
   groups.forEach((group,i)=>{
@@ -53,10 +53,12 @@ export function presenterGraph(layout: PresenterLayout, video: VideoStreamInfo, 
     const radius = g.size/2;
     const alpha=(clip.circle??circle).shape==="square"?"255":`255*lte(hypot(X-${radius},Y-${radius}),${radius})`;
     const crop=`[head${i}]crop=${g.crop}:${g.crop}:${g.sx}:${g.sy},scale=${g.size}:${g.size}`;
+    if(!backgroundOnly){
     if((clip.circle??circle).shape==="square")lines.push(crop+`[circle${i}]`);
     else {
       lines.push(`color=s=${g.size}x${g.size},trim=end_frame=1,format=gray,geq=lum='${alpha}'[mask${i}]`);
       lines.push(crop+`,format=yuv420p[face${i}];[face${i}][mask${i}]alphamerge[circle${i}]`);
+    }
     }
     // Shift frames after each selected PTS; framesync repeats the selected frame in the gap.
     const extra = clip.holds.map(h => `+gt(T,${h.at + 0.000001})*${h.extra}/TB`).join("");
@@ -71,8 +73,8 @@ export function presenterGraph(layout: PresenterLayout, video: VideoStreamInfo, 
     lines.push(`[${input}:v]settb=AVTB,setpts=PTS-STARTPTS,${timing},setpts=PTS+${clip.start}/TB,scale=${Math.max(2,2*Math.floor(width*f.scale/2))}:${Math.max(2,2*Math.floor(height*f.scale/2))}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)*${f.x}:(oh-ih)*${f.y},setsar=1[visual${i}]`);
     if(fullCover)lines.push(`[visual${i}]tpad=stop_mode=clone:stop_duration=${duration},trim=duration=${duration}[back${i}]`);
     else lines.push(`[${base}][visual${i}]overlay=enable='${active}'[back${i}]`);
-    lines.push(`[back${i}][circle${i}]overlay=x=${g.x}:y=${g.y}:enable='${active}'[layer${i}]`);
-    base = `layer${i}`;
+    if(!backgroundOnly)lines.push(`[back${i}][circle${i}]overlay=x=${g.x}:y=${g.y}:enable='${active}'[layer${i}]`);
+    base = backgroundOnly?`back${i}`:`layer${i}`;
   });
   lines.push(`[${base}]trim=duration=${duration}[composed]`);
   return { args, inputCount:paths.length, script: lines.join(";\n") };

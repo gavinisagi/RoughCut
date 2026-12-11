@@ -63,7 +63,7 @@ export function BackgroundLane({scale,cursor,onRemove}:{scale:number;cursor:numb
           const delta=(e.clientX-d.x)/scale;if(Math.abs(delta*scale)<2)return;
           const v=d.block,end=clipEnd(v),length=end-v.start,offset=v.offset??0;
           const min=Math.max(0,...items.filter(x=>clipEnd(x)<=v.start+.000001).map(clipEnd));
-          const max=Math.min(trackEnd(),...items.filter(x=>x.start>=end-.000001).map(x=>x.start));
+          const max=Math.min(v.kind==="image"?trackEnd():Infinity,...items.filter(x=>x.start>=end-.000001).map(x=>x.start));
           const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
           const snap=(n:number)=>[cursor,min,max].find(t=>Math.abs(t-n)*scale<5)??n;
           let next:Block;

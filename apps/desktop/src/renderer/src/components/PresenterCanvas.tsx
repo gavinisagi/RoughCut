@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { circleGeometry, type PresenterCircle, type VisualClip } from "@roughcut/core/pure";
 
 const clamp = (n:number,min=0,max=1) => Math.max(min,Math.min(max,n));
-type Props = { width:number; height:number; source:string; time:number; circle:PresenterCircle;
+type Props = { width:number; height:number; source?:string; time:number; circle:PresenterCircle;
   onFrameChange?:(f:NonNullable<VisualClip["framing"]>)=>void;cropDrawn?:boolean;mainRate?:number;movieRate?:number;playing?:boolean;onFinish?:()=>void; background?:VisualClip; backgroundTime?:number; onChange?:(c:PresenterCircle)=>void };
 
 export function PresenterCanvas({width,height,source,time,circle,background,backgroundTime,onChange,mainRate=1,movieRate=1,playing=false,onFinish,onFrameChange,cropDrawn=false}:Props) {
@@ -30,12 +30,12 @@ export function PresenterCanvas({width,height,source,time,circle,background,back
   },[time,movieTime,source,url,playing,mainRate,movieRate]);
   useEffect(()=>{
     const c=canvas.current, video=head.current;
-    if(!c || !video) return;
+    if(!c) return;
     const ctx=c.getContext("2d");
     if(!ctx) return;
     // A cut seeks the source video asynchronously. Keep the last complete
     // composition visible until every layer has a drawable frame.
-    if(video.seeking || video.readyState<2 || !video.videoWidth)return;
+    if(source && (!video || video.seeking || video.readyState<2 || !video.videoWidth))return;
     if(background?.kind==="video" && (!movie.current || movie.current.seeking ||
       movie.current.readyState<2 || !movie.current.videoWidth))return;
     if(background?.kind==="image" && !still.current?.naturalWidth)return;
@@ -52,7 +52,7 @@ export function PresenterCanvas({width,height,source,time,circle,background,back
       ctx!.strokeStyle="white";ctx!.lineWidth=line;ctx!.stroke();
     }
     if(!background) {
-      if(video.readyState>=2) ctx.drawImage(video,0,0,width,height);
+      if(video && video.readyState>=2) ctx.drawImage(video,0,0,width,height);
       ring(g.sx,g.sy,g.crop);
       return;
     }
@@ -64,7 +64,7 @@ export function PresenterCanvas({width,height,source,time,circle,background,back
       const k=Math.min(width/w,height/h)*f.scale;
       ctx.drawImage(bg,(width-w*k)*f.x,(height-h*k)*f.y,w*k,h*k);
     }
-    if(video.readyState>=2) {
+    if(video && video.readyState>=2) {
       ctx.save();outline(g.x,g.y,g.size);ctx.clip();
       const kx=video.videoWidth/width,ky=video.videoHeight/height;
       ctx.drawImage(video,g.sx*kx,g.sy*ky,g.crop*kx,g.crop*ky,g.x,g.y,g.size,g.size);ctx.restore();
@@ -123,7 +123,7 @@ export function PresenterCanvas({width,height,source,time,circle,background,back
     }
   }
   return <div className={onChange||onFrameChange?"placement-stage":undefined} style={onChange||onFrameChange?undefined:{width:"100%",height:"100%",background:"black"}}>
-    <video hidden ref={head} src={source} muted preload="auto" onLoadedData={()=>{if(head.current)head.current.currentTime=time;ready();}} onSeeked={ready} onError={()=>setFailed(true)}/>
+    {source&&<video hidden ref={head} src={source} muted preload="auto" onLoadedData={()=>{if(head.current)head.current.currentTime=time;ready();}} onSeeked={ready} onError={()=>setFailed(true)}/>}
     {url && (background?.kind==="image"?<img hidden ref={still} src={url} onLoad={ready} onError={()=>setFailed(true)}/>:
       <video hidden ref={movie} src={url} muted preload="auto" onLoadedData={()=>{if(movie.current)movie.current.currentTime=movieTime;ready();}} onSeeked={ready} onError={()=>setFailed(true)}/>)}
     <canvas data-inset-draggable={!!onChange && !!background} ref={canvas} width={width} height={height} style={onChange||onFrameChange?{width:`min(100%, ${48*width/height}vh)`}:{width:"100%",height:"100%",objectFit:"contain"}} aria-label={!onChange?t("画面编排预览"):background?t("拖动圆窗"):t("圈选人像")} onPointerDown={down} onPointerMove={move}

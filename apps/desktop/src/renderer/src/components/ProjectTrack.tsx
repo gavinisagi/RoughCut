@@ -1,3 +1,5 @@
+import {backgroundTail} from "../background-tail";
+import {locate as locateBackground} from "../background";
 import {backgroundParts,type SpeedRange,clipDuration,speedParts,toOutput,toSource} from "@roughcut/core/pure";
 import {bg,deleteBackground,splitBackground} from "../background";
 import {clipEnd} from "@roughcut/core/pure";
@@ -63,7 +65,10 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
     return ()=>observer.disconnect();
   },[]);
   const durations=clips.map(c=>c.plan?clipDuration(c):assets.find(a=>a.id===c.asset)!.media.durationSec);
-  const total=durations.reduce((sum,d)=>sum+d,0);
+  const mainEnd=durations.reduce((sum,d)=>sum+d,0);
+  const backgrounds=project(s=>s.backgrounds);
+  const tailTime=backgroundTail(s=>s.time);
+  const total=Math.max(mainEnd,...backgrounds.filter(b=>!b.disabled).map(clipEnd));
   const [scaleOverride,setScale]=useState<number|null>(null);
   const pixelsPerSecond=scaleOverride??(total>0?Math.max(.05,Math.min(1200,(width-8)/(total+dragDuration))):24);
 
@@ -110,7 +115,7 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
     } else if(clip) moveClip(clip,before);
   }
   const caretIndex=clips.findIndex(c=>c.id===caret);
-  const insertion=caretIndex<0?total:durations.slice(0,caretIndex).reduce((sum,d)=>sum+d,0);
+  const insertion=caretIndex<0?mainEnd:durations.slice(0,caretIndex).reduce((sum,d)=>sum+d,0);
   const selectedIndex=clips.findIndex(c=>c.id===selected);
   const currentPlan=clips[selectedIndex]?.plan;
   const loadedId=useStore(s=>s.installedClipId);
@@ -119,7 +124,7 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
   const clipParts=speedParts(loaded?.plan?.keepSegments??[],loaded?.speeds);
   const realOffset=toOutput(clipParts,sourceTime);
   const offset=currentPlan?.keepSegments.reduce((sum,[a,b])=>sum+Math.max(0,Math.min(b,sourceTime)-a),0)??0;
-  const cursor=durations.slice(0,Math.max(0,loadedIndex)).reduce((sum,d)=>sum+d,0)+realOffset;
+  const cursor=tailTime??(durations.slice(0,Math.max(0,loadedIndex)).reduce((sum,d)=>sum+d,0)+realOffset);
   const multiBg=bg(s=>s.group.length>1);
   const backgroundId=bg(s=>s.selected);
   const background=project(s=>s.backgrounds.find(b=>b.id===backgroundId));
@@ -177,6 +182,8 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
     if(busy || !clips.length)return;
     const el=viewport.current!;
     let time=Math.max(0,Math.min(total,(x-el.getBoundingClientRect().left-el.clientLeft+el.scrollLeft)/pixelsPerSecond));
+    if(time>=mainEnd&&total>mainEnd){await locateBackground(Math.min(time,total-1e-7));return;}
+    backgroundTail.setState({time:null,playing:false});
     let i=0;
     while(i<clips.length-1 && time>=durations[i])time-=durations[i++];
     const clip=clips[i];

@@ -1,3 +1,4 @@
+import {backgroundTail} from "./background-tail";
 import {clipDuration,toSource,speedParts} from "@roughcut/core/pure";
 import {create} from "zustand";
 import {clipEnd,defaultLayout,type PresenterCircle,type MediaInfo} from "@roughcut/core/pure";
@@ -47,6 +48,11 @@ export function migrateBackgrounds(clips:Clip[]){
 export function blocks(){return project.getState().backgrounds.filter(b=>!b.disabled);}
 export function trackEnd(){return project.getState().clips.reduce((n,c)=>n+clipDuration(c),0);}
 export async function locate(t:number){
+  if(t>=trackEnd()&&t<Math.max(...blocks().map(clipEnd))){
+    useStore.getState().stopPlayback();
+    backgroundTail.setState({time:t,playing:false});return;
+  }
+  backgroundTail.setState({time:null,playing:false});
   for(const c of project.getState().clips){
     if(!c.plan)continue;
     if(t<clipDuration(c)){
@@ -64,10 +70,17 @@ export async function insertBackground(t:number,media?:MediaInfo){
   if(!image&&!media.video)throw Error("请选择图片或视频");
   const items=blocks();
   if(items.some(b=>t>=b.start&&t<clipEnd(b)))throw Error("请将背景放在背景轨的空白处");
-  const len=Math.min(image?3:media.durationSec,(items.find(b=>b.start>t)?.start??trackEnd())-t);
+  const len=Math.min(image?3:media.durationSec,(items.find(b=>b.start>t)?.start??(image?trackEnd():Infinity))-t);
   if(len<=.001)throw Error("请将播放头移至成片结束之前");
   const prior=project.getState().selected,time=useStore.getState().playhead;
-  useStore.getState().stopPlayback();await locate(t);
+  useStore.getState().stopPlayback();
+  if(t>=trackEnd()&&!image){
+    commitBlock(null,{id:crypto.randomUUID(),path:media.path,kind:"video",start:t,from:0,to:media.durationSec,
+      sourceDuration:media.durationSec,visibleDuration:len,holds:[]});
+    await locate(t);
+    return;
+  }
+  await locate(t);
   if(!useStore.getState().plan?.input.video)throw Error("此处主轨没有可圈选的人物画面");
   bg.setState({layer:"circle",selected:null,pending:{prior,time,priorBackground:bg.getState().selected,owner:project.getState().selected,block:{id:crypto.randomUUID(),path:media.path,kind:image?"image":"video",start:t,from:0,to:image?len:media.durationSec,sourceDuration:image?undefined:media.durationSec,visibleDuration:len,holds:[],circle:{...defaultLayout().circle,cropSize:.4}}}});
 }

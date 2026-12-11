@@ -1,3 +1,5 @@
+import {backgroundTail} from "./background-tail";
+import {clipDuration,clipEnd} from "@roughcut/core/pure";
 import {originalParts} from "@roughcut/core/pure";
 import {clipEnvelopes,trackParts,envelopes} from "./seams";
 import {previewRough,roughDraft} from "./rough-draft";
@@ -550,6 +552,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
   },
 
   seek(t) {
+    backgroundTail.setState({time:null,playing:false});
     playbackGeneration++;
     set({ playhead: t });
     if (get().playMode !== "idle") {
@@ -561,6 +564,8 @@ export const useStore = create<RoughcutState>((set, get) => ({
   },
 
   playCompact(from) {
+    const tail=backgroundTail.getState();
+    if(tail.time!==null){backgroundTail.setState({playing:!tail.playing});return;}
     const { plan, session } = get();
     if (!plan || !session) return;
     const start = from ?? get().playhead;
@@ -601,6 +606,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
   },
 
   stopPlayback() {
+    backgroundTail.setState({playing:false});
     playbackGeneration++;
     engine.stop();
     get().settlePlayback();
@@ -610,7 +616,11 @@ export const useStore = create<RoughcutState>((set, get) => ({
     const p=project.getState(),index=p.clips.findIndex(c=>c.id===p.selected);
     const next=index>=0?p.clips.slice(index+1).find(c=>c.plan?.keepSegments.length):undefined;
     get().settlePlayback();
-    if(!next)return;
+    if(!next){
+      const end=p.clips.reduce((sum,c)=>sum+clipDuration(c),0);
+      if(p.backgrounds.some(b=>!b.disabled&&clipEnd(b)>end))backgroundTail.setState({time:end,playing:true});
+      return;
+    }
     const asset=p.assets.find(a=>a.id===next.asset);
     if(!asset||asset.missing){set({error:"无法继续播放，请重新定位素材："+(asset?.media.path??next.asset)});return;}
     set({playMode:"compact"});

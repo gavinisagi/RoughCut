@@ -42,3 +42,5 @@ export * from "./spoken-review.js";
 export * from "./speed.js";
 
 export * from "./semantic-anchors.js";
+
+export {presenterGraph} from "./presenter-graph.js";

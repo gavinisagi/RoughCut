@@ -1,3 +1,5 @@
+import {clipEnd} from "@roughcut/core/pure";
+import {backgroundTail} from "./background-tail";
 import {clipDuration} from "@roughcut/core/pure";
 import {create} from "zustand";
 import {recordEdit,clearTimelineHistory} from "./timeline-history";
@@ -42,6 +44,7 @@ export function removeLibraryAssets(ids:string[]) {
   void window.roughcut.retainSources(project.getState().assets.map(a=>a.media.path));
 }
 export function clearEditor() {
+  backgroundTail.setState({time:null,playing:false});
   flushCutParams();
   cancelSourceSwitch();
   useStore.getState().stopPlayback();
@@ -50,6 +53,7 @@ export function clearEditor() {
 export async function selectClip(id:string,preserveSelection=false) {
   const p=project.getState(),clip=p.clips.find(c=>c.id===id);
   if(!clip||useStore.getState().loading) return;
+  backgroundTail.setState({time:null,playing:false});
   const asset=p.assets.find(a=>a.id===clip.asset)!;
   flushCutParams();useStore.getState().stopPlayback();
   if(asset.missing)clearEditor();
@@ -156,6 +160,7 @@ async function restoreProject(p:ReturnType<typeof readProject>,name:string,legac
   }
   if(migrate)p.backgrounds=migrateBackgrounds(p.clips);
   p.clips=p.clips.map(({layout,...clip})=>clip);
+  backgroundTail.setState({time:null,playing:false});
   clearTimelineHistory();clearEditor();batch.setState({selection:null,rows:[]});project.setState({...p,recordingLinks:p.recordingLinks,captionChanges:p.captionChanges,name:name.replace(/(?:\.roughcut)?\.json$/i,"")});
   await window.roughcut.retainSources(p.assets.map(a=>a.media.path));
   if(p.selected) await selectClip(p.selected);
@@ -209,7 +214,9 @@ export async function renderTrack(preview:boolean,options?:{output:string;crf:nu
   state.stopPlayback();
   useStore.setState({loading:"正在生成整轨"+(preview?"预览":"成片")+"…"});
   const off=window.roughcut.onExportProgress(r=>{useStore.setState({loading:"正在生成整轨 · "+Math.round(r*100)+"%"});if(options)state.setExportState({ratio:r});});
-  try {return await window.roughcut.renderTrack(clips,output,options);}
+  const end=p.clips.reduce((sum,c)=>sum+clipDuration(c),0);
+  const duration=Math.max(0,...p.backgrounds.filter(b=>!b.disabled).map(b=>clipEnd(b)-end));
+  try {return await window.roughcut.renderTrack(clips,output,{...options,tail:duration>0?{duration,layout:windowLayout(p.backgrounds,end,duration)}:undefined});}
   finally {off();useStore.setState({loading:null});}
 }
 export function perform(work:Promise<unknown>) {void work.catch(e=>useStore.setState({error:String(e)}));}
