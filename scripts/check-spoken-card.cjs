@@ -62,8 +62,8 @@ async function run(win){
      assert.ok(JSON.parse(fs.readFileSync(saved)).smoothSeams);
      assert.equal(calls.filter(c=>c===3).length,1);
      assert.equal(calls.filter(c=>c===4).length,i);
-     assert.equal(calls.filter(c=>c===1).length,i===0?1:0);
-     assert.equal(calls.filter(c=>c===2).length,i===0?1:0);
+     assert.equal(calls.filter(c=>c===1).length,1);
+     assert.equal(calls.filter(c=>c===2).length,1);
    }
    await wait("document.body.innerText.includes('已自动剪除 0 处')");await shot("joint-review");
    console.log("PASS corrected merged text, one joint request, retained stages, smooth seams");return;

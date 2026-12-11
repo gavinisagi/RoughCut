@@ -9,7 +9,7 @@ The desktop one-click action SHALL preserve existing edits, confirm fresh rough 
 
 #### Scenario: Revisit an edited project
 - **WHEN** existing clips contain manual edits or confirmed stages
-- **THEN** review uses retained speech and leaves those edits intact
+- **THEN** the quick action transcribes the audio again even with a saved transcript, runs configured proofreading again, then reviews retained speech and leaves those edits intact
 
 #### Scenario: Judge a cut
 - **WHEN** a sentence or word can be removed without semantic loss

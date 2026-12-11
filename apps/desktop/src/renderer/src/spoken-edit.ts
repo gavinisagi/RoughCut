@@ -56,7 +56,7 @@ export async function runSpoken(ids:string[],rough=true){
         ["字幕校对",()=>!model||!!state().plan?.transcript?.proofread,()=>state().runProofread(signal)]
       ] as const;
       for(const [name,done,run] of stages){
-        if(done())continue;
+        if((!rough || (name==="字幕校对" && !model)) && done())continue;
         mark(name);progress(prefix+name);await run();check();if(state().asrError||!done())throw Error(state().asrError||"阶段未完成");
       }
       const plan=state().plan!,tr=plan.transcript;

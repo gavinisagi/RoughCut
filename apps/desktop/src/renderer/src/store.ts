@@ -784,9 +784,27 @@ export const useStore = create<RoughcutState>((set, get) => ({
         reviewedBy: null,
         segments: result.segments,
       };
+      function refresh(plan:CutPlan) {
+        if (!plan.transcript) return withTranscript(plan,transcript);
+        // Existing segment removals must survive even when Whisper renumbers rows.
+        let id=Math.min(0,...manualCuts(plan).map(c=>c.id));
+        const cuts=plan.cuts.map(c=>c.kind==="segment"
+          ? {...c,id:--id,kind:"manual" as const,segmentIds:undefined} : c);
+        const old=plan.transcript;
+        const clip=project.getState().clips.find(c=>c.id===owner);
+        const protectedIds=new Set(Object.keys(old.cueEdits??{}).map(k=>Number(k.split("/")[0])));
+        for(const r of project.getState().captionChanges?.removed??[])
+          if(r.clip===(clip?.captionOrigin??owner))protectedIds.add(r.id);
+        const protectedRows=old.segments.filter(r=>protectedIds.has(r.id));
+        let nextId=Math.max(0,...old.segments.map(r=>r.id),...transcript.segments.map(r=>r.id));
+        const fresh=transcript.segments.filter(r=>!protectedRows.some(p=>p.start<r.end && p.end>r.start))
+          .map(r=>protectedIds.has(r.id)?{...r,id:++nextId}:r);
+        return withTranscript({...plan,cuts},{...transcript,cueEdits:old.cueEdits,
+          segments:[...fresh,...protectedRows.map(r=>({...r,dropped:false}))].sort((a,b)=>a.start-b.start)});
+      }
       const current = get();
-      if (current.session === session && selectedClip()?.id===owner && current.plan) set({ plan: withTranscript(current.plan, transcript), activeTab: "review" });
-      else finish(withTranscript(plan,transcript));
+      if (current.session === session && selectedClip()?.id===owner && current.plan) set({ plan: refresh(current.plan), activeTab: "review" });
+      else finish(refresh(plan));
       if (!signal?.aborted && get().session === session && selectedClip()?.id===owner) set({ asrBusy: null });
     } catch (err) {
       if (!signal?.aborted && get().session === session && selectedClip()?.id===owner) set({ asrBusy: null, asrError: err instanceof Error ? err.message : String(err) });
