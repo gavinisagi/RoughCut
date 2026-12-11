@@ -6,7 +6,7 @@ import {batch} from "./batch-edit";
 import {project,readProject,type Clip} from "./project";
 import {useStore,flushCutParams,prepareSource,cancelSourceSwitch} from "./store";
 import {windowLayout} from "./background-track";
-import {bg,migrateBackgrounds} from "./background";
+import {bg,migrateBackgrounds,splitBackgroundBlocks,type Block} from "./background";
 import {clipStart,sourceKeeps} from "./presenter-storage";
 import {splitInstance} from "@roughcut/core/pure";
 import {clipEnvelopes} from "./seams";
@@ -84,27 +84,29 @@ export async function insertClips(ids:string[],before?:string) {
   } finally {useStore.setState({loading:null});}
   await selectClip(added[0].id);
 }
-export async function splitClip(id:string,offset:number) {
+export async function splitClip(id:string,offset:number,through?:{block:Block;time:number}) {
   if(useStore.getState().loading)return;
   flushCutParams();
   const p=project.getState(),index=p.clips.findIndex(c=>c.id===id);
   const clip=p.clips[index];
   if(!clip?.plan)return;
+  const edit=through && splitBackgroundBlocks(p.backgrounds,through.block,through.time);
+  if(through && !edit)return;
   const [left,right]=splitInstance(clip.plan,offset);
   const next={...clip,captionOrigin:clip.captionOrigin??clip.id,id:crypto.randomUUID(),history:undefined,plan:right};
   const clips=[...p.clips];
   clips.splice(index,1,{...clip,plan:left},next);
   const cutTime=right.keepSegments[0][0];
   const originalTime=useStore.getState().playhead;
-  project.setState({clips});
+  project.setState({clips,...(edit && {backgrounds:edit.after})});
   await selectClip(next.id);
   const completed=project.getState().clips;
   const signature=(items:Clip[])=>JSON.stringify(items.map(c=>[c.id,c.asset,c.plan,c.speeds]));
   recordEdit({
-    valid:redo=>signature(project.getState().clips)===signature(redo?p.clips:completed),
+    valid:redo=>(!edit || project.getState().backgrounds===(redo?p.backgrounds:edit.after)) && signature(project.getState().clips)===signature(redo?p.clips:completed),
     apply:async redo=>{
       bg.setState({selected:null,draft:null});
-      project.setState({clips:redo?completed:p.clips});
+      project.setState({clips:redo?completed:p.clips,...(edit && {backgrounds:redo?edit.after:p.backgrounds})});
       await selectClip(redo?next.id:id);
       useStore.getState().seek(redo?cutTime:originalTime);
     }

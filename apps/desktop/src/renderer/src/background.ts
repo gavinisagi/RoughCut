@@ -124,13 +124,19 @@ export function applyBackgroundEdit(before:Block[],after:Block[],prior:string|nu
     }
   });
 }
-export function splitBackground(block:Block,time:number){
-  const before=project.getState().backgrounds;
+export function splitBackgroundBlocks(before:Block[],block:Block,time:number){
   if(!before.includes(block)||time<=block.start+.001||time>=clipEnd(block)-.001)return;
   const left={...block,visibleDuration:time-block.start};
   const right={...block,id:crypto.randomUUID(),start:time,offset:(block.offset??0)+time-block.start,visibleDuration:clipEnd(block)-time};
   const after=before.flatMap(b=>b===block?[left,right]:[b]);
   validateTrack(after);
+  return {after,right};
+}
+export function splitBackground(block:Block,time:number){
+  const before=project.getState().backgrounds;
+  const edit=splitBackgroundBlocks(before,block,time);
+  if(!edit)return;
+  const {after,right}=edit;
   applyBackgroundEdit(before,after,block.id,right.id);
 }
 

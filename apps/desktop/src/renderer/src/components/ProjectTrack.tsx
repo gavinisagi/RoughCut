@@ -150,6 +150,15 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
   const speedClip=clips.find(c=>c.id===mainTarget&&assets.find(a=>a.id===c.asset)?.media.video);
   const canSpeed=!multiBg&&(backgroundId?background?.kind==="video":!selection&&!!speedClip?.plan);
   const canSplit=!multiBg&&!busy && (backgroundId ? !!background && cursor>background.start+.001 && cursor<clipEnd(background)-.001 : mainTarget===selected && !selection && !!currentPlan && offset>.001 && offset<currentPlan.stats.outputDuration-.001);
+  const crossing=project(s=>s.backgrounds.find(b=>b.kind==="video" && cursor>b.start+.001 && cursor<clipEnd(b)-.001));
+  const throughOffset=toOutput(speedParts(loaded?.plan?.keepSegments??[]),sourceTime);
+  const canSplitThrough=!busy && !running && !!crossing && !!loaded?.plan && throughOffset>.001 && throughOffset<loaded.plan.stats.outputDuration-.001;
+  function splitThrough(){
+    if(!canSplitThrough || !crossing)return;
+    useStore.getState().stopPlayback();
+    batch.setState({selection:null});
+    perform(splitClip(loaded.id,throughOffset,{block:crossing,time:cursor}).then(()=>setPickedMain(project.getState().selected)));
+  }
   function split(){
     if(background){splitBackground(background,cursor);return;}
     if(selected)perform(splitClip(selected,offset).then(()=>setPickedMain(project.getState().selected)));
@@ -233,6 +242,7 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
     {caret && dragDuration>0 && <div className="track-ghost" style={{left:insertion*pixelsPerSecond,width:dragDuration*pixelsPerSecond}}>{dragged.map((a,i)=>{const shift=dragged.slice(0,i).reduce((sum,item)=>sum+item.media.durationSec,0)*pixelsPerSecond;return <div className="ghost-strip" key={a.id} style={{left:shift}}><TrackStrip media={a.media} left={insertion*pixelsPerSecond+shift} scroll={scroll} width={width} scale={pixelsPerSecond}/></div>;})}<strong>{dragged.length===1?basename(dragged[0].media.path):dragged.length+t(" 个素材")}</strong><small>{fmtTime(dragDuration)}</small></div>}
     </div></div>
     <button className="btn small" disabled={!canSplit} onClick={split}>{t("分割片段")}</button>
+    <button className="btn small" disabled={!canSplitThrough} onClick={splitThrough}>{t("贯穿裁切")}</button>
 
     <button className="btn small seam-toggle" aria-pressed={!!smoothSeams} disabled={!clips.length||busy}
       onClick={()=>{useStore.getState().stopPlayback();project.setState({smoothSeams:!smoothSeams});}}>{t("平滑接缝")}</button>

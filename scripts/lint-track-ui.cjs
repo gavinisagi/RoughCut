@@ -213,6 +213,15 @@ async function inspect(win){
   await pointer(".bg-block",.3);await wait("!!document.querySelector('.bg-block[aria-pressed=true]') && !document.querySelector('.banner.loading')");await pointer(".track-ruler",.4);
   await wait("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='分割片段'&&!b.disabled)");
   await wait("!!document.querySelector('.bg-block[aria-pressed=true]')");
+  await button("贯穿裁切");
+  const throughSplit="document.querySelectorAll('.bg-block').length===2 && document.querySelectorAll('.track-item').length===4 && !document.querySelector('.banner.loading')";
+  const restored="document.querySelectorAll('.bg-block').length===1 && document.querySelectorAll('.track-item').length===3 && !document.querySelector('.banner.loading')";
+  await wait(throughSplit);
+  await history(false);await wait(restored);
+  await history(true);await wait(throughSplit);
+  await history(false);await wait(restored);
+  console.log("PASS split both tracks and atomic undo/redo");
+  await pointer(".bg-block",.3);await pointer(".track-ruler",.4);
   await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'b',metaKey:true}))");
   await wait("document.querySelectorAll('.bg-block').length===2 && document.querySelectorAll('.track-item').length===3");
   await button("编辑主轨画面");
