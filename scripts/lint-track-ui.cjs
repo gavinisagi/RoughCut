@@ -148,6 +148,7 @@ async function inspect(win){
   await wait("document.querySelectorAll('.track-item').length===3 && !document.querySelector('.banner.loading')");
   const editMenu=require("electron").Menu.getApplicationMenu().items.find(item=>item.label==="Edit").submenu;
   const history=async redo=>{
+    await wait("!document.querySelector('.delete-selection')");
     // Synthetic dialog clicks do not restore focus to the timeline on every desktop.
     await js("document.querySelector('.track-item:not(:disabled), .bg-block')?.focus()");
     await editMenu.items.find(item=>item.label===(redo?"Redo":"Undo")).click(undefined,win);
@@ -245,6 +246,7 @@ async function inspect(win){
   await deleteKey(".bg-block[aria-pressed=true]");
   await wait("!!document.querySelector('dialog[open]')");
   await js("document.querySelector('dialog .btn').click()");
+  await wait("!document.querySelector('.delete-selection')");
   assert.equal(await js("document.querySelectorAll('.bg-block').length"),2);
   await deleteKey(".bg-block[aria-pressed=true]");await button("确认删除");
   await wait("document.querySelectorAll('.bg-block').length===1");
