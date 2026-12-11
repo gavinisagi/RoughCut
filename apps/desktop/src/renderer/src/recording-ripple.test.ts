@@ -1,6 +1,6 @@
 import {expect,it} from "vitest";
 import {backgroundParts,clipEnd,addManualCut,DEFAULT_PARAMS,uncutPlan,type MediaInfo} from "@roughcut/core/pure";
-import {linkRecording,rippleBackgroundVideo} from "./recording-links";
+import {linkRecording,projectRecordings,rippleBackgroundVideo} from "./recording-links";
 import type {Project} from "./project";
 
 it("ripples across the start of a placed recording, with or without an explicit link",()=>{
@@ -32,4 +32,13 @@ it("keeps aligned tails aligned when the committed rough stage changes the sourc
   expect(cut.cuts).toEqual([[4,6]]);
   expect(clipEnd(cut)).toBe(8);
   expect(backgroundParts(cut).map(({start,end})=>[start,end])).toEqual([[0,4],[6,10]]);
+});
+
+it("retains a linked recording's tail beyond the presenter after a cut",()=>{
+  const media:MediaInfo={path:"main.mp4",format:"mp4",durationSec:10,sizeBytes:1,video:null,audio:null};
+  const plan=uncutPlan(media,DEFAULT_PARAMS), clip={id:"main",asset:"asset",plan};
+  const block={id:"screen",recordingId:"screen",kind:"video" as const,path:"screen.mp4",start:0,from:0,to:12,holds:[]};
+  const projected=projectRecordings([block],[linkRecording(block,[clip])],[{...clip,plan:addManualCut(plan,3,5)}]);
+  expect(clipEnd(projected.at(-1)!)).toBe(10);
+  expect(projected.at(-1)!.offset).toBe(5);
 });

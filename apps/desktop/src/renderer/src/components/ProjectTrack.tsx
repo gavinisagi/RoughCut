@@ -67,6 +67,7 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
   const durations=clips.map(c=>c.plan?clipDuration(c):assets.find(a=>a.id===c.asset)!.media.durationSec);
   const mainEnd=durations.reduce((sum,d)=>sum+d,0);
   const backgrounds=project(s=>s.backgrounds);
+  const draftBackground=bg(s=>s.draft);
   const tailTime=backgroundTail(s=>s.time);
   const total=Math.max(mainEnd,...backgrounds.filter(b=>!b.disabled).map(clipEnd));
   const [scaleOverride,setScale]=useState<number|null>(null);
@@ -210,7 +211,7 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
         else perform(deleteSelectedClips(targets.ids));deletion.current?.close();
       }}>{t("确认删除")}</button></div></dialog>}
     <div className="project-row"><strong title={t("⌘/Ctrl 单击多选，Shift 单击连续选择")}>{backgroundId?t("背景轨"):selectedClips(picked.length,true)}</strong><div ref={viewport} onScroll={e=>setScroll(e.currentTarget.scrollLeft)} className="track-clips" onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setCaret(null);}} onDragOver={e=>{e.preventDefault();if(e.target===e.currentTarget)setCaret("end");}} onDrop={e=>drop(e)} onDragEnd={()=>setCaret(null)}>
-    <div className="track-sheet" style={{backgroundSize:(tick*pixelsPerSecond)+"px 100%",width:Math.max(width,total*pixelsPerSecond,(caret?insertion+dragDuration:0)*pixelsPerSecond)}}
+    <div className="track-sheet" style={{backgroundSize:(tick*pixelsPerSecond)+"px 100%",width:Math.max(width,total*pixelsPerSecond,draftBackground?clipEnd(draftBackground)*pixelsPerSecond:0,(caret?insertion+dragDuration:0)*pixelsPerSecond)}}
       onDragOver={e=>{if(e.target===e.currentTarget){e.preventDefault();setCaret("end");}}}>
     <div className="track-ruler" style={{backgroundSize:(tick*pixelsPerSecond/5)+"px 5px"}} title={t("点击或拖动定位 · 滚轮缩放")} aria-label={t("每格 ")+tick+t(" 秒")}
       onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);perform(locate(e.clientX));}}
