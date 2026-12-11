@@ -147,7 +147,11 @@ async function inspect(win){
   await button("分割片段");
   await wait("document.querySelectorAll('.track-item').length===3 && !document.querySelector('.banner.loading')");
   const editMenu=require("electron").Menu.getApplicationMenu().items.find(item=>item.label==="Edit").submenu;
-  const history=async redo=>editMenu.items.find(item=>item.label===(redo?"Redo":"Undo")).click(undefined,win);
+  const history=async redo=>{
+    // Synthetic dialog clicks do not restore focus to the timeline on every desktop.
+    await js("document.querySelector('.track-item:not(:disabled), .bg-block')?.focus()");
+    await editMenu.items.find(item=>item.label===(redo?"Redo":"Undo")).click(undefined,win);
+  };
   await history(false);await wait("document.querySelectorAll('.track-item').length===2");
   await history(true);await wait("document.querySelectorAll('.track-item').length===3");
   await js(`{const clips=document.querySelectorAll('.track-item'),d=new DataTransfer();
