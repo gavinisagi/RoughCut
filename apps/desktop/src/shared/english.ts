@@ -253,6 +253,7 @@ export const english: Readonly<Record<string, string>> = {
   "试听接缝": "Audition join",
   "拖素材到这里开始剪辑": "Drop media here to start editing",
   "个素材": " assets",
+  "将后续背景片段向左平移": "Shift following background clips left",
   "贯穿裁切": "Split both tracks",
   "分割片段": "Split clip",
   "平滑接缝": "Smooth joins",

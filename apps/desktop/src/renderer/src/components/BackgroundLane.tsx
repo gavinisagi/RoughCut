@@ -10,7 +10,7 @@ import {perform} from "../project-actions";
 import {useStore} from "../store";
 import {basename} from "../util";
 
-export function BackgroundLane({scale,cursor}:{scale:number;cursor:number}){
+export function BackgroundLane({scale,cursor,onRemove}:{scale:number;cursor:number;onRemove:(id:string)=>void}){
   const {undo,redo}=timelineHistory();
   const {pending,selected,draft,group}=bg(),{clips,assets}=project();
   const lane=useRef<HTMLDivElement>(null);
@@ -37,7 +37,7 @@ export function BackgroundLane({scale,cursor}:{scale:number;cursor:number}){
     })())}>{t("批量编排主轨画面")} ({group.length})</button>}
     {!!recordings.length&&!pending&&<button aria-pressed={synced} onClick={()=>toggleRecordingLinks(recordings.map(b=>b.id))}>{t(synced?"解除同步剪切":"同步剪切")}</button>}
     {group.length<2&&active&&!active.disabled&&!pending&&<button onClick={()=>perform(editPresenter(active,cursor))}>{t("编辑主轨画面")}</button>}
-    {group.length<2&&active&&<button onClick={()=>commitBlock(active,null)}>{t("移除背景")}</button>}
+    {group.length<2&&active&&<button onClick={()=>onRemove(active.id)}>{t("移除背景")}</button>}
     {undo.length>0&&<button onClick={()=>perform(restoreEdit(false))}>{t("撤销")}</button>}{redo.length>0&&<button onClick={()=>perform(restoreEdit(true))}>{t("重做")}</button>}
     {active&&!pending&&<small className="bg-selection-hint">{t("⌘/Ctrl 点选，Shift 连选背景片段")}</small>}</div>
     {[...items,...(pending&&!pending.original?[pending.block]:[])].map(item=>{

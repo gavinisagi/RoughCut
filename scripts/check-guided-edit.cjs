@@ -56,7 +56,7 @@ async function run(win){
     await win.webContents.executeJavaScript("document.querySelector('button[title^=紧凑预览]').click()",true);
     await wait("!!document.querySelector('button[title^=停止]') && !!document.querySelector('.bg-monitor canvas')");
     await js("document.querySelector('button[title^=停止]').click()");
-    await click("移除背景");await wait("!document.querySelector('.bg-block')");
+    await click("移除背景");await click("确认删除");await wait("!document.querySelector('.bg-block')");
     await click("撤销");await wait("!!document.querySelector('.bg-block')");
     await click("重做");await wait("!document.querySelector('.bg-block')");
     const still=path.join(dir,"background.png");
@@ -86,7 +86,7 @@ async function run(win){
     await runFfmpeg(["-ss","0.1","-i",composed,"-vf","crop=2:2:8:8","-frames:v","1","-pix_fmt","rgb24","-f","rawvideo",pixels]);
     const rgb=fs.readFileSync(pixels);assert.ok(rgb[0]>235&&rgb[1]<20&&rgb[2]<20);
     await shot("background-image");
-    await click("移除背景");await wait("!document.querySelector('.bg-block')");
+    await click("移除背景");await click("确认删除");await wait("!document.querySelector('.bg-block')");
     dialog.showOpenDialog=async()=>({canceled:false,filePaths:[input]});
     await openSection("粗剪");
     const base=await snapshot();

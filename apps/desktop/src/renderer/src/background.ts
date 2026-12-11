@@ -94,6 +94,16 @@ export function commitBlock(old:Block|null,next:Block|null){
   validateTrack(after);
   applyBackgroundEdit(before,after,old?.id??null,next?.id??null);
 }
+export function deleteBackground(id:string,shiftLeft:boolean){
+  const before=project.getState().backgrounds;
+  const removed=before.find(block=>block.id===id);
+  if(!removed)return;
+  const duration=clipEnd(removed)-removed.start;
+  const after=before.filter(block=>block.id!==id).map(block=>
+    shiftLeft && block.start>removed.start ? {...block,start:Math.max(0,block.start-duration)} : block);
+  validateTrack(after);
+  applyBackgroundEdit(before,after,id,null);
+}
 export function toggleRecordingLinks(ids:string[]){
   const p=project.getState(),targets=p.backgrounds.filter(b=>ids.includes(b.id)&&b.kind==="video");
   if(!targets.length)return;

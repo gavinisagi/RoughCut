@@ -1,5 +1,5 @@
 import {backgroundParts,type SpeedRange,clipDuration,speedParts,toOutput,toSource} from "@roughcut/core/pure";
-import {bg,commitBlock,splitBackground} from "../background";
+import {bg,deleteBackground,splitBackground} from "../background";
 import {clipEnd} from "@roughcut/core/pure";
 import {selectedClips,statusText,t} from "../interface-language";
 import {BackgroundLane} from "./BackgroundLane";
@@ -125,6 +125,7 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
   const background=project(s=>s.backgrounds.find(b=>b.id===backgroundId));
   const [pickedMain,setPickedMain]=useState<string|null>(null);
   const mainTarget=clips.some(c=>c.id===pickedMain)?pickedMain:selected;
+  const [shiftLeft,setShiftLeft]=useState(false);
   const deletion=useRef<HTMLDialogElement>(null);
   const [targets,setTargets]=useState<{ids:string[];background:boolean}|null>(null);
   useEffect(()=>{if(targets)deletion.current?.showModal();},[targets]);
@@ -193,11 +194,12 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
   });
   let end=0;
   return <section onKeyDown={deleteKey} className="project-dock" data-multiselect={!!selection}>
-    {targets&&<dialog className="modal delete-selection" ref={deletion} onClose={()=>setTargets(null)}>
+    {targets&&<dialog className="modal delete-selection" ref={deletion} onClose={()=>{setTargets(null);setShiftLeft(false);}}>
       <h3>{t("删除片段")}</h3><p>{targets.background?t("背景轨"):t("主轨道")} · {targets.ids.length}{t(" 个片段")}</p>
+      {targets.background && <label><input type="checkbox" checked={shiftLeft} onChange={event=>setShiftLeft(event.target.checked)}/> {t("将后续背景片段向左平移")}</label>}
       <div className="modal-actions"><button autoFocus className="btn" onClick={()=>deletion.current?.close()}>{t("取消")}</button>
       <button className="btn primary" onClick={()=>{
-        if(targets.background){const b=project.getState().backgrounds.find(v=>v.id===targets.ids[0]);if(b)commitBlock(b,null);}
+        if(targets.background)deleteBackground(targets.ids[0],shiftLeft);
         else perform(deleteSelectedClips(targets.ids));deletion.current?.close();
       }}>{t("确认删除")}</button></div></dialog>}
     <div className="project-row"><strong title={t("⌘/Ctrl 单击多选，Shift 单击连续选择")}>{backgroundId?t("背景轨"):selectedClips(picked.length,true)}</strong><div ref={viewport} onScroll={e=>setScroll(e.currentTarget.scrollLeft)} className="track-clips" onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setCaret(null);}} onDragOver={e=>{e.preventDefault();if(e.target===e.currentTarget)setCaret("end");}} onDrop={e=>drop(e)} onDragEnd={()=>setCaret(null)}>
@@ -208,7 +210,7 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
       onPointerMove={e=>{if(e.buttons===1)perform(locate(e.clientX));}} onPointerUp={e=>perform(locate(e.clientX))}>
       {Array.from({length:Math.ceil(width/(tick*pixelsPerSecond))+2},(_,i)=>Number((firstTick+tick*i).toFixed(2))).map(t=><b key={t} style={{left:t*pixelsPerSecond}}>{clockLabel(t)}{tick<1?"."+Math.round((t%1)*10):""}</b>)}
     </div>
-    <BackgroundLane scale={pixelsPerSecond} cursor={cursor}/>
+    <BackgroundLane onRemove={id=>setTargets({ids:[id],background:true})} scale={pixelsPerSecond} cursor={cursor}/>
     {project.getState().backgrounds.map(b=>badges(backgroundParts(b),b.start,b.offset??0,clipEnd(b)-b.start,b.id,true))}
     {caret && <div className="track-insertion" style={{left:insertion*pixelsPerSecond}}/>}
     {!!clips.length && <div className="track-playhead" style={{left:cursor*pixelsPerSecond}}/>}

@@ -246,6 +246,14 @@ async function inspect(win){
   await wait("document.querySelectorAll('.bg-block').length===1");
   await history(false);await wait("document.querySelectorAll('.bg-block').length===2");
 
+  const secondStart=await js("parseFloat(document.querySelectorAll('.bg-block')[1].style.left)");
+  await pointer(".bg-block",.3);await button("移除背景");
+  assert.equal(await js("document.querySelector('dialog input[type=checkbox]').checked"),false);
+  await js("document.querySelector('dialog input[type=checkbox]').click()");await button("确认删除");
+  await wait("document.querySelectorAll('.bg-block').length===1");
+  assert(await js("parseFloat(document.querySelector('.bg-block').style.left)")<secondStart);
+  await history(false);await wait("document.querySelectorAll('.bg-block').length===2");
+  assert.equal(await js("parseFloat(document.querySelectorAll('.bg-block')[1].style.left)"),secondStart);
   await history(false);await wait("document.querySelectorAll('.bg-block').length===1");
   await history(true);await wait("document.querySelectorAll('.bg-block').length===2");
   await pointer(".track-item",.5);

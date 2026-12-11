@@ -1,0 +1,2 @@
+- [x] Share the confirmation dialog and implement an undoable shift.
+- [x] Cover default selection and shifted placement in the timeline regression.
