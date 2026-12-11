@@ -1,10 +1,12 @@
+import {FillerReview} from "./FillerReview";
 import {clipDuration,speedParts,toOutput} from "@roughcut/core/pure";
-import {useMemo,useState} from "react";
+import {useEffect,useRef,useMemo,useState} from "react";
 import {t} from "../interface-language";
 import {project} from "../project";
-import {emptyChanges,projectCues,type EditorCue,type Subtitle} from "../project-captions";
+import {anchorNotes,emptyChanges,projectCues,type EditorCue,type Subtitle} from "../project-captions";
 import {perform} from "../project-actions";
 import {useStore} from "../store";
+import {clipStart} from "../presenter-storage";
 import {locate} from "../background";
 import {recordEdit,restoreEdit} from "../timeline-history";
 
@@ -29,11 +31,25 @@ export function CaptionEditor(){
   const [find,setFind]=useState(""),[replacement,setReplacement]=useState(""),[error,setError]=useState("");
   const [lastReplace,setLastReplace]=useState<typeof captionChanges>();
   const visible=find?rows.filter(c=>c.text.includes(find)):rows;
+  const loaded=useStore(s=>s.installedClipId),playhead=useStore(s=>s.playhead);
+  const clip=clips.find(c=>c.id===loaded);
+  const clock=useMemo(()=>clipStart(clips,loaded??""),[clips,loaded])+
+    toOutput(useMemo(()=>speedParts(clip?.plan?.keepSegments??[],clip?.speeds),[clip]),playhead);
+  const current=loaded?visible.find(c=>c.start<=clock && clock<c.end)?.key:undefined;
+  const activeRow=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    const row=activeRow.current;
+    if(row && !document.activeElement?.matches(".caption-editor input:focus"))
+      row.scrollIntoView({behavior:"smooth",block:"center",inline:"nearest"});
+  },[current]);
   const matches=find?visible.reduce((n,c)=>n+c.text.split(find).length-1,0):0;
   function edit(changes:{prior?:EditorCue;next?:Subtitle}[],replace=false){
     const before=project.getState().captionChanges,base=before??emptyChanges;
     const keys=new Set(changes.map(c=>c.prior?.key));
-    const after={notes:[...base.notes.filter(n=>!keys.has(n.key)),...changes.flatMap(c=>c.next?[{key:c.next.key,text:c.next.text,start:c.next.start,end:c.next.end}]:[])],
+    const touched=new Set(changes.map(c=>c.prior?.noteKey??c.prior?.key));
+    const siblings=rows.filter(row=>row.noteKey&&touched.has(row.noteKey)&&!keys.has(row.key));
+    const updated=[...siblings,...changes.flatMap(c=>c.next?[c.next]:[])].map(({key,text,start,end})=>({key,text,start,end}));
+    const after={notes:[...base.notes.filter(n=>!touched.has(n.key)),...anchorNotes(clips,updated)],
       removed:[...base.removed,...changes.flatMap(c=>c.prior?.source?[c.prior.source]:[])]};
     project.setState({captionChanges:after});
     recordEdit({valid:redo=>project.getState().captionChanges===(redo?before:after),
@@ -53,6 +69,7 @@ export function CaptionEditor(){
     setFind("");edit([{next:{key:crypto.randomUUID(),start,end:Math.min(duration,start+2),text:""}}]);
   }
   return <section className="panel card caption-editor" aria-label={t("主轨字幕编辑")}>
+    <FillerReview/>
     <div className="caption-search"><label>{t("查找")}<input value={find} onChange={e=>setFind(e.target.value)}/></label>
     <label>{t("替换为")}<input value={replacement} onChange={e=>setReplacement(e.target.value)}/></label>
     <button className="btn primary" disabled={busy||!matches||find===replacement} onClick={()=>edit(visible.map(c=>({prior:c,next:{...c,text:c.text.split(find).join(replacement)}})),true)}>{t("全部替换")}</button></div>
@@ -60,7 +77,8 @@ export function CaptionEditor(){
     <button className="btn small" disabled={busy||duration<=0} onClick={add}>{t("添加字幕")}</button>
     {lastReplace&&lastReplace===captionChanges&&<button className="btn small" onClick={()=>perform(restoreEdit(false))}>{t("撤销替换")}</button>}</div>
     {error&&<p role="alert">{error}</p>}
-    {visible.map(c=><div className="caption-row" key={c.key}>
+    {visible.map(c=><div className={"caption-row"+(current===c.key?" playing-cue":"")+(c.needsReview?" review-cue":"")} ref={current===c.key?activeRow:undefined} aria-current={current===c.key?"time":undefined} key={c.key}>
+      {c.needsReview&&<small className="cue-warning">{t("切点经过此句，请核对字幕")}</small>}
       <input aria-label={t("字幕文字")} value={c.text} disabled={busy} onChange={e=>edit([{prior:c,next:{...c,text:e.target.value}}])}/>
       <div className="caption-times"><TimeField label={t("开始时间")} value={c.start} commit={start=>retime(c,start,c.end)}/> – <TimeField label={t("结束时间")} value={c.end} commit={end=>retime(c,c.start,end)}/>
       <button className="btn small" title={t("定位到主轨时间")} onClick={()=>perform(locate(c.start))}>▶</button>

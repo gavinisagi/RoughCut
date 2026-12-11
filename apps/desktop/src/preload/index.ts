@@ -16,6 +16,9 @@ export interface RoughcutApi {
       selectAssets(): Promise<string[] | null>;
       recomputeClip(plan:import("@roughcut/core").CutPlan, params:import("@roughcut/core").AnalysisParams): Promise<import("@roughcut/core").CutPlan>;
       prepareClip(path:string,size:number,params:import("@roughcut/core").AnalysisParams):Promise<import("@roughcut/core").CutPlan>;
+      semanticAnchors(rows:import("@roughcut/core").SpeechSegment[],config:import("@roughcut/core").LlmConfig|"codex"):Promise<import("@roughcut/core").SemanticAnchor[]>;
+      fillerReview(rows:import("@roughcut/core").SpeechSegment[],config:import("@roughcut/core").LlmConfig|"codex"):Promise<import("@roughcut/core").VerdictItem[]>;
+      fillerAudio(path:string,parts:import("@roughcut/core/pure").SpeedRange[],recognize?:boolean):Promise<{audio:string;text:string;words:{text:string;start:number;end:number}[]}>;
       trackOverview(path:string,level:"wave"|"coarse"|"detail"):Promise<import("../main/track-overview").TrackOverview>;
       retainSources(paths:string[]):Promise<void>;
       activateSource(path:string,needThumbs:boolean):Promise<{proxy?:string;thumbs?:import("../main/session").ThumbsPayload}|null>;
@@ -63,6 +66,9 @@ const api: RoughcutApi = {
   selectAssets: () => ipcRenderer.invoke("dialog:selectVideo",true),
   recomputeClip:(...args)=>ipcRenderer.invoke("project:recompute",...args),
   prepareClip: (path,size,params) => ipcRenderer.invoke("project:prepareClip",path,size,params),
+  semanticAnchors:(rows,config)=>ipcRenderer.invoke("speech:anchors",rows,config),
+  fillerReview:(rows,config)=>ipcRenderer.invoke("filler:review",rows,config),
+  fillerAudio:(path,parts,recognize)=>ipcRenderer.invoke("filler:audio",path,parts,recognize),
   trackOverview:(path,level)=>ipcRenderer.invoke("project:overview",path,level),
   retainSources:paths=>ipcRenderer.invoke("project:retain",paths),
   activateSource:(path,needThumbs)=>ipcRenderer.invoke("session:activate",path,needThumbs),

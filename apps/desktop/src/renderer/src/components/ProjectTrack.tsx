@@ -1,5 +1,5 @@
 import {backgroundParts,type SpeedRange,clipDuration,speedParts,toOutput,toSource} from "@roughcut/core/pure";
-import {bg,commitBlock,splitBackground} from "../background";
+import {bg,deleteBackground,splitBackground} from "../background";
 import {clipEnd} from "@roughcut/core/pure";
 import {selectedClips,statusText,t} from "../interface-language";
 import {BackgroundLane} from "./BackgroundLane";
@@ -125,6 +125,7 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
   const background=project(s=>s.backgrounds.find(b=>b.id===backgroundId));
   const [pickedMain,setPickedMain]=useState<string|null>(null);
   const mainTarget=clips.some(c=>c.id===pickedMain)?pickedMain:selected;
+  const [shiftLeft,setShiftLeft]=useState(false);
   const deletion=useRef<HTMLDialogElement>(null);
   const [targets,setTargets]=useState<{ids:string[];background:boolean}|null>(null);
   useEffect(()=>{if(targets)deletion.current?.showModal();},[targets]);
@@ -150,6 +151,15 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
   const speedClip=clips.find(c=>c.id===mainTarget&&assets.find(a=>a.id===c.asset)?.media.video);
   const canSpeed=!multiBg&&(backgroundId?background?.kind==="video":!selection&&!!speedClip?.plan);
   const canSplit=!multiBg&&!busy && (backgroundId ? !!background && cursor>background.start+.001 && cursor<clipEnd(background)-.001 : mainTarget===selected && !selection && !!currentPlan && offset>.001 && offset<currentPlan.stats.outputDuration-.001);
+  const crossing=project(s=>s.backgrounds.find(b=>b.kind==="video" && cursor>b.start+.001 && cursor<clipEnd(b)-.001));
+  const throughOffset=toOutput(speedParts(loaded?.plan?.keepSegments??[]),sourceTime);
+  const canSplitThrough=!busy && !running && !!crossing && !!loaded?.plan && throughOffset>.001 && throughOffset<loaded.plan.stats.outputDuration-.001;
+  function splitThrough(){
+    if(!canSplitThrough || !crossing)return;
+    useStore.getState().stopPlayback();
+    batch.setState({selection:null});
+    perform(splitClip(loaded.id,throughOffset,{block:crossing,time:cursor}).then(()=>setPickedMain(project.getState().selected)));
+  }
   function split(){
     if(background){splitBackground(background,cursor);return;}
     if(selected)perform(splitClip(selected,offset).then(()=>setPickedMain(project.getState().selected)));
@@ -184,11 +194,12 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
   });
   let end=0;
   return <section onKeyDown={deleteKey} className="project-dock" data-multiselect={!!selection}>
-    {targets&&<dialog className="modal delete-selection" ref={deletion} onClose={()=>setTargets(null)}>
+    {targets&&<dialog className="modal delete-selection" ref={deletion} onClose={()=>{setTargets(null);setShiftLeft(false);}}>
       <h3>{t("删除片段")}</h3><p>{targets.background?t("背景轨"):t("主轨道")} · {targets.ids.length}{t(" 个片段")}</p>
+      {targets.background && <label><input type="checkbox" checked={shiftLeft} onChange={event=>setShiftLeft(event.target.checked)}/> {t("将后续背景片段向左平移")}</label>}
       <div className="modal-actions"><button autoFocus className="btn" onClick={()=>deletion.current?.close()}>{t("取消")}</button>
       <button className="btn primary" onClick={()=>{
-        if(targets.background){const b=project.getState().backgrounds.find(v=>v.id===targets.ids[0]);if(b)commitBlock(b,null);}
+        if(targets.background)deleteBackground(targets.ids[0],shiftLeft);
         else perform(deleteSelectedClips(targets.ids));deletion.current?.close();
       }}>{t("确认删除")}</button></div></dialog>}
     <div className="project-row"><strong title={t("⌘/Ctrl 单击多选，Shift 单击连续选择")}>{backgroundId?t("背景轨"):selectedClips(picked.length,true)}</strong><div ref={viewport} onScroll={e=>setScroll(e.currentTarget.scrollLeft)} className="track-clips" onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setCaret(null);}} onDragOver={e=>{e.preventDefault();if(e.target===e.currentTarget)setCaret("end");}} onDrop={e=>drop(e)} onDragEnd={()=>setCaret(null)}>
@@ -199,7 +210,7 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
       onPointerMove={e=>{if(e.buttons===1)perform(locate(e.clientX));}} onPointerUp={e=>perform(locate(e.clientX))}>
       {Array.from({length:Math.ceil(width/(tick*pixelsPerSecond))+2},(_,i)=>Number((firstTick+tick*i).toFixed(2))).map(t=><b key={t} style={{left:t*pixelsPerSecond}}>{clockLabel(t)}{tick<1?"."+Math.round((t%1)*10):""}</b>)}
     </div>
-    <BackgroundLane scale={pixelsPerSecond} cursor={cursor}/>
+    <BackgroundLane onRemove={id=>setTargets({ids:[id],background:true})} scale={pixelsPerSecond} cursor={cursor}/>
     {project.getState().backgrounds.map(b=>badges(backgroundParts(b),b.start,b.offset??0,clipEnd(b)-b.start,b.id,true))}
     {caret && <div className="track-insertion" style={{left:insertion*pixelsPerSecond}}/>}
     {!!clips.length && <div className="track-playhead" style={{left:cursor*pixelsPerSecond}}/>}
@@ -233,6 +244,7 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
     {caret && dragDuration>0 && <div className="track-ghost" style={{left:insertion*pixelsPerSecond,width:dragDuration*pixelsPerSecond}}>{dragged.map((a,i)=>{const shift=dragged.slice(0,i).reduce((sum,item)=>sum+item.media.durationSec,0)*pixelsPerSecond;return <div className="ghost-strip" key={a.id} style={{left:shift}}><TrackStrip media={a.media} left={insertion*pixelsPerSecond+shift} scroll={scroll} width={width} scale={pixelsPerSecond}/></div>;})}<strong>{dragged.length===1?basename(dragged[0].media.path):dragged.length+t(" 个素材")}</strong><small>{fmtTime(dragDuration)}</small></div>}
     </div></div>
     <button className="btn small" disabled={!canSplit} onClick={split}>{t("分割片段")}</button>
+    <button className="btn small" disabled={!canSplitThrough} onClick={splitThrough}>{t("贯穿裁切")}</button>
 
     <button className="btn small seam-toggle" aria-pressed={!!smoothSeams} disabled={!clips.length||busy}
       onClick={()=>{useStore.getState().stopPlayback();project.setState({smoothSeams:!smoothSeams});}}>{t("平滑接缝")}</button>

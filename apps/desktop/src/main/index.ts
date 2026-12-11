@@ -1,3 +1,5 @@
+import {transcribeTimeline} from "./timeline-asr";
+import {fillerAudio} from "./filler-audio";
 import {sourceData,sourceKey,sourceAudio,releaseAnalysis} from "./source-analysis";
 import type {SessionPayload,ThumbsPayload} from "./session";
 import {trackOverview} from "./track-overview";
@@ -21,13 +23,13 @@ import {
 import {
   roughStagePreview, roughStageChild, stageAnalysis, recomputeInstance, analyzeAudio, uncutPlan, type AnalysisParams,
   timedWhisperRows,
-  probeMedia, videoFrameTimes, type PresenterLayout,
+  prioritizeExport,stopMediaProcesses,probeMedia, videoFrameTimes, type PresenterLayout,
   assertPlan,
   buildReport,
   exportCut,
   isAudioOnlyPath,
   proofread, codexExecutable, createSpokenReviewer,
-  codexReview,
+  codexReview,llmReview,semanticAnchors,
   reviewTestSamples,
   testReviewSettings,
   normalizePlan,
@@ -303,11 +305,17 @@ void app.whenReady().then(async () => {
     const analysis=plan.confirmedStage ? stageAnalysis(raw,plan.input.durationSec,plan.confirmedStage.sourceKeep) : raw;
     return recomputeInstance(plan.input,analysis,params,plan);
   });
+  ipcMain.handle("filler:audio",(_event,path,parts,recognize)=>fillerAudio(path,parts,recognize));
+  ipcMain.handle("speech:anchors",(_event,rows:SpeechSegment[],config:LlmConfig|"codex")=>semanticAnchors(rows,config,codexExecutable()));
+  ipcMain.handle("filler:review",(_event,rows:SpeechSegment[],config:LlmConfig|"codex")=>{
+    const instructions="通读已校对的上下文，同时评估整句和句内词组。删除重说、废弃起句和无信息的口头填充。可从整句中另选任一冗余词组，用 anchor 返回目标句中的逐字原文；删除整句或完整候选时省略 anchor。若两个候选重叠，只推荐能保留完整意思的一个。保留指代、时序、强调及有意重复。去掉完整候选后自然且不损失信息则 drop，存疑 review，否则 keep。仅返回 JSON 数组，每项含 id、verdict、reason。不要生成切点。";
+    return config==="codex"?codexReview(rows,{executable:codexExecutable(),instructions}):llmReview(rows,config,fetch,instructions);
+  });
   ipcMain.handle("project:overview", (_e,path:string,level:"wave"|"coarse"|"detail")=>trackOverview(path,level));
   ipcMain.handle("project:probe", (_e,path:string)=>sourceData(path).media);
   ipcMain.handle("project:render", async (_e, clips:RenderClip[], output?:string,options?:Parameters<typeof renderProject>[3])=>{
     const dest=output ?? session.previewPath();
-    try {await renderProject(clips,dest,r=>win.webContents.send("export:progress",r),options);}
+    try {await prioritizeExport(()=>renderProject(clips,dest,r=>{if(!win.isDestroyed())win.webContents.send("export:progress",r);},options));}
     catch(e){if(!output) session.releasePreview(dest);throw e;}
     return output ?? toMediaUrl(dest);
   });
@@ -414,7 +422,7 @@ void app.whenReady().then(async () => {
     writeReport?: boolean;
   }) => {
     const plan = normalizePlan(assertPlan(planJson));
-    const result = await exportCut(plan, {
+    const result = await prioritizeExport(()=>exportCut(plan, {
       speeds:opts.speeds,seamCurves:opts.seamCurves, captionImages: opts.captionImages,
       presenter: opts.presenter,
       output: opts.output,
@@ -424,7 +432,7 @@ void app.whenReady().then(async () => {
       onProgress: (ratio) => {
         if (!win.isDestroyed()) win.webContents.send("export:progress", ratio);
       },
-    });
+    }));
     const report = buildReport(plan, result);
     let reportPath: string | null = null;
     if (opts.writeReport !== false) {
@@ -465,6 +473,7 @@ void app.whenReady().then(async () => {
       _e,
       opts: {
         duration: number;
+        timeline?: (import("@roughcut/core").SpeedRange & {path:string;silent?:boolean})[];
         sourceKeep?: [number,number][];
         whisperCli?: string;
         whisperModel?: string;
@@ -474,7 +483,7 @@ void app.whenReady().then(async () => {
       const path = session.currentPath;
       if (!path) throw new Error("没有打开的媒体");
       const sessionId=session;
-      const asr = await transcribeAudio(path, {
+      const options:TranscribeOptions = {
         phraseTiming: true, sourceKeep: opts.sourceKeep,
         binary: opts.whisperCli || undefined,
         model: opts.whisperModel || undefined,
@@ -482,7 +491,8 @@ void app.whenReady().then(async () => {
         onProgress: (ratio) => {
           if (!win.isDestroyed() && sessionId===session) win.webContents.send("asr:progress", ratio);
         },
-      });
+      };
+      const asr=opts.timeline?await transcribeTimeline(opts.timeline,options):await transcribeAudio(path,options);
       return { engine: asr.engine, segments: (asr.alignedRows ?? timedWhisperRows(asr.segments, opts.duration)).map(row => row.end > opts.duration ? { ...row, timingUnavailable: true } : row) };
     },
   );
@@ -555,6 +565,8 @@ void app.whenReady().then(async () => {
   }
 });
 
+app.on("before-quit",stopMediaProcesses);
+process.once("exit",stopMediaProcesses);
 app.on("window-all-closed", () => {
   for(const item of prepared.values())item.owner.dispose();
   prepared.clear();session.dispose();

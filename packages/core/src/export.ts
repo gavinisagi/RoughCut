@@ -2,7 +2,7 @@ import {originalParts,speedParts,toOutput,validateSpeeds} from "./speed.js";
 import {timelineCues} from "./timeline-captions.js";
 import { renderCaptionSrt,subtitleDocument } from "./caption-srt.js";
 import { validateLayout } from "./presenter.js";
-import { presenterGraph } from "./presenter-graph.js";
+import { packedVideo,presenterGraph } from "./presenter-graph.js";
 /**
  * CutPlan -> exported media via ffmpeg trim/atrim + concat.
  * The filtergraph is always written to a temp file and passed with
@@ -78,13 +78,17 @@ export function isAudioOnlyPath(path: string): boolean {
 
 /** Execute the export described by plan + options. */
 
-export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<ExportResult> {
+export async function exportCut(plan: CutPlan, opts: ExportOptions, trackFormat?:{width:number;height:number}): Promise<ExportResult> {
   const started = Date.now();
   const stage=plan.confirmedStage;
   const input=stage?.originalMedia??plan.input;
   if(opts.speeds)validateSpeeds(opts.speeds);
   const parts=originalParts(plan,plan.keepSegments,opts.speeds);
-  const keepSegments=parts.map((p):[number,number]=>[p.start,p.end]);
+  // Seek before a late first cut instead of decoding minutes of discarded 4K
+  // footage. A short preroll keeps the exact cut with the trim filters.
+  const seek=Math.max(0,Math.floor(parts[0]?.start??0)-1);
+  const inputArgs=seek?["-ss",String(seek),"-i",input.path]:["-i",input.path];
+  const keepSegments=parts.map((p):[number,number]=>[p.start-seek,p.end-seek]);
   const rates=parts.map(p=>p.rate);
   if ([opts.output,opts.audioOutput].some(path=>path && resolve(path)===resolve(input.path))) throw Error("请选择与原素材不同的输出文件");
   if (!opts.output && !opts.audioOutput) {
@@ -98,7 +102,9 @@ export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<Exp
   const tmp = mkdtempSync(join(tmpdir(), "roughcut-"));
   try {
     if (opts.output) {
-      const script = buildFilterScript(keepSegments, { video: hasVideo, audio: true,rates, seamCurves:opts.seamCurves });
+      const streamVideo=hasVideo&&parts.length>=8&&rates.every(rate=>rate===1);
+      const audioAndCuts=buildFilterScript(keepSegments,{video:hasVideo&&!streamVideo,audio:true,rates,seamCurves:opts.seamCurves});
+      const script=streamVideo?audioAndCuts+";\n[0:v]"+packedVideo(keepSegments)+"[vout]":audioAndCuts;
       const scriptPath = join(tmp, "graph.txt");
       const layout = opts.presenter;
       const compose = layout?.mode === "circle" && layout.clips.length && input.video;
@@ -140,18 +146,27 @@ export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<Exp
         writeFileSync(manifest,entries.join("\n")+"\n");
         overlayArgs.push("-f","concat","-safe","0","-i",manifest);
         const enable=ranges.map(([a,b])=>"gte(t,"+a+")*lt(t,"+b+")").join("+");
-        filters+=";\n["+(1+(graph ? layout!.clips.length : 0))+":v]settb=1/1000000,setpts=PTS/"+timeScale+"[caption-layer];\n"+videoLabel+"[caption-layer]overlay=x=0:y=H-h:eof_action=pass:enable='"+enable+"'[captioned]";
+        filters+=";\n["+(1+(graph?.inputCount??0))+":v]settb=1/1000000,setpts=PTS/"+timeScale+"[caption-layer];\n"+videoLabel+"[caption-layer]overlay=x=0:y=H-h:eof_action=pass:enable='"+enable+"'[captioned]";
         videoLabel="[captioned]";
+      }
+      if(trackFormat&&hasVideo){
+        const {width,height}=trackFormat;
+        filters+=`;\n${videoLabel}scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30[track-video]`;
+        videoLabel="[track-video]";
       }
       writeFileSync(scriptPath,filters,"utf8");
       const captionParts=speedParts(plan.keepSegments,opts.speeds);
       const captions = opts.captionImages === undefined && hasVideo && opts.output.toLowerCase().endsWith(".mp4") ? (opts.speeds?.length ? subtitleDocument(timelineCues(plan).map(c=>({text:c.text,start:toOutput(captionParts,c.start),end:toOutput(captionParts,c.end)}))).text : renderCaptionSrt(plan)) : "";
       const subtitlePath = join(tmp,"captions.srt");
       if (captions) writeFileSync(subtitlePath,captions,"utf8");
+      // Each frame-thread can retain multiple 4K surfaces. Bound concurrency
+      // for large compositions instead of scaling buffers with host CPU count.
+      const largeGraph=!!graph&&!!input.video&&input.video.width*input.video.height>=3840*2160;
       const args = [
         "-v", "error", "-stats",
+        ...(largeGraph?["-filter_complex_threads","4","-threads","4"]:[]),
         opts.overwrite === false ? "-n" : "-y",
-        "-i", input.path, ...(graph?.args ?? []), ...overlayArgs,
+        ...inputArgs, ...(graph?.args ?? []), ...overlayArgs,
         ...(captions ? ["-c:s","text","-i",subtitlePath] : []),
         "-filter_complex_script", scriptPath,
       ];
@@ -159,6 +174,7 @@ export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<Exp
         args.push(
           "-map", videoLabel,
           "-c:v", "libx264",
+          ...(largeGraph?["-threads","8"]:[]),
           "-crf", String(opts.crf ?? 18),
           "-preset", opts.preset ?? "veryfast",
           "-pix_fmt", "yuv420p",
@@ -169,9 +185,10 @@ export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<Exp
         "-map", "[aout]",
         ...audioCodecArgs(hasVideo ? ".m4a" : opts.output, opts.audioBitrate),
       );
-      if (captions) args.push("-map", (1 + (graph ? layout!.clips.length : 0)) + ":s:0", "-c:s","mov_text","-disposition:s:0","default");
+      if (captions) args.push("-map", (1 + (graph?.inputCount??0)) + ":s:0", "-c:s","mov_text","-disposition:s:0","default");
       if (hasVideo) args.push("-movflags", "+faststart");
-      if(opts.speeds?.length)args.push("-t",String(expected));
+      if(trackFormat)args.push("-ar","48000","-ac","2");
+      if(trackFormat||opts.speeds?.length)args.push("-t",String(expected));
       args.push(opts.output);
 
       await runFfmpeg(args, {
@@ -191,7 +208,7 @@ export async function exportCut(plan: CutPlan, opts: ExportOptions): Promise<Exp
         [
           "-v", "error", "-stats",
           opts.overwrite === false ? "-n" : "-y",
-          "-i", input.path,
+          ...inputArgs,
           "-filter_complex_script", scriptPath,
           "-map", "[aout]",
           ...codecArgs,

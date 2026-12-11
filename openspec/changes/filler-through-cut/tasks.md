@@ -1,0 +1,3 @@
+- [x] Implement contextual phrase review and acoustic checks.
+- [x] Implement before/after audition and synchronized application.
+- [x] Validate a saved project copy with the review and acceptance paths.

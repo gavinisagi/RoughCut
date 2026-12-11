@@ -1,6 +1,6 @@
 import {originalParts,type SpeedRange,validateSpeeds} from "@roughcut/core/pure";
 import {checkLinks,projectRecordings,type RecordingLink} from "./recording-links";
-import {checkChanges,type CaptionChanges} from "./project-captions";
+import {anchorNotes,checkChanges,type CaptionChanges} from "./project-captions";
 import {validateTrack,type Block} from "./background-track";
 import {create} from "zustand";
 import {assertPlan, normalizePlan, type CutPlan, type MediaInfo, type PresenterLayout} from "@roughcut/core/pure";
@@ -53,5 +53,5 @@ export function readProject(value:unknown):Project {
   if(data.recordingLinks!==undefined)checkLinks(data.recordingLinks);
   if(data.backgrounds!==undefined) validateTrack(data.backgrounds);
   if(data.captionChanges!==undefined)checkChanges(data.captionChanges);
-  return {recordingLinks:data.recordingLinks,captionChanges:data.captionChanges,backgrounds:data.backgrounds??[],smoothSeams:data.smoothSeams===true,assets:data.assets,clips,selected:clips.find(c=>c.id===data.selected)?.id??clips[0]?.id??null};
+  return {recordingLinks:data.recordingLinks,captionChanges:data.captionChanges && {...data.captionChanges,notes:anchorNotes(clips,data.captionChanges.notes)},backgrounds:data.backgrounds??[],smoothSeams:data.smoothSeams===true,assets:data.assets,clips,selected:clips.find(c=>c.id===data.selected)?.id??clips[0]?.id??null};
 }

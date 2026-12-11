@@ -106,4 +106,8 @@ node packages/cli/bin/roughcut.js capabilities
 
 Use `node packages/cli/bin/roughcut.js` wherever the examples say `roughcut`, or run `npm link -w @roughcut/cli` to install the short command. For transcription, provide whisper.cpp's `whisper-cli` on PATH and a local model via `ROUGHCUT_WHISPER_MODEL`. Pause cutting works with FFmpeg alone (including ffprobe).
 
+## TODO
+
+- [ ] Explore a recording-first rough cut: pause to think, then restart a complete phrase after a mistake. Evaluate pause shortening, which take to keep, and when a silent screen demonstration needs time. [Product discussion (Chinese)](docs/design/pause-and-retake.md)
+
 [Editing specifications](openspec/specs/) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)

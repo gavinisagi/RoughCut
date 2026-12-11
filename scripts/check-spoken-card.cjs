@@ -7,7 +7,7 @@ app.setPath("userData",path.join(dir,"profile"));app.disableHardwareAcceleration
 const input=path.join(dir,"speech.mp4"),saved=path.join(dir,"project.json");
 dialog.showOpenDialog=async()=>({canceled:false,filePaths:[input]});
 dialog.showSaveDialog=async()=>({canceled:false,filePath:saved});
-const calls=[];
+const calls=[];let jointPass=0;
 const healthMode=process.env.ROUGHCUT_MODEL_HEALTH==="1", probes=[];
 let resolveProbe;
 let codexPresent=true,codexPresentForBasic=false;
@@ -15,6 +15,9 @@ let fail=false, badConfig=false;
 const handle=ipcMain.handle.bind(ipcMain);
 ipcMain.handle=(channel,callback)=>handle(channel,async(event,...args)=>{
   if(channel==="layout:preview")throw Error("Timeline preview invoked offline rendering");
+  if(process.env.ROUGHCUT_JOINT_TEST&&channel==="asr:codex-available")return true;
+  if(channel==="filler:audio"){assert.equal(calls.at(-1),3);calls.push(4);return {text:"",words:[]};}
+  if(channel==="speech:anchors"){calls.push(3);const selected=args[0].find(row=>row.text==="hack hack!其");assert.ok(selected);return jointPass++===0?[]:[{id:selected.id,anchor:"hack",reason:"Repeated word"}];}
   if(channel==="asr:codex-available")return healthMode?codexPresent:!!process.env.ROUGHCUT_AI_STATES||codexPresentForBasic;
   if(healthMode&&channel==="asr:test-llm"){
     probes.push(args[0]==="codex"?"codex":"http");
@@ -23,7 +26,7 @@ ipcMain.handle=(channel,callback)=>handle(channel,async(event,...args)=>{
   }
   if(channel==="asr:test-llm"){calls.push(0);if(process.env.ROUGHCUT_AI_STATES)await sleep(600);return badConfig?{ok:false,message:"测试凭据无效"}:{ok:true};}
   if(channel==="asr:available")return true;
-  if(channel==="asr:transcribe"){calls.push(1);event.sender.send("asr:progress",.42);await sleep(450);return {engine:"fixture",segments:[{id:1,start:.1,end:.8,text:"hack hack",dropped:false},{id:2,start:1,end:1.5,text:"其他",words:[{text:"其",start:1,end:1.2},{text:"他",start:1.2,end:1.5}],dropped:false}]};}
+  if(channel==="asr:transcribe"){if(process.env.ROUGHCUT_JOINT_TEST)assert.ok(args[0].timeline?.length);calls.push(1);event.sender.send("asr:progress",.42);await sleep(450);return {engine:"fixture",segments:[{id:1,start:.1,end:.8,text:"hack hack",dropped:false},{id:2,start:1,end:1.5,text:"其他",words:[{text:"其",start:1,end:1.2},{text:"他",start:1.2,end:1.5}],dropped:false}]};}
   if(channel==="asr:proofread"){calls.push(2);await sleep(450);return {boundaries:[{previous:1,next:2,prefix:"其",accepted:false}],fixes:{1:[{start:0,end:1,original:"hack hack",replacement:"hack hack!",uncertain:true,accepted:false,reason:"合成测试"}]}};}
   if(channel==="asr:llm-review"){calls.push(3);event.sender.send("asr:review-progress",args[4],"模型分析",1,2);await sleep(450);if(fail)throw Error("测试审查失败");return [{id:1,verdict:"keep"},{id:2,verdict:"drop"}];}
   return callback(event,...args);
@@ -50,6 +53,24 @@ async function run(win){
  await add(1);
  const header=(name)=>js("Array.from(document.querySelectorAll('.spoken-disclosure')).find(b=>b.textContent.startsWith("+JSON.stringify(name)+")).click()");
  await wait("!!document.querySelector('.spoken-start')");
+ if(process.env.ROUGHCUT_JOINT_TEST){
+   for(let i=0;i<2;i++){
+     calls.length=0;await click("一键口播剪辑");
+     await wait("document.querySelector('.spoken-card small[role=status]')?.textContent.includes('已完成')");
+     const plan=await snapshot();
+     assert.ok(plan.confirmedStage&&plan.transcript.boundaries[0].accepted);
+     assert.ok(JSON.parse(fs.readFileSync(saved)).smoothSeams);
+     assert.equal(calls.filter(c=>c===3).length,1);
+     assert.equal(calls.filter(c=>c===4).length,0);
+     assert.equal(calls.filter(c=>c===1).length,1);
+     assert.equal(calls.filter(c=>c===2).length,1);
+   }
+   await wait("document.body.innerText.includes('已自动剪除 0 处')");await click("查看结果");await wait("document.querySelector('[aria-label=剪辑记录]')?.innerText.includes('已保留')");
+   await wait("document.querySelector('[aria-label=剪辑记录]')?.innerText.includes('试听原句')");
+   await wait("!!document.querySelector('.fine-inspector .ai-details')");
+   await shot("joint-review");
+   console.log("PASS corrected merged text, one joint request, retained stages, smooth seams");return;
+ }
  if(healthMode){
    const status=color=>wait("document.querySelector('.model-connection[data-health="+color+"]')?.getBoundingClientRect().height>0");
    await status("pending");await shot("quick-pending");
@@ -80,8 +101,8 @@ async function run(win){
  }
  await shot("default");
  assert.equal(await js("!!document.querySelector('.rough-band')"),false);
- await header("高级设置");assert.equal(await js("!!document.querySelector('.spoken-tabs')"),false);await shot("advanced");
- await header("粗剪");assert.equal(await js("Array.from(document.querySelectorAll('.rough-scroll input')).filter(i=>i.getBoundingClientRect().height>0).length"),5);await shot("rough");
+ await wait("!!document.querySelector('.spoken-tabs')");await shot("advanced");
+ await click("粗剪");assert.equal(await js("Array.from(document.querySelectorAll('.rough-scroll input')).filter(i=>i.getBoundingClientRect().height>0).length"),5);await shot("rough");
  assert.equal(await js("!!document.querySelector('.spoken-start')"),false);await click("AI 剪辑");await shot("ai");await click("快捷");
  assert.ok(calls.every(call=>call===0));calls.length=0;
  assert.equal(await js("!!document.querySelector('.rough-band')"),false);
@@ -99,7 +120,7 @@ async function run(win){
    assert.ok(await js("document.querySelector('.ai-status').textContent.includes('转录与校对已保留')"));
    fail=false;await click("重试审查");await state("complete");
    assert.deepEqual(calls,[1,2,3,3]);
-   await click("采纳全部 2 项");await click("确认采纳");await click("撤销本次采纳");
+   await click("采纳全部 3 项");await click("确认采纳");await click("撤销本次采纳");
    await js("document.querySelector('.ai-details summary').click()");
    assert.ok(await js("document.querySelector('.review-stages').getBoundingClientRect().height>0"));
    console.log("PASS seven actual AI states, retry at review, bulk accept and undo");return;
@@ -110,18 +131,18 @@ async function run(win){
  await js("document.querySelectorAll('.track-item')[1].dispatchEvent(new MouseEvent('click',{bubbles:true,metaKey:true}))");
  await wait("document.querySelector('.spoken-card header span')?.textContent.includes('2 个')");
  await click("一键口播剪辑");await wait("document.querySelector('.spoken-card small[role=status]')?.textContent.includes('已完成 2 段')");
- assert.deepEqual(calls,[1,1,1]);await snapshot();
+ assert.deepEqual(calls,[1,1]);await snapshot();
  const clips=JSON.parse(fs.readFileSync(saved)).clips;
  assert.ok(clips.every(c=>c.plan.transcript&&c.plan.confirmedStage));
  await js("document.querySelectorAll('.track-item')[0].click()");
- await wait("document.querySelector('.spoken-card header span')?.textContent.includes('1 个')");
+ await wait("document.querySelector('.spoken-card header span')?.textContent.includes('3 个')");
  await js("document.querySelector('.file-menu summary').click()");await click("设置");
  await js("{const s=document.querySelector('.settings-dialog select');s.value='codex';s.dispatchEvent(new Event('change',{bubbles:true}));}");await click("保存");
  calls.length=0;codexPresentForBasic=true;
  await js("document.querySelector('.model-config').click()");await click("重新检测");
  await wait("!!document.querySelector('.settings-dialog [data-health=ok]')");await click("取消");
  await click("一键口播剪辑");await wait("document.querySelector('.spoken-card small[role=status]')?.textContent.includes('已完成')");
- assert.deepEqual(calls,[0,2,3]);await click("查看结果");await wait("!!document.querySelector('.adopt-summary')");
+ assert.equal(calls.filter(c=>c===3).length,1);await wait("document.body.innerText.includes('已自动剪除')");
  await add(4);await click("一键口播剪辑");
  await wait("document.querySelector('.spoken-start').textContent.includes('转录')");
  await click("取消");await wait("document.querySelector('.spoken-card small[role=status]')?.textContent.includes('已取消')");

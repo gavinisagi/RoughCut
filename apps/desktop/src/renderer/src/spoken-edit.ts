@@ -1,13 +1,18 @@
+import {speechSpans,distributeRows} from "./timeline-transcript";
+import type {CutPlan} from "@roughcut/core/pure";
 import {checkedModel} from "./model-health";
 import {create} from "zustand";
-import {roughStagePreview} from "@roughcut/core/pure";
+import {reviewTogether,result,signature} from "./unified-review";
+import {mergeBoundary,roughStagePreview} from "@roughcut/core/pure";
 import {project} from "./project";
-import {selectClip} from "./project-actions";
+import {autoSpokenCuts} from "./auto-spoken-cuts";
+import {recordEdit} from "./timeline-history";
+import {clearEditor,selectClip} from "./project-actions";
 import {batch} from "./batch-edit";
 import {useStore,llmConfigOf,flushCutParams} from "./store";
 import {roughDraft} from "./rough-draft";
 
-export const spoken=create<{busy:boolean;phase:string;index:number;total:number;count:number;scope:string;times:Record<string,number>;label:string;error:string;controller?:AbortController}>(()=>({busy:false,phase:"",index:0,total:0,count:0,scope:"",times:{},label:"",error:""}));
+export const spoken=create<{applied?:number;busy:boolean;phase:string;index:number;total:number;count:number;scope:string;times:Record<string,number>;label:string;error:string;controller?:AbortController}>(()=>({busy:false,phase:"",index:0,total:0,count:0,scope:"",times:{},label:"",error:""}));
 export async function runSpoken(ids:string[],rough=true){
   if(!ids.length||spoken.getState().busy||batch.getState().running||useStore.getState().asrBusy)return;
   flushCutParams();
@@ -26,7 +31,7 @@ export async function runSpoken(ids:string[],rough=true){
   };
   const progress=(value:string)=>{label=value;spoken.setState({label:value,phase});};
   function check(){signal.throwIfAborted();if(project.getState().selected!==active)throw Error("选区已变化，本次任务停止");}
-  spoken.setState({busy:true,count:targets.length,scope:JSON.stringify([...ids].sort()),times:{},controller,label,error:""});
+  spoken.setState({applied:undefined,busy:true,count:targets.length,scope:JSON.stringify([...ids].sort()),times:{},controller,label,error:""});
   try{
     if(model){
       mark("预检");progress("模型预检");
@@ -34,29 +39,106 @@ export async function runSpoken(ids:string[],rough=true){
         const test=await checkedModel(config);check();if(!test.ok)throw Error(test.message);
       }
     }
-    for(const [i,target] of targets.entries()){
+    if(rough)for(const [i,target] of targets.entries()){
       mark("");check();spoken.setState({index:i+1});
       if(!project.getState().clips.some(c=>c.id===target.id&&c.plan===target.plan))throw Error("待处理片段已变化");
       if(active!==target.id){await selectClip(target.id,!!selection);active=target.id;check();}
       const prefix=`${i+1}/${targets.length} · `;
       if(!state().plan||state().error)throw Error(state().error||"片段未就绪");
-      if(rough&&!state().plan?.confirmedStage){
+      const current=state().plan!;
+      if(!current.confirmedStage&&!current.sourceRange&&!current.transcript&&!current.cuts.some(c=>c.kind==="manual"||!c.enabled)){
         mark("粗剪");progress(prefix+"波形粗剪");state().recompute();
         const draft=roughDraft(state().plan);
         if(draft&&roughStagePreview(draft).count && !await state().switchRoughStage())throw Error(state().error||"无法保存粗剪");
         check();
       }
+    }
+    const selectedTargets=project.getState().clips.filter(c=>ids.includes(c.id));
+    const analysisPlans=new Map<string,CutPlan>();
+    let fresh:ReturnType<typeof distributeRows>|undefined,engine="";
+    if(rough){
+      mark("转录");progress("连续主轨转录");
+      const baseline=signature(project.getState());
+      const spans=speechSpans(selectedTargets);
+      const {settings}=state();
+      const asr=await window.roughcut.transcribe({
+        timeline:spans.map(({path,start,end,rate,silent})=>({path,start,end,rate,silent})),
+        duration:spans.at(-1)?.to??0,language:settings.language||"auto",
+        whisperCli:settings.whisperCli||undefined,whisperModel:settings.whisperModel||undefined
+      });
+      check();
+      if(signature(project.getState())!==baseline)throw Error("工程已变化，请重新检查");
+      fresh=distributeRows(spans,asr.segments);
+      engine=asr.engine;
+    }
+    for(const [i,target] of selectedTargets.entries()){
+      check();
+      spoken.setState({index:i+1});
+      if(active!==target.id){await selectClip(target.id,!!selection);active=target.id;check();}
+      const prefix=`${i+1}/${targets.length} · `;
+      const base=state().plan;
+      if(!base)throw Error("片段未就绪");
+      let analysis=base;
+      if(fresh){
+        const segments=fresh.get(target.id)??[];
+        analysis={...base,transcript:{segments,engine,timingSource:"whisper",reviewedBy:null}};
+        if(model&&segments.length){
+          mark("字幕校对");progress(prefix+"字幕校对");
+          const response=await window.roughcut.proofread(state().session!.media.path,segments);
+          check();
+          analysis={...analysis,transcript:{...analysis.transcript!,proofread:true,boundaries:response.boundaries,
+            segments:segments.map(row=>({...row,captionFixes:response.fixes[row.id]??[]}))}};
+        }
+      }
       useStore.setState({asrError:null});
       const stages=[
         ["转录",()=>!!state().plan?.transcript,()=>state().runTranscribe(signal)],
-        ["字幕校对",()=>!model||!!state().plan?.transcript?.proofread,()=>state().runProofread(signal)],
-        ["语义审查",()=>!model||!!state().plan?.transcript?.reviewedBy,()=>state().runReview(signal)]
+        ["字幕校对",()=>!model||!!state().plan?.transcript?.proofread,()=>state().runProofread(signal)]
       ] as const;
-      for(const [name,done,run] of stages){
+      if(!fresh)for(const [name,done,run] of stages){
         if(done())continue;
         mark(name);progress(prefix+name);await run();check();if(state().asrError||!done())throw Error(state().asrError||"阶段未完成");
       }
+      const plan=fresh?analysis:state().plan!,tr=plan.transcript;
+      if(tr&&model){
+        const segments=tr.segments.map(s=>({...s,captionFixes:s.captionFixes?.map(f=>f.skippedByUser?f:{...f,accepted:true})}));
+        const boundaries=tr.boundaries?.map(m=>{
+          const i=segments.findIndex(s=>s.id===m.next),row=segments[i],left=segments[i-1];
+          if(Object.keys(tr.cueEdits??{}).some(key=>[m.previous,m.next].includes(Number(key.split("/")[0]))))return m;
+          if(m.accepted||!row||!left||left.id!==m.previous||row.dropped||left.dropped)return m;
+          const at=mergeBoundary(row,m.prefix);
+          return at!==undefined&&at>row.start&&at<=row.end&&plan.keepSegments.some(([a,b])=>left.end>a&&row.start>=a&&at<=b)?{...m,accepted:true,at}:m;
+        });
+        analysis={...plan,transcript:{...tr,segments,boundaries}};
+        if(!fresh)useStore.setState({plan:analysis});
+      }
+      if(fresh){
+        analysisPlans.set(target.id,analysis);
+        if(!base.transcript)useStore.setState({plan:analysis});
+      }
     }
+    if(model){
+      mark("语义审查");progress("语义审查");result.setState({rows:[],baseline:"",unified:false,report:undefined});
+      const reviewed=await reviewTogether(ids,check,progress,analysisPlans);check();
+      const before=project.getState();
+      if(signature(before)!==reviewed.baseline)throw Error("工程已变化，请重新检查");
+      const {next,count,accepted}=autoSpokenCuts(before,reviewed.rows.filter(r=>r.safe).map(r=>r.cut));
+      if(count){
+        const install=async(p:typeof before)=>{
+          const selected=project.getState().selected;
+          clearEditor();
+          project.setState({clips:p.clips,backgrounds:p.backgrounds,captionChanges:p.captionChanges});
+          if(selected)await selectClip(selected,true);
+        };
+        const previous=signature(before);
+        try{await install(next);}catch(error){await install(before);throw error;}
+        const completed=signature(project.getState());
+        recordEdit({valid:redo=>signature(project.getState())===(redo?previous:completed),apply:redo=>install(redo?next:before)});
+      }
+      spoken.setState({applied:count});
+      result.setState({rows:[],baseline:"",unified:true,report:{before,rows:reviewed.rows,accepted}});
+    }
+    project.setState({smoothSeams:true});
     progress(`已完成 ${targets.length} 段 · ${Math.max(1,Math.round((performance.now()-started)/1000))} 秒`);
   }catch(e){if(signal.aborted)progress("已取消");else spoken.setState({error:label+" · "+String(e)});}
   finally{

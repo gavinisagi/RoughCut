@@ -53,6 +53,6 @@ export function TrimWorkspace({multi}:{multi:string[]|null}) {
         resize(percent + (e.key === "ArrowLeft" ? 2 : -2));
       }}
     />
-    <InspectorDock onFloat={setFloating}>{multi?<SpokenCard/>:<ParamsPanel key={selected}/>}<div id="task-results"/></InspectorDock>
+    <InspectorDock onFloat={setFloating}>{multi?<SpokenCard/>:<ParamsPanel/>}<div id="task-results"/></InspectorDock>
   </div>;
 }

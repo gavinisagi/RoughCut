@@ -1,0 +1,3 @@
+- [x] Build continuous audio and map transcript times to clips.
+- [x] Use the new analysis on existing projects without replacing authored subtitles.
+- [x] Verify the desktop workflow and transcribe a copied edited timeline with Whisper.

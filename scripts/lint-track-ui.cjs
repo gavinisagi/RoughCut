@@ -147,7 +147,12 @@ async function inspect(win){
   await button("分割片段");
   await wait("document.querySelectorAll('.track-item').length===3 && !document.querySelector('.banner.loading')");
   const editMenu=require("electron").Menu.getApplicationMenu().items.find(item=>item.label==="Edit").submenu;
-  const history=async redo=>editMenu.items.find(item=>item.label===(redo?"Redo":"Undo")).click(undefined,win);
+  const history=async redo=>{
+    await wait("!document.querySelector('.delete-selection')");
+    // Synthetic dialog clicks do not restore focus to the timeline on every desktop.
+    await js("document.querySelector('.track-item:not(:disabled), .bg-block')?.focus()");
+    await editMenu.items.find(item=>item.label===(redo?"Redo":"Undo")).click(undefined,win);
+  };
   await history(false);await wait("document.querySelectorAll('.track-item').length===2");
   await history(true);await wait("document.querySelectorAll('.track-item').length===3");
   await js(`{const clips=document.querySelectorAll('.track-item'),d=new DataTransfer();
@@ -210,9 +215,20 @@ async function inspect(win){
   })()`);
   assert.equal(blankPaints,0,"preview cleared while waiting for the presenter frame");
   await button("平滑接缝");
-  await pointer(".bg-block",.3);await wait("!!document.querySelector('.bg-block[aria-pressed=true]') && !document.querySelector('.banner.loading')");await pointer(".track-ruler",.4);
-  await wait("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='分割片段'&&!b.disabled)");
+  await pointer(".bg-block",.3);await wait("!!document.querySelector('.bg-block[aria-pressed=true]') && !document.querySelector('.banner.loading')");const firstClip=await rect(".track-item"), rulerBox=await rect(".track-ruler");
+  const inside=(firstClip.x+firstClip.width/2-rulerBox.x)/rulerBox.width;
+  await pointer(".track-ruler",inside);
+  await wait("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='贯穿裁切'&&!b.disabled)");
   await wait("!!document.querySelector('.bg-block[aria-pressed=true]')");
+  await button("贯穿裁切");
+  const throughSplit="document.querySelectorAll('.bg-block').length===2 && document.querySelectorAll('.track-item').length===4 && !document.querySelector('.banner.loading')";
+  const restored="document.querySelectorAll('.bg-block').length===1 && document.querySelectorAll('.track-item').length===3 && !document.querySelector('.banner.loading')";
+  await wait(throughSplit);
+  await history(false);await wait(restored);
+  await history(true);await wait(throughSplit);
+  await history(false);await wait(restored);
+  console.log("PASS split both tracks and atomic undo/redo");
+  await pointer(".bg-block",.3);await pointer(".track-ruler",.4);
   await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'b',metaKey:true}))");
   await wait("document.querySelectorAll('.bg-block').length===2 && document.querySelectorAll('.track-item').length===3");
   await button("编辑主轨画面");
@@ -232,11 +248,20 @@ async function inspect(win){
   await deleteKey(".bg-block[aria-pressed=true]");
   await wait("!!document.querySelector('dialog[open]')");
   await js("document.querySelector('dialog .btn').click()");
+  await wait("!document.querySelector('.delete-selection')");
   assert.equal(await js("document.querySelectorAll('.bg-block').length"),2);
   await deleteKey(".bg-block[aria-pressed=true]");await button("确认删除");
   await wait("document.querySelectorAll('.bg-block').length===1");
   await history(false);await wait("document.querySelectorAll('.bg-block').length===2");
 
+  const secondStart=await js("parseFloat(document.querySelectorAll('.bg-block')[1].style.left)");
+  await pointer(".bg-block",.3);await button("移除背景");
+  assert.equal(await js("document.querySelector('dialog input[type=checkbox]').checked"),false);
+  await js("document.querySelector('dialog input[type=checkbox]').click()");await button("确认删除");
+  await wait("document.querySelectorAll('.bg-block').length===1");
+  assert(await js("parseFloat(document.querySelector('.bg-block').style.left)")<secondStart);
+  await history(false);await wait("document.querySelectorAll('.bg-block').length===2");
+  assert.equal(await js("parseFloat(document.querySelectorAll('.bg-block')[1].style.left)"),secondStart);
   await history(false);await wait("document.querySelectorAll('.bg-block').length===1");
   await history(true);await wait("document.querySelectorAll('.bg-block').length===2");
   await pointer(".track-item",.5);

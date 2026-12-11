@@ -15,6 +15,7 @@ export interface LlmConfig {
 }
 
 export interface VerdictItem {
+  anchor?: string;
   id: number;
   verdict: SegmentVerdict;
   reason: string;
@@ -118,7 +119,7 @@ export function parseVerdicts(raw: string, knownIds: Set<number>): VerdictItem[]
     const verdict = String(item.verdict) as SegmentVerdict;
     if (!knownIds.has(id)) continue;
     if (verdict !== "keep" && verdict !== "drop" && verdict !== "review") continue;
-    out.push({ id, verdict, reason: typeof item.reason === "string" ? item.reason : "" });
+    out.push({ id, verdict, ...(typeof item.anchor==="string"?{anchor:item.anchor}:{}), reason: typeof item.reason === "string" ? item.reason : "" });
   }
   return out;
 }

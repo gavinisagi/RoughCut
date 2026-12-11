@@ -1,0 +1,2 @@
+- [x] Add a bilingual timeline command and combined undo history.
+- [x] Add a desktop regression for splitting both tracks, undo and redo.

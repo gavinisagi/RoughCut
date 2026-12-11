@@ -20,7 +20,7 @@ export function parseCodexReview(raw: string, ids: Set<number>): VerdictItem[] {
         || typeof item.reason !== "string") {
       throw new Error("Codex review: invalid or duplicate segment verdict");
     }
-    result.push({ id: item.id, verdict: item.verdict, reason: item.reason });
+    result.push({ id: item.id, verdict: item.verdict, reason: item.reason, ...(typeof item.anchor==="string"?{anchor:item.anchor}:{}) });
   }
   if (remaining.size) throw new Error("Codex review: missing segment verdict");
   return result;

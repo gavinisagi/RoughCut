@@ -8,6 +8,9 @@ module.exports=async function checkFreeCaptions({js,wait,button,shot,saved,dir})
   for(const clip of fixture.clips)delete clip.plan.transcript;
   await require("./import-test-project.cjs")(js,dir,"captions.json",fixture);
   await js("Array.from(document.querySelectorAll('.spoken-tabs button')).find(b=>b.textContent==='字幕').click()");
+  await js("Array.from(document.querySelectorAll('summary')).find(el=>el.textContent==='口语词贯穿剪').click()");
+  assert(await js("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='采纳全部推荐').disabled"));
+  await shot("filler-through-cut");
   await button("添加字幕");
   const field=async(selector,value)=>{
     await js(`{const el=document.querySelector(${JSON.stringify(selector)});el.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event('input',{bubbles:true}));}`);

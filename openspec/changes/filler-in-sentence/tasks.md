@@ -1,0 +1,3 @@
+- [x] Retain untimed phrase hits and analyze within-cue speech.
+- [x] Guard audition-only results against full-window deletion.
+- [x] Test recovered clean edges, speech at the cut, missing timing and unrecognized voiced islands.
