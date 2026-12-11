@@ -15,13 +15,17 @@ The desktop one-click action SHALL preserve existing edits, confirm fresh rough 
 - **WHEN** a sentence or word can be removed without semantic loss
 - **THEN** waveform evidence determines the suggested boundaries and uncertain joins require audition
 
-### Requirement: Local character timing evidence
-The joint reviewer SHALL provide validated local forced-alignment evidence alongside Whisper transcription when the optional alignment model is installed.
+### Requirement: Semantic selection before alignment
+The joint reviewer SHALL first obtain explicit verbatim deletion anchors from one semantic review of corrected retained captions. Only selected locations SHALL undergo local forced alignment. Waveform checks SHALL decide recommendation or audition without a subsequent semantic model call.
 
-#### Scenario: Bound an audible phrase
-- **WHEN** a retained speech window has recognized Chinese text and usable aligned characters
-- **THEN** the model receives character-relative timestamps and candidate spacing, and a proposed phrase can use those boundaries subject to waveform checks
+#### Scenario: No semantic cut
+- **WHEN** the reviewer returns no concrete deletion
+- **THEN** the workflow performs zero forced alignments and displays no suggestions
 
-#### Scenario: Missing text or unavailable aligner
-- **WHEN** local transcription omits a sound or alignment is unavailable
-- **THEN** the reviewer retains its existing timing or audition fallback and never claims an aligned timestamp proves an omitted sound exists
+#### Scenario: Same location
+- **WHEN** multiple candidates describe overlapping parts of the same edit
+- **THEN** the inspector shows one decision at that location
+
+#### Scenario: Uncertain join
+- **WHEN** a selected phrase cannot be grounded or a boundary touches retained speech
+- **THEN** the location remains a single audition suggestion and an ungrounded range cannot be applied

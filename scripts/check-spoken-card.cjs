@@ -7,7 +7,7 @@ app.setPath("userData",path.join(dir,"profile"));app.disableHardwareAcceleration
 const input=path.join(dir,"speech.mp4"),saved=path.join(dir,"project.json");
 dialog.showOpenDialog=async()=>({canceled:false,filePaths:[input]});
 dialog.showSaveDialog=async()=>({canceled:false,filePath:saved});
-const calls=[];
+const calls=[];let jointPass=0;
 const healthMode=process.env.ROUGHCUT_MODEL_HEALTH==="1", probes=[];
 let resolveProbe;
 let codexPresent=true,codexPresentForBasic=false;
@@ -16,8 +16,8 @@ const handle=ipcMain.handle.bind(ipcMain);
 ipcMain.handle=(channel,callback)=>handle(channel,async(event,...args)=>{
   if(channel==="layout:preview")throw Error("Timeline preview invoked offline rendering");
   if(process.env.ROUGHCUT_JOINT_TEST&&channel==="asr:codex-available")return true;
-  if(channel==="filler:audio")return {text:"",words:[]};
-  if(channel==="filler:review"){calls.push(3);assert.ok(args[0].some(row=>JSON.parse(row.text).目标句==="hack hack!其"));return args[0].map(row=>({id:row.id,verdict:"keep",reason:""}));}
+  if(channel==="filler:audio"){assert.equal(calls.at(-1),3);calls.push(4);return {text:"",words:[]};}
+  if(channel==="speech:anchors"){calls.push(3);const selected=args[0].find(row=>row.text==="hack hack!其");assert.ok(selected);return jointPass++===0?[]:[{id:selected.id,anchor:"hack",reason:"Repeated word"}];}
   if(channel==="asr:codex-available")return healthMode?codexPresent:!!process.env.ROUGHCUT_AI_STATES||codexPresentForBasic;
   if(healthMode&&channel==="asr:test-llm"){
     probes.push(args[0]==="codex"?"codex":"http");
@@ -61,6 +61,7 @@ async function run(win){
      assert.ok(plan.confirmedStage&&plan.transcript.boundaries[0].accepted);
      assert.ok(JSON.parse(fs.readFileSync(saved)).smoothSeams);
      assert.equal(calls.filter(c=>c===3).length,1);
+     assert.equal(calls.filter(c=>c===4).length,i);
      assert.equal(calls.filter(c=>c===1).length,i===0?1:0);
      assert.equal(calls.filter(c=>c===2).length,i===0?1:0);
    }

@@ -28,7 +28,7 @@ import {
   exportCut,
   isAudioOnlyPath,
   proofread, codexExecutable, createSpokenReviewer,
-  codexReview,llmReview,
+  codexReview,llmReview,semanticAnchors,
   reviewTestSamples,
   testReviewSettings,
   normalizePlan,
@@ -305,6 +305,7 @@ void app.whenReady().then(async () => {
     return recomputeInstance(plan.input,analysis,params,plan);
   });
   ipcMain.handle("filler:audio",(_event,path,parts,recognize)=>fillerAudio(path,parts,recognize));
+  ipcMain.handle("speech:anchors",(_event,rows:SpeechSegment[],config:LlmConfig|"codex")=>semanticAnchors(rows,config,codexExecutable()));
   ipcMain.handle("filler:review",(_event,rows:SpeechSegment[],config:LlmConfig|"codex")=>{
     const instructions="句内逐字秒来自原音对齐，按片段源时钟相对句首计时，可用于选定精确的连续原话。仅供试听的范围覆盖上下文，不代表候选的精确起止。缺词时不能猜词。保留相邻词起音，连读时标 review。通读已校对的上下文，同时评估整句和句内词组。删除重说、废弃起句和无信息的口头填充。可从整句中另选任一冗余词组，用 anchor 返回目标句中的逐字原文；删除整句或完整候选时省略 anchor。若两个候选重叠，只推荐能保留完整意思的一个。保留指代、时序、强调及有意重复。去掉完整候选后自然且不损失信息则 drop，存疑 review，否则 keep。仅返回 JSON 数组，每项含 id、verdict、reason。不要生成切点。";
     return config==="codex"?codexReview(rows,{executable:codexExecutable(),instructions}):llmReview(rows,config,fetch,instructions);

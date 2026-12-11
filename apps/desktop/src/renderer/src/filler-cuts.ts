@@ -38,7 +38,7 @@ export function fillerCandidates(project:Project){
     });
   });
 }
-export type Filler=ReturnType<typeof fillerCandidates>[number] & {listenOnly?:boolean;timingSource?:string;alignedWords?:Word[]};
+export type Filler=ReturnType<typeof fillerCandidates>[number] & {listenOnly?:boolean;timingSource?:string;cueOrigin?:string;joinedAudio?:ReturnType<typeof originalParts>};
 export function quietEdge(peaks:ArrayLike<number>,hop:number,time:number){
   const frame=Math.round(time/hop);
   if(frame<1 || (frame+2)*2>peaks.length)return false;
@@ -241,7 +241,7 @@ export function sentenceCandidates(project:Project,ids:string[]):Filler[]{
     return cues.flatMap((cue,i)=>{
       const original=originalParts(plan,[[cue.start,cue.end]],clip.speeds);
       if(!original.length)return [];
-      return [{clip:clip.id,start:cue.start,end:cue.end,a:base+toOutput(parts,cue.start),b:base+toOutput(parts,cue.end),
+      return [{clip:clip.id,cueOrigin:JSON.stringify([clip.captionOrigin??clip.id,cue.id]),start:cue.start,end:cue.end,a:base+toOutput(parts,cue.start),b:base+toOutput(parts,cue.end),
         phrase:cue.text,sentence:cue.text,context:cues.slice(Math.max(0,i-2),i+3).map(c=>c.text).join(" / "),
         path:plan.confirmedStage?.original??plan.input.path,left:original[0].start,right:original.at(-1)!.end,
         continuous:original.length===1&&original[0].rate===1&&plan.keepSegments.some(([a,b])=>a<=cue.start&&b>=cue.end),
@@ -259,30 +259,4 @@ export function resolveEdges(c:Filler,peaks:ArrayLike<number>,hop:number):Filler
   }
   const l=shift(c.left,c.leftSpace,-1),r=shift(c.right,c.rightSpace,1);
   return {...c,left:c.left+l,start:c.start+l,a:c.a+l,right:c.right+r,end:c.end+r,b:c.b+r};
-}
-
-export function locateAnchor(project:Project,c:Filler,anchor:string):Filler{
-  if(anchor===c.phrase)return c;
-  const uncertain={...c,phrase:anchor,listenOnly:true};
-  const clip=project.clips.find(clip=>clip.id===c.clip),plan=clip?.plan;
-  if(!plan||c.sentence!==c.phrase||!c.sentence.includes(anchor)||!anchor.trim())return uncertain;
-  const words=c.alignedWords?.length?c.alignedWords:plan.transcript?.segments.flatMap(row=>row.words??[]).filter(w=>w.start>=c.start&&w.end<=c.end)??[];
-  const matches:Filler[]=[];
-  for(let i=0;i<words.length;i++){
-    let text="";
-    for(let j=i;j<words.length;j++){
-      text+=words[j].text;
-      if(!anchor.startsWith(text))break;
-      if(text!==anchor)continue;
-      const start=words[i].start,end=words[j].end,parts=speedParts(plan.keepSegments,clip.speeds);
-      const original=originalParts(plan,[[start,end]],clip.speeds);
-      if(original.length!==1)break;
-      const offset=c.a-toOutput(parts,c.start);
-      matches.push({...c,phrase:anchor,start,end,a:offset+toOutput(parts,start),b:offset+toOutput(parts,end),
-        left:original[0].start,right:original[0].end,leftSpace:i?start-words[i-1].end:c.leftSpace,
-        rightSpace:j+1<words.length?words[j+1].start-end:c.rightSpace});
-      break;
-    }
-  }
-  return matches.length===1?matches[0]:uncertain;
 }
