@@ -58,7 +58,7 @@ export function JointReview({ids}:{ids:string[]}){
       await player.current.play();
     }catch(error){setMessage(String(error));}finally{setBusy(false);}
   }
-  return <details open><summary>{t("句子与口语词审查")}</summary>
+  return <details open><summary>{t("句子审查")}</summary>
     {report&&<section aria-label={en?"Edit record":"剪辑记录"}>
       <p>{en?"Automatically cut":"已自动剪除"} {report.accepted.length} {en?"":"处"}</p>
       {report.rows.map(row=><div key={row.cut.clip+":"+row.cut.a+":"+row.cut.phrase}>

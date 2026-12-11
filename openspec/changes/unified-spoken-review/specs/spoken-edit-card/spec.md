@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Ordered one-click spoken edit
-The desktop one-click action SHALL preserve existing edits, confirm fresh rough cuts, adopt applicable spelling and boundary corrections, review retained sentences and fillers together, then enable audio seam smoothing. The desktop one-click action SHALL automatically apply eligible semantic removals as one undoable edit.
+The desktop one-click action SHALL preserve existing edits, confirm fresh rough cuts, adopt applicable spelling and boundary corrections, review retained sentences, then enable audio seam smoothing. The desktop one-click action SHALL automatically apply eligible semantic removals as one undoable edit.
 
 #### Scenario: Correct before review
 - **WHEN** a transcription contains a correctable word or mergeable boundary
@@ -12,11 +12,11 @@ The desktop one-click action SHALL preserve existing edits, confirm fresh rough 
 - **THEN** the quick action transcribes the audio again even with a saved transcript, runs configured proofreading again, then reviews retained speech and leaves those edits intact
 
 #### Scenario: Judge a cut
-- **WHEN** a sentence or word can be removed without semantic loss
+- **WHEN** a complete sentence or abandoned start can be removed without semantic loss
 - **THEN** waveform evidence determines the suggested boundaries and uncertain joins are retained
 
 ### Requirement: Semantic selection before alignment
-The joint reviewer SHALL first obtain explicit verbatim deletion anchors from one semantic review of corrected retained captions. Only selected locations SHALL undergo a check against available transcript word times. Waveform checks SHALL decide recommendation or audition without a subsequent semantic model call.
+The joint reviewer SHALL first obtain explicit complete-row deletion anchors from one semantic review of corrected retained captions. Only selected locations SHALL undergo a check against available transcript word times. Waveform checks SHALL decide recommendation or audition without a subsequent semantic model call.
 
 #### Scenario: No semantic cut
 - **WHEN** the reviewer returns no concrete deletion

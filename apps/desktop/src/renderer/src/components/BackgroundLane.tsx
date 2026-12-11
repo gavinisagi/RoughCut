@@ -1,8 +1,8 @@
-import {backgroundParts,toOutput} from "@roughcut/core/pure";
+import {backgroundParts,toOutput,toSource} from "@roughcut/core/pure";
 import {batch} from "../batch-edit";
 import {timelineHistory,restoreEdit} from "../timeline-history";
 import {t} from "../interface-language";
-import {useRef} from "react";
+import {useEffect,useRef,useState} from "react";
 import {clipEnd} from "@roughcut/core/pure";
 import {bg,blocks,toggleRecordingLinks,editPresenter,insertBackground,commitBlock,locate,trackEnd,type Block} from "../background";
 import {project} from "../project";
@@ -16,6 +16,22 @@ export function BackgroundLane({scale,cursor,onRemove}:{scale:number;cursor:numb
   const lane=useRef<HTMLDivElement>(null);
   const drag=useRef<{block:Block;x:number;mode:string}|null>(null);
   const items=blocks();
+  const videos=JSON.stringify([...new Set(items.concat(pending?[pending.block]:[]).filter(b=>b.kind==="video").map(b=>b.path))].sort());
+  const [posters,setPosters]=useState<Record<string,{urls:string[];interval:number}>>({});
+  useEffect(()=>{
+    let active=true;
+    const urls:string[]=[];
+    setPosters({});
+    for(const path of JSON.parse(videos) as string[]){
+      void window.roughcut.trackOverview(path,"coarse").then(result=>{
+        if(!active)return;
+        const frames=result.frames.map(bytes=>URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:"image/jpeg"})));
+        urls.push(...frames);
+        setPosters(previous=>({...previous,[path]:{urls:frames,interval:result.interval}}));
+      }).catch(()=>{});
+    }
+    return ()=>{active=false;urls.forEach(url=>URL.revokeObjectURL(url));};
+  },[videos]);
   const time=(x:number)=>Math.max(0,(x-lane.current!.getBoundingClientRect().left)/scale);
   const anchor=useRef<string|null>(null);
   const active=items.find(b=>b.id===selected);
@@ -42,8 +58,14 @@ export function BackgroundLane({scale,cursor,onRemove}:{scale:number;cursor:numb
     {active&&!pending&&<small className="bg-selection-hint">{t("⌘/Ctrl 点选，Shift 连选背景片段")}</small>}</div>
     {[...items,...(pending&&!pending.original?[pending.block]:[])].map(item=>{
       const b=draft?.id===item.id?draft:item;
+      const poster=posters[b.path];
+      const time=b.from+toSource(backgroundParts(b),b.offset??0);
+      const thumbnail=poster?.urls[Math.min(poster.urls.length-1,Math.floor(time/poster.interval))];
+      const parts=backgroundParts(b);
+      const seams=(b.cuts??[]).map(([a])=>toOutput(parts,a)-(b.offset??0))
+        .filter(time=>time>0&&time<clipEnd(b)-b.start);
       return <button key={item.id+"-"+item.start} className="bg-block" aria-pressed={selected===b.id||group.includes(b.id)} disabled={!!pending}
-        style={{left:b.start*scale,width:Math.max(3,(clipEnd(b)-b.start)*scale)}} title={basename(b.path)+" · "+t("⌘/Ctrl 点选，Shift 连选背景片段")}
+        style={{left:b.start*scale,width:(clipEnd(b)-b.start)*scale}} title={basename(b.path)+" · "+t("⌘/Ctrl 点选，Shift 连选背景片段")}
         onPointerDown={e=>{
           if(e.shiftKey||e.ctrlKey||e.metaKey){
             e.preventDefault();useStore.getState().stopPlayback();batch.setState({selection:null});
@@ -63,7 +85,7 @@ export function BackgroundLane({scale,cursor,onRemove}:{scale:number;cursor:numb
           const delta=(e.clientX-d.x)/scale;if(Math.abs(delta*scale)<2)return;
           const v=d.block,end=clipEnd(v),length=end-v.start,offset=v.offset??0;
           const min=Math.max(0,...items.filter(x=>clipEnd(x)<=v.start+.000001).map(clipEnd));
-          const max=Math.min(trackEnd(),...items.filter(x=>x.start>=end-.000001).map(x=>x.start));
+          const max=Math.min(v.kind==="image"?trackEnd():Infinity,...items.filter(x=>x.start>=end-.000001).map(x=>x.start));
           const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
           const snap=(n:number)=>[cursor,min,max].find(t=>Math.abs(t-n)*scale<5)??n;
           let next:Block;
@@ -75,7 +97,7 @@ export function BackgroundLane({scale,cursor,onRemove}:{scale:number;cursor:numb
           bg.setState({draft:next});}}
         onPointerCancel={()=>{drag.current=null;bg.setState({draft:null});}}
         onPointerUp={()=>{const v=bg.getState().draft;if(v&&drag.current)commitBlock(drag.current.block,v);drag.current=null;}}>
-        <i data-edge="left"/>{b.kind==="image"?<img alt="" src={"rcmedia://media/"+encodeURIComponent(b.path)}/>:<video muted playsInline preload="metadata" onLoadedMetadata={e=>{e.currentTarget.currentTime=b.from+(b.offset??0)+.001;}} src={"rcmedia://media/"+encodeURIComponent(b.path)}/>} {pending?.block===item?t("待圈选 · "):""}{b.recordingId?"↔ ":""}{basename(b.path)}<i data-edge="right"/></button>;
+        <i data-edge="left"/>{seams.map(time=><span key={time} aria-hidden="true" className="bg-auto-seam" style={{left:time*scale}}/>)}{b.kind==="image"?<img alt="" src={"rcmedia://media/"+encodeURIComponent(b.path)}/>:thumbnail?<img alt="" src={thumbnail}/>:null} {pending?.block===item?t("待圈选 · "):""}{b.recordingId?"↔ ":""}{basename(b.path)}<i data-edge="right"/></button>;
     })}
   </div>;
 }

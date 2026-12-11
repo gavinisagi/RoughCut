@@ -307,10 +307,6 @@ void app.whenReady().then(async () => {
   });
   ipcMain.handle("filler:audio",(_event,path,parts,recognize)=>fillerAudio(path,parts,recognize));
   ipcMain.handle("speech:anchors",(_event,rows:SpeechSegment[],config:LlmConfig|"codex")=>semanticAnchors(rows,config,codexExecutable()));
-  ipcMain.handle("filler:review",(_event,rows:SpeechSegment[],config:LlmConfig|"codex")=>{
-    const instructions="通读已校对的上下文，同时评估整句和句内词组。删除重说、废弃起句和无信息的口头填充。可从整句中另选任一冗余词组，用 anchor 返回目标句中的逐字原文；删除整句或完整候选时省略 anchor。若两个候选重叠，只推荐能保留完整意思的一个。保留指代、时序、强调及有意重复。去掉完整候选后自然且不损失信息则 drop，存疑 review，否则 keep。仅返回 JSON 数组，每项含 id、verdict、reason。不要生成切点。";
-    return config==="codex"?codexReview(rows,{executable:codexExecutable(),instructions}):llmReview(rows,config,fetch,instructions);
-  });
   ipcMain.handle("project:overview", (_e,path:string,level:"wave"|"coarse"|"detail")=>trackOverview(path,level));
   ipcMain.handle("project:probe", (_e,path:string)=>sourceData(path).media);
   ipcMain.handle("project:render", async (_e, clips:RenderClip[], output?:string,options?:Parameters<typeof renderProject>[3])=>{

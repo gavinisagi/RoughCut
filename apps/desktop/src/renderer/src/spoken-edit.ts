@@ -49,7 +49,7 @@ export async function runSpoken(ids:string[],rough=true){
       if(!current.confirmedStage&&!current.sourceRange&&!current.transcript&&!current.cuts.some(c=>c.kind==="manual"||!c.enabled)){
         mark("粗剪");progress(prefix+"波形粗剪");state().recompute();
         const draft=roughDraft(state().plan);
-        if(draft&&roughStagePreview(draft).count && !await state().switchRoughStage())throw Error(state().error||"无法保存粗剪");
+        if(draft&&roughStagePreview(draft).count && !await state().switchRoughStage(undefined,true))throw Error(state().error||"无法保存粗剪");
         check();
       }
     }
@@ -127,7 +127,7 @@ export async function runSpoken(ids:string[],rough=true){
         const install=async(p:typeof before)=>{
           const selected=project.getState().selected;
           clearEditor();
-          project.setState({clips:p.clips,backgrounds:p.backgrounds,captionChanges:p.captionChanges});
+          project.setState({clips:p.clips,backgrounds:p.backgrounds,recordingLinks:p.recordingLinks,captionChanges:p.captionChanges});
           if(selected)await selectClip(selected,true);
         };
         const previous=signature(before);

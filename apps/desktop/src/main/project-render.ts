@@ -3,11 +3,17 @@ import {mkdtemp,writeFile,rm,rename} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join,resolve,dirname} from "node:path";
 import {randomUUID} from "node:crypto";
-import {exportCut,runFfmpeg,probeMedia,assertPlan,normalizePlan,type CutPlan,type ExportOptions} from "@roughcut/core";
+import {presenterGraph,validateLayout,exportCut,runFfmpeg,probeMedia,assertPlan,normalizePlan,type CutPlan,type ExportOptions} from "@roughcut/core";
 
 export interface RenderClip {speeds?:SpeedRange[];seamCurves?:ExportOptions["seamCurves"]; plan:CutPlan; presenter?:ExportOptions["presenter"]; captionImages?:ExportOptions["captionImages"]}
-export async function renderProject(input:RenderClip[],output:string,progress:(ratio:number)=>void, options:{crf?:number;preset?:string;audioOutput?:string}={}) {
-  const {crf=18,preset="veryfast",audioOutput}=options;
+export type TrackRenderOptions={crf?:number;preset?:string;audioOutput?:string;tail?:{duration:number;layout:NonNullable<ExportOptions["presenter"]>}};
+export async function renderProject(input:RenderClip[],output:string,progress:(ratio:number)=>void, options:TrackRenderOptions={}) {
+  const {crf=18,preset="veryfast",audioOutput,tail}=options;
+  if(tail){
+    if(!Number.isFinite(tail.duration)||tail.duration<=0)throw Error("背景尾段时长无效");
+    validateLayout(tail.layout,tail.duration);
+    if(tail.layout.clips.some(b=>[output,audioOutput].some(p=>p&&resolve(p)===resolve(b.path))))throw Error("请选择与素材不同的输出文件");
+  }
   if(!Number.isInteger(crf)||crf<0||crf>51||!["veryfast","fast","medium"].includes(preset))throw Error("无效的编码设置");
   if(audioOutput&&resolve(audioOutput)===resolve(output))throw Error("请选择不同的音频输出路径");
   const clips=input.map(c=>({...c,plan:normalizePlan(assertPlan(c.plan))})).filter(c=>c.plan.keepSegments.length);
@@ -19,7 +25,7 @@ export async function renderProject(input:RenderClip[],output:string,progress:(r
     const video=clips.find(c=>c.plan.input.video)?.plan.input.video;
     const w=2*Math.ceil((video?.width??1280)/2),h=2*Math.ceil((video?.height??720)/2);
     const files=[];
-    const total=clips.reduce((n,c)=>n+clipDuration(c),0);
+    const total=clips.reduce((n,c)=>n+clipDuration(c),tail?.duration??0);
     let completed=0,last=0;
     const finalWeight=audioOutput?0.96:0.99;
     function report(ratio:number){last=Math.max(last,Math.min(.994,ratio));progress(last);}
@@ -45,6 +51,18 @@ export async function renderProject(input:RenderClip[],output:string,progress:(r
       }
       files.push("file "+name+"\nduration "+duration);
       completed+=duration;
+    }
+    if(tail){
+      const graph=presenterGraph(tail.layout,{...video!,width:w,height:h,fps:30},tail.duration,true);
+      const script=join(dir,"tail.ffscript");
+      await writeFile(script,"[0:v]setpts=PTS-STARTPTS[vout];"+graph.script);
+      await runFfmpeg(["-f","lavfi","-i",`color=s=${w}x${h}:r=30`,...graph.args,
+        "-f","lavfi","-i","anullsrc=r=48000:cl=stereo","-filter_complex_threads","1",
+        "-filter_complex_script",script,"-map","[composed]","-map",`${graph.inputCount+1}:a`,
+        "-t",String(tail.duration),"-c:v","libx264","-preset",preset,"-crf",String(crf),"-pix_fmt","yuv420p",
+        "-c:a","aac","-ar","48000","-ac","2",join(dir,"tail.mp4")],
+        {expectedDurationSec:tail.duration,onProgress:r=>report(finalWeight*(completed+r*tail.duration)/total)});
+      files.push("file tail.mp4\nduration "+tail.duration);
     }
     const manifest=join(dir,"track.txt");
     await writeFile(manifest,files.join("\n"));

@@ -8,7 +8,7 @@ import {perform} from "../project-actions";
 import {BatchPresenter} from "./BatchPresenter";
 import {PresenterCanvas} from "./PresenterCanvas";
 
-export function BackgroundMonitor({plan,source,time,output,playing,mainRate}:{mainRate:number;plan:CutPlan;source:string;time:number;output:number;playing:boolean}){
+export function BackgroundMonitor({plan,source,time,output,playing,mainRate}:{mainRate:number;plan:CutPlan;source?:string;time:number;output:number;playing:boolean}){
   const {pending,selected,draft,layer,group,placing}=bg(),{backgrounds}=project();
   const [drawn,setDrawn]=useState(false);
   useEffect(()=>{setDrawn(!!pending?.original);
@@ -27,18 +27,18 @@ export function BackgroundMonitor({plan,source,time,output,playing,mainRate}:{ma
     element.src="rcmedia://media/"+encodeURIComponent(upcoming);
     return ()=>{element.removeAttribute("src");if(element instanceof HTMLVideoElement)element.load();};
   },[upcoming]);
-  if(!block||!plan.input.video)return null;
+  if(!block||(!plan.input.video&&source))return null;
   const circle=block.circle??defaultLayout().circle;
-  const edit=group.length<2&&!playing&&!pending&&!!original;
+  const edit=!!source&&group.length<2&&!playing&&!pending&&!!original;
   let backgroundTime=block.from+toSource(backgroundParts(block),output-block.start+(block.offset??0));
   let movieRate=backgroundParts(block).find(p=>backgroundTime-block.from>=p.start&&backgroundTime-block.from<p.end)?.rate??1;
   for(const h of [...block.holds].sort((a,b)=>a.at-b.at)){if(backgroundTime<=h.at)break;if(backgroundTime<h.at+h.extra){backgroundTime=h.at;movieRate=0;break;}backgroundTime-=h.extra;}
-  return <div className="bg-monitor"><PresenterCanvas width={plan.input.video.width} height={plan.input.video.height} source={source} time={time}
+  return <div className="bg-monitor"><PresenterCanvas width={plan.input.video?.width??1280} height={plan.input.video?.height??720} source={source} time={time}
     mainRate={mainRate} movieRate={movieRate} cropDrawn={drawn} playing={playing} background={pending?undefined:block} backgroundTime={Math.min(block.to,backgroundTime)} circle={circle}
     onChange={pending?c=>{setDrawn(true);bg.setState({pending:{...pending,block:{...block,circle:c}}});}:edit&&layer==="circle"?c=>bg.setState({draft:{...block,circle:c}}):undefined}
     onFrameChange={edit&&layer==="background"?f=>bg.setState({draft:{...block,framing:f}}):undefined}
     onFinish={()=>{const v=bg.getState().draft;if(v&&original)commitBlock(original,v);}}/>
-    {placing&&original&&group.length>1&&<BatchPresenter block={original} video={plan.input.video} source={source}
+    {source&&plan.input.video&&placing&&original&&group.length>1&&<BatchPresenter block={original} video={plan.input.video} source={source}
       time={time} backgroundTime={Math.min(block.to,backgroundTime)} ids={group}/>}
     {pending?<div className="bg-monitor-tools"><strong>{t("圈选人像")}</strong><span>{t(pending.original?"拖动选区移动取景，拖动边缘缩放，或在空白处重新圈选":"从脸部中心向外拖动")}</span>
       <button onClick={()=>perform(cancelBackground())}>{t("取消")}</button><button disabled={!drawn} onClick={()=>commitBlock(pending.original??null,pending.block)}>{t("确认人像")}</button></div>:

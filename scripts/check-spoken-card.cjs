@@ -17,7 +17,7 @@ ipcMain.handle=(channel,callback)=>handle(channel,async(event,...args)=>{
   if(channel==="layout:preview")throw Error("Timeline preview invoked offline rendering");
   if(process.env.ROUGHCUT_JOINT_TEST&&channel==="asr:codex-available")return true;
   if(channel==="filler:audio"){assert.equal(calls.at(-1),3);calls.push(4);return {text:"",words:[]};}
-  if(channel==="speech:anchors"){calls.push(3);const selected=args[0].find(row=>row.text==="hack hack!其");assert.ok(selected);return jointPass++===0?[]:[{id:selected.id,anchor:"hack",reason:"Repeated word"}];}
+  if(channel==="speech:anchors"){calls.push(3);const selected=args[0].find(row=>row.text==="hack hack!其");assert.ok(selected);return jointPass++===0?[]:[{id:selected.id,anchor:selected.text,reason:"Repeated word"}];}
   if(channel==="asr:codex-available")return healthMode?codexPresent:!!process.env.ROUGHCUT_AI_STATES||codexPresentForBasic;
   if(healthMode&&channel==="asr:test-llm"){
     probes.push(args[0]==="codex"?"codex":"http");

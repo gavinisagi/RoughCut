@@ -1,3 +1,4 @@
+import {backgroundTail} from "../background-tail";
 import {clipDuration,speedParts,toOutput} from "@roughcut/core/pure";
 import {loadLayout} from "../presenter-storage";
 import {t} from "../interface-language";
@@ -33,8 +34,26 @@ export function VideoPane() {
   const sourceClock=playMode==="raw"||currentIndex<0;
   const parts=speedParts(plan?.keepSegments??[],clips[currentIndex]?.speeds);
   const rate=sourceClock?1:parts.find(p=>p.start<=playhead&&playhead<p.end)?.rate??1;
-  const currentTime=sourceClock?playhead:clips.slice(0,currentIndex).reduce((sum,clip)=>sum+duration(clip),0)+toOutput(parts,playhead);
-  const totalTime=sourceClock?session?.media.durationSec??0:clips.reduce((sum,clip)=>sum+duration(clip),0);
+  const tail=backgroundTail();
+  const backgrounds=project(p=>p.backgrounds);
+  const currentTime=tail.time??(sourceClock?playhead:clips.slice(0,currentIndex).reduce((sum,clip)=>sum+duration(clip),0)+toOutput(parts,playhead));
+  const mainEnd=clips.reduce((sum,clip)=>sum+duration(clip),0);
+  const totalTime=sourceClock&&tail.time===null?session?.media.durationSec??0:Math.max(mainEnd,...backgrounds.filter(b=>!b.disabled).map(clipEnd));
+  useEffect(()=>{
+    if(tail.time!==null&&(totalTime<=mainEnd||tail.time<mainEnd))backgroundTail.setState({time:null,playing:false});
+  },[tail.time,totalTime,mainEnd]);
+  useEffect(()=>{
+    if(!tail.playing)return;
+    let previous=performance.now(),frame=0;
+    const advance=(now:number)=>{
+      const time=(backgroundTail.getState().time??mainEnd)+(now-previous)/1000;
+      previous=now;
+      if(time>=totalTime){backgroundTail.setState({time:Math.max(mainEnd,totalTime-1e-7),playing:false});return;}
+      backgroundTail.setState({time});frame=requestAnimationFrame(advance);
+    };
+    frame=requestAnimationFrame(advance);
+    return ()=>cancelAnimationFrame(frame);
+  },[tail.playing,mainEnd,totalTime]);
   const [volume,setVolume]=useState(engine.volume);
   const lastVolume=useRef(1);
   function changeVolume(value:number){
@@ -68,7 +87,7 @@ export function VideoPane() {
   const editing = useStore(s => s.presenterOpen);
   const selection = useStore(s => s.selection);
   const showComposition=false;
-  const playing = playMode !== "idle";
+  const playing = playMode !== "idle" || tail.playing;
 
   // True only while the <video> is showing the frame we asked for. During
   // seeks / loading, the thumbnail canvas underneath provides instant
@@ -158,7 +177,8 @@ export function VideoPane() {
             }}
           />
         )}
-        {videoUrl&&plan?.input.video&&playMode!=="raw"&&<BackgroundMonitor mainRate={rate} plan={plan} source={videoUrl} time={mediaTime} output={currentTime} playing={playing}/>}
+        {plan&&tail.time!==null&&<div style={{position:"absolute",inset:0,background:"black"}}><BackgroundMonitor mainRate={1} plan={plan} time={0} output={currentTime} playing={tail.playing}/></div>}
+        {tail.time===null&&videoUrl&&plan?.input.video&&playMode!=="raw"&&<BackgroundMonitor mainRate={rate} plan={plan} source={videoUrl} time={mediaTime} output={currentTime} playing={playing}/>}
         {!showComposition && showPlaceholder && (
           <div className="video-placeholder">
             {hasVideoTrack ? (
@@ -173,7 +193,7 @@ export function VideoPane() {
             )}
           </div>
         )}
-        {subtitles && <SubtitleOverlay settings={subtitleSettings} />}
+        {tail.time===null && subtitles && <SubtitleOverlay settings={subtitleSettings} />}
       </div>
       {editing && plan && <PresenterEditor key={plan.input.path} plan={plan}
         selection={selection} source={videoUrl ?? session!.originalVideoUrl!}
@@ -218,7 +238,7 @@ export function VideoPane() {
             onClick={() => {
               if (!plan?.transcript) { setActiveTab("review"); return; }
               setSubtitles(!subtitles);
-            }}>{subtitles && plan?.transcript ? t("隐藏字幕") : t("显示字幕")}</button>
+            }}>{tail.time===null && subtitles && plan?.transcript ? t("隐藏字幕") : t("显示字幕")}</button>
           <button
             className="btn small"
             onClick={() => (playMode === "raw" ? stopPlayback() : playRaw())}

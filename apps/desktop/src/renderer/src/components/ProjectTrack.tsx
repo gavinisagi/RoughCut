@@ -1,3 +1,5 @@
+import {backgroundTail} from "../background-tail";
+import {locate as locateBackground} from "../background";
 import {backgroundParts,type SpeedRange,clipDuration,speedParts,toOutput,toSource} from "@roughcut/core/pure";
 import {bg,deleteBackground,splitBackground} from "../background";
 import {clipEnd} from "@roughcut/core/pure";
@@ -63,7 +65,11 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
     return ()=>observer.disconnect();
   },[]);
   const durations=clips.map(c=>c.plan?clipDuration(c):assets.find(a=>a.id===c.asset)!.media.durationSec);
-  const total=durations.reduce((sum,d)=>sum+d,0);
+  const mainEnd=durations.reduce((sum,d)=>sum+d,0);
+  const backgrounds=project(s=>s.backgrounds);
+  const draftBackground=bg(s=>s.draft);
+  const tailTime=backgroundTail(s=>s.time);
+  const total=Math.max(mainEnd,...backgrounds.filter(b=>!b.disabled).map(clipEnd));
   const [scaleOverride,setScale]=useState<number|null>(null);
   const pixelsPerSecond=scaleOverride??(total>0?Math.max(.05,Math.min(1200,(width-8)/(total+dragDuration))):24);
 
@@ -110,7 +116,7 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
     } else if(clip) moveClip(clip,before);
   }
   const caretIndex=clips.findIndex(c=>c.id===caret);
-  const insertion=caretIndex<0?total:durations.slice(0,caretIndex).reduce((sum,d)=>sum+d,0);
+  const insertion=caretIndex<0?mainEnd:durations.slice(0,caretIndex).reduce((sum,d)=>sum+d,0);
   const selectedIndex=clips.findIndex(c=>c.id===selected);
   const currentPlan=clips[selectedIndex]?.plan;
   const loadedId=useStore(s=>s.installedClipId);
@@ -119,7 +125,7 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
   const clipParts=speedParts(loaded?.plan?.keepSegments??[],loaded?.speeds);
   const realOffset=toOutput(clipParts,sourceTime);
   const offset=currentPlan?.keepSegments.reduce((sum,[a,b])=>sum+Math.max(0,Math.min(b,sourceTime)-a),0)??0;
-  const cursor=durations.slice(0,Math.max(0,loadedIndex)).reduce((sum,d)=>sum+d,0)+realOffset;
+  const cursor=tailTime??(durations.slice(0,Math.max(0,loadedIndex)).reduce((sum,d)=>sum+d,0)+realOffset);
   const multiBg=bg(s=>s.group.length>1);
   const backgroundId=bg(s=>s.selected);
   const background=project(s=>s.backgrounds.find(b=>b.id===backgroundId));
@@ -177,6 +183,8 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
     if(busy || !clips.length)return;
     const el=viewport.current!;
     let time=Math.max(0,Math.min(total,(x-el.getBoundingClientRect().left-el.clientLeft+el.scrollLeft)/pixelsPerSecond));
+    if(time>=mainEnd&&total>mainEnd){await locateBackground(Math.min(time,total-1e-7));return;}
+    backgroundTail.setState({time:null,playing:false});
     let i=0;
     while(i<clips.length-1 && time>=durations[i])time-=durations[i++];
     const clip=clips[i];
@@ -203,7 +211,7 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
         else perform(deleteSelectedClips(targets.ids));deletion.current?.close();
       }}>{t("确认删除")}</button></div></dialog>}
     <div className="project-row"><strong title={t("⌘/Ctrl 单击多选，Shift 单击连续选择")}>{backgroundId?t("背景轨"):selectedClips(picked.length,true)}</strong><div ref={viewport} onScroll={e=>setScroll(e.currentTarget.scrollLeft)} className="track-clips" onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setCaret(null);}} onDragOver={e=>{e.preventDefault();if(e.target===e.currentTarget)setCaret("end");}} onDrop={e=>drop(e)} onDragEnd={()=>setCaret(null)}>
-    <div className="track-sheet" style={{backgroundSize:(tick*pixelsPerSecond)+"px 100%",width:Math.max(width,total*pixelsPerSecond,(caret?insertion+dragDuration:0)*pixelsPerSecond)}}
+    <div className="track-sheet" style={{backgroundSize:(tick*pixelsPerSecond)+"px 100%",width:Math.max(width,total*pixelsPerSecond,draftBackground?clipEnd(draftBackground)*pixelsPerSecond:0,(caret?insertion+dragDuration:0)*pixelsPerSecond)}}
       onDragOver={e=>{if(e.target===e.currentTarget){e.preventDefault();setCaret("end");}}}>
     <div className="track-ruler" style={{backgroundSize:(tick*pixelsPerSecond/5)+"px 5px"}} title={t("点击或拖动定位 · 滚轮缩放")} aria-label={t("每格 ")+tick+t(" 秒")}
       onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);perform(locate(e.clientX));}}
@@ -218,7 +226,7 @@ export function ProjectTrack({dragAssets}:{dragAssets:string[]}) {
       const a=assets.find(a=>a.id===c.asset)!;
       const start=end;end+=c.plan?clipDuration(c):a.media.durationSec;
       const edge=(e:DragEvent)=>e.clientX>e.currentTarget.getBoundingClientRect().left+e.currentTarget.clientWidth/2?clips[i+1]?.id:c.id;
-      return <Fragment key={c.id}><button title={basename(a.media.path)+" · "+fmtTime(end-start)} style={{width:Math.max(1,(end-start)*pixelsPerSecond),left:start*pixelsPerSecond}} key={c.id} onContextMenu={e=>{e.preventDefault();bg.setState({selected:null});setPickedMain(c.id);perform(single(c.id));setMenu({id:c.id,x:Math.min(e.clientX,innerWidth-190),y:Math.min(e.clientY,innerHeight-126)});}} disabled={busy} draggable={!busy && !selection} aria-pressed={!backgroundId && (selection?picked.includes(c.id):c.id===mainTarget)} className={"track-item "+(caret===c.id?"insert-before":"")} onDragOver={e=>{e.preventDefault();setCaret(edge(e)??"end");}} onDrop={e=>drop(e,edge(e))} onDragStart={e=>{drag(e,"clip",c.id);setDraggingClip(true);}} onClick={e=>{bg.setState({selected:null});setPickedMain(c.id);if(e.metaKey||e.ctrlKey||e.shiftKey)chooseClip(c.id,e.shiftKey);else perform(e.detail?locate(e.clientX):single(c.id));}}><TrackStrip media={a.media} speeds={c.speeds} plan={c.plan} left={start*pixelsPerSecond} scroll={scroll} width={width} scale={pixelsPerSecond}/><strong>{basename(a.media.path)}</strong><small>{fmtTime(end-start)}</small>
+      return <Fragment key={c.id}><button title={basename(a.media.path)+" · "+fmtTime(end-start)} style={{width:(end-start)*pixelsPerSecond,left:start*pixelsPerSecond}} key={c.id} onContextMenu={e=>{e.preventDefault();bg.setState({selected:null});setPickedMain(c.id);perform(single(c.id));setMenu({id:c.id,x:Math.min(e.clientX,innerWidth-190),y:Math.min(e.clientY,innerHeight-126)});}} disabled={busy} draggable={!busy && !selection} aria-pressed={!backgroundId && (selection?picked.includes(c.id):c.id===mainTarget)} className={"track-item "+(caret===c.id?"insert-before":"")} onDragOver={e=>{e.preventDefault();setCaret(edge(e)??"end");}} onDrop={e=>drop(e,edge(e))} onDragStart={e=>{drag(e,"clip",c.id);setDraggingClip(true);}} onClick={e=>{bg.setState({selected:null});setPickedMain(c.id);if(e.metaKey||e.ctrlKey||e.shiftKey)chooseClip(c.id,e.shiftKey);else perform(e.detail?locate(e.clientX):single(c.id));}}><TrackStrip media={a.media} speeds={c.speeds} plan={c.plan} left={start*pixelsPerSecond} scroll={scroll} width={width} scale={pixelsPerSecond}/><strong>{basename(a.media.path)}</strong><small>{fmtTime(end-start)}</small>
         {c.plan&&roughDraft(c.plan)?.cuts.filter(cut=>cut.kind==="pause"&&cut.enabled).map(cut=>{
           const ranges=c.plan!.keepSegments;
           const from=toOutput(speedParts(ranges,c.speeds),cut.remove[0]),to=toOutput(speedParts(ranges,c.speeds),cut.remove[1]);

@@ -1,3 +1,6 @@
+import {backgroundTail} from "./background-tail";
+import {clipDuration,clipEnd} from "@roughcut/core/pure";
+import {rippleBackgroundVideo} from "./recording-links";
 import {originalParts} from "@roughcut/core/pure";
 import {clipEnvelopes,trackParts,envelopes} from "./seams";
 import {previewRough,roughDraft} from "./rough-draft";
@@ -173,7 +176,7 @@ interface RoughcutState {
   asrError: string | null;
 
   history?: Awaited<ReturnType<Window["roughcut"]["stages"]>>;
-  switchRoughStage(target?:number): Promise<boolean>;
+  switchRoughStage(target?:number,syncBackground?:boolean): Promise<boolean>;
   saveCutStage(group: "pause" | "segment"): Promise<boolean>;
   setStageChoices(kind: "pause" | "segment" | "manual", ids: number[], enabled: boolean): void;
   importVideo(): Promise<void>;
@@ -331,7 +334,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
   asrProgress: 0,
   asrError: null,
 
-  async switchRoughStage(target) {
+  async switchRoughStage(target,syncBackground) {
     flushCutParams();
     const {plan,session,history,loading,asrBusy}=get();
     if(!plan || !session || !history || loading || asrBusy) return false;
@@ -344,10 +347,24 @@ export const useStore = create<RoughcutState>((set, get) => ({
       if(!next.plan) throw Error("阶段缺少剪辑计划");
       if (get().session !== session || !originalSession) return false;
       const clip=selectedClip();
-      if(clip) updateClip(clip.id,{plan:next.plan,history:next});
+      const before=project.getState();
+      if(clip&&syncBackground){
+        const clips=before.clips.map(c=>c.id===clip.id?{...c,plan:next.plan!,history:next}:c);
+        const track=rippleBackgroundVideo(before,clips);
+        project.setState({clips,...track});
+        recordEdit({
+          valid:redo=>project.getState().clips.find(c=>c.id===clip.id)?.history?.head===(redo?history.head:next.head),
+          apply:async redo=>{
+            if(selectedClip()?.id!==clip.id)await (await import("./project-actions")).selectClip(clip.id);
+            const snapshot=redo?track:before;
+            if(!await get().switchRoughStage(redo?next.head:history.head))throw Error("无法恢复剪辑阶段");
+            project.setState({backgrounds:snapshot.backgrounds,recordingLinks:snapshot.recordingLinks});
+          }
+        });
+      }else if(clip) updateClip(clip.id,{plan:next.plan,history:next});
       set({session:stageSession(originalSession,next.plan), plan:next.plan, history:next,
         params:next.plan.params, loading:null, playhead:0, selectedCutId:null, selection:null});
-      if(target===undefined&&clip&&project.getState().recordingLinks?.length){
+      if(!syncBackground&&target===undefined&&clip&&project.getState().recordingLinks?.length){
         const parent=next.stages.find(stage=>stage.id===next.head)?.parent;
         if(parent)recordEdit({valid:redo=>selectedClip()?.id===clip.id&&get().history?.head===(redo?parent:next.head),
           apply:async redo=>{if(!await get().switchRoughStage(redo?next.head:parent))throw Error("无法恢复剪辑阶段");}});
@@ -550,6 +567,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
   },
 
   seek(t) {
+    backgroundTail.setState({time:null,playing:false});
     playbackGeneration++;
     set({ playhead: t });
     if (get().playMode !== "idle") {
@@ -561,6 +579,8 @@ export const useStore = create<RoughcutState>((set, get) => ({
   },
 
   playCompact(from) {
+    const tail=backgroundTail.getState();
+    if(tail.time!==null){backgroundTail.setState({playing:!tail.playing});return;}
     const { plan, session } = get();
     if (!plan || !session) return;
     const start = from ?? get().playhead;
@@ -601,6 +621,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
   },
 
   stopPlayback() {
+    backgroundTail.setState({playing:false});
     playbackGeneration++;
     engine.stop();
     get().settlePlayback();
@@ -610,7 +631,11 @@ export const useStore = create<RoughcutState>((set, get) => ({
     const p=project.getState(),index=p.clips.findIndex(c=>c.id===p.selected);
     const next=index>=0?p.clips.slice(index+1).find(c=>c.plan?.keepSegments.length):undefined;
     get().settlePlayback();
-    if(!next)return;
+    if(!next){
+      const end=p.clips.reduce((sum,c)=>sum+clipDuration(c),0);
+      if(p.backgrounds.some(b=>!b.disabled&&clipEnd(b)>end))backgroundTail.setState({time:end,playing:true});
+      return;
+    }
     const asset=p.assets.find(a=>a.id===next.asset);
     if(!asset||asset.missing){set({error:"无法继续播放，请重新定位素材："+(asset?.media.path??next.asset)});return;}
     set({playMode:"compact"});
