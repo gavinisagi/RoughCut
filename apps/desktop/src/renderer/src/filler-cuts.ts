@@ -38,7 +38,7 @@ export function fillerCandidates(project:Project){
     });
   });
 }
-export type Filler=ReturnType<typeof fillerCandidates>[number] & {listenOnly?:boolean};
+export type Filler=ReturnType<typeof fillerCandidates>[number] & {listenOnly?:boolean;timingSource?:string;alignedWords?:Word[]};
 export function quietEdge(peaks:ArrayLike<number>,hop:number,time:number){
   const frame=Math.round(time/hop);
   if(frame<1 || (frame+2)*2>peaks.length)return false;
@@ -119,12 +119,12 @@ export function voicedGaps(project:Project,waves:Map<string,{peaks?:Float32Array
 }
 
 type Word={text:string;start:number;end:number};
-type Recognition={text:string;words?:Word[]};
+type Recognition={text:string;timingSource?:string;words?:Word[]};
 type Recognize=(path:string,parts:ReturnType<typeof originalParts>)=>Promise<Recognition>;
 const fillers=/然后的话|然后|这个|呃+|额+|嗯+/g;
 
 // Local ASR runs on the retained audio, so its offsets are in output seconds.
-export async function recallFillers(project:Project,timed:Filler[],recognize:Recognize,waves:Map<string,{peaks?:Float32Array;hop:number}>,ids?:string[]){
+export async function recallFillers(project:Project,timed:Filler[],recognize:Recognize,waves:Map<string,{peaks?:Float32Array;hop:number}>,ids?:string[],onAligned?:(clip:string,words:Word[])=>void){
   const extra:Filler[]=[];
   let base=0;
   for(const clip of project.clips){
@@ -147,6 +147,13 @@ export async function recallFillers(project:Project,timed:Filler[],recognize:Rec
           left:source[0].start,right:source.at(-1)!.end,continuous:false,leftSpace:0,rightSpace:0,listenOnly:true};
         let asr:Recognition={text:""};
         try{asr=await recognize(path,source);}catch{/* Keep lexical hits as listening windows. */}
+        if(asr.timingSource==="qwen"&&asr.words&&onAligned){
+          const mapped=asr.words.flatMap(w=>{
+            const a=toSource(parts,pos+w.start),b=Math.min(end,toSource(parts,pos+w.end));
+            return b>a&&plan.keepSegments.some(([l,r])=>l<=a&&b<=r)?[{text:w.text,start:a,end:b}]:[];
+          });
+          onAligned(clip.id,mapped);
+        }
         const words=asr.words??[],matched=new Map<string,number>();
         for(let i=0;i<words.length;i++){
           const phrase=/^(然后的话|然后|这个|呃+|额+|嗯+)/.exec(words.slice(i).map(w=>w.text).join(""))?.[0];
@@ -158,17 +165,19 @@ export async function recallFillers(project:Project,timed:Filler[],recognize:Rec
           if(!(l>=0&&r>l&&pos+r<=stop+.001))continue;
           matched.set(phrase,(matched.get(phrase)??0)+1);
           const a=base+pos+l,b=base+pos+r;
-          if(timed.some(c=>c.clip===clip.id&&c.phrase===phrase&&c.a<b&&c.b>a))continue;
+          const prior=timed.find(c=>c.clip===clip.id&&c.phrase===phrase&&c.a<b&&c.b>a);
+          if(prior&&asr.timingSource!=="qwen")continue;
           const s=toSource(parts,pos+l),e=Math.min(end,toSource(parts,pos+r)),orig=originalParts(plan,[[s,e]],clip.speeds);
           if(!orig.length)continue;
-          extra.push({...window,phrase,start:s,end:e,a,b,left:orig[0].start,right:orig.at(-1)!.end,
+          const aligned={...window,phrase,start:s,end:e,a,b,left:orig[0].start,right:orig.at(-1)!.end,timingSource:asr.timingSource,
             continuous:orig.length===1&&orig[0].rate===1,listenOnly:false,
-            leftSpace:l-(words[i-1]?.end??l),rightSpace:(words[j+1]?.start??r)-r});
+            leftSpace:l-(words[i-1]?.end??l),rightSpace:(words[j+1]?.start??r)-r};
+          if(prior)Object.assign(prior,aligned);else extra.push(aligned);
           i=j;
         }
         const wave=waves.get(path);
         const saved=plan.transcript?.segments.find(s=>s.id===cue.id)?.words??[];
-        const clocks=saved.length?saved.filter(w=>w.start>=start&&w.end<=end).map(w=>({
+        const clocks=asr.timingSource==="qwen"?words:saved.length?saved.filter(w=>w.start>=start&&w.end<=end).map(w=>({
           start:toOutput(parts,w.start)-pos,end:toOutput(parts,w.end)-pos
         })):words;
         const probes:{l:number;r:number}[]=[];
@@ -257,7 +266,7 @@ export function locateAnchor(project:Project,c:Filler,anchor:string):Filler{
   const uncertain={...c,phrase:anchor,listenOnly:true};
   const clip=project.clips.find(clip=>clip.id===c.clip),plan=clip?.plan;
   if(!plan||c.sentence!==c.phrase||!c.sentence.includes(anchor)||!anchor.trim())return uncertain;
-  const words=plan.transcript?.segments.flatMap(row=>row.words??[]).filter(w=>w.start>=c.start&&w.end<=c.end)??[];
+  const words=c.alignedWords?.length?c.alignedWords:plan.transcript?.segments.flatMap(row=>row.words??[]).filter(w=>w.start>=c.start&&w.end<=c.end)??[];
   const matches:Filler[]=[];
   for(let i=0;i<words.length;i++){
     let text="";

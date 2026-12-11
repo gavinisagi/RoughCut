@@ -16,14 +16,14 @@ export async function reviewTogether(ids:string[],check:()=>void,progress:(s:str
     const path=clip.plan?.confirmedStage?.original??clip.plan?.input.path;
     if(path&&!waves.has(path))waves.set(path,await window.roughcut.trackOverview(path,"wave"));
   }
+  const clocks=new Map<string,{text:string;start:number;end:number}[]>();
   let windows=0;
   const recovered=await recallFillers(p,candidates,(path,parts)=>{
     check();progress("正在复核句内发声 · "+ ++windows);
     return window.roughcut.fillerAudio(path,parts,true);
-  },waves,ids);
+  },waves,ids,(clip,words)=>clocks.set(clip,[...(clocks.get(clip)??[]),...words]));
   check();
-  const uncertain=recovered.filter(c=>c.listenOnly);
-  candidates.push(...recovered.filter(c=>!c.listenOnly));
+  candidates.push(...recovered);
   const gaps=voicedGaps(p,waves).filter(c=>ids.includes(c.clip));
   for(const gap of gaps){
     try{
@@ -34,14 +34,26 @@ export async function reviewTogether(ids:string[],check:()=>void,progress:(s:str
     }
   }
   const listening:Row[]=[
-    ...uncertain.map(cut=>({cut,safe:false,reason:t("词界未确认，请试听句内是否有犹豫音")})),
     ...gaps.map(cut=>({cut:{...cut,listenOnly:true},safe:false,reason:t("无字幕发声，请核对整段")}))
   ];
-  candidates.push(...sentenceCandidates(p,ids));
+  for(const sentence of sentenceCandidates(p,ids)){
+    const alignedWords=clocks.get(sentence.clip)?.filter(w=>w.start>=sentence.start&&w.end<=sentence.end);
+    candidates.push({...sentence,alignedWords,timingSource:alignedWords?.length?"qwen":undefined});
+  }
   check();
   candidates.sort((a,b)=>a.a-b.a||b.b-a.b);
-  const verdicts=candidates.length?await window.roughcut.fillerReview(candidates.map((c,id)=>({id,start:c.a,end:c.b,dropped:false,
-    text:JSON.stringify({类型:c.phrase===c.sentence?"整句":"词组",上下文:c.context,目标句:c.sentence,候选:c.phrase})})),model):[];
+  const rows=candidates.map((c,id)=>{
+    const wave=waves.get(c.path);
+    const evidence={
+      类型:c.phrase===c.sentence?"整句":"词组",对齐:c.timingSource,
+      句内逐字秒:c.alignedWords?.map(w=>[w.text,+(w.start-c.start).toFixed(3),+(w.end-c.start).toFixed(3)]),
+      仅供试听:!!c.listenOnly,工程范围秒:[c.a,c.b],相邻间隔秒:[c.leftSpace,c.rightSpace],
+      波形切口:wave?.peaks?(cleanCandidate(c,wave.peaks,wave.hop)?"两侧独立":"需复核"):undefined,
+      上下文:c.context,目标句:c.sentence,候选:c.phrase
+    };
+    return {id,start:c.a,end:c.b,dropped:false,text:JSON.stringify(evidence)};
+  });
+  const verdicts=rows.length?await window.roughcut.fillerReview(rows,model):[];
   if(new Set(verdicts.map(v=>v.id)).size!==candidates.length||verdicts.length!==candidates.length)throw Error("模型返回的段落编号不完整");
   const found=verdicts.flatMap(v=>{
 
@@ -57,5 +69,5 @@ export async function reviewTogether(ids:string[],check:()=>void,progress:(s:str
   check();
   if(signature(project.getState())!==baseline)throw Error("工程已变化，请重新检查");
   result.setState({rows:[...found,...listening].sort((a,b)=>a.cut.a-b.cut.a),baseline,unified:true});
-  if(!found.length&&!gaps.length&&!uncertain.length)progress(t("没有待处理候选"));
+  if(!found.length&&!gaps.length)progress(t("没有待处理候选"));
 }
