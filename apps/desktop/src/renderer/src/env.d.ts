@@ -40,7 +40,6 @@ declare global {
       recomputeClip(plan:import("@roughcut/core").CutPlan, params:import("@roughcut/core").AnalysisParams): Promise<import("@roughcut/core").CutPlan>;
       prepareClip(path:string,size:number,params:import("@roughcut/core").AnalysisParams):Promise<import("@roughcut/core").CutPlan>;
       semanticAnchors(rows:import("@roughcut/core").SpeechSegment[],config:import("@roughcut/core").LlmConfig|"codex"):Promise<import("@roughcut/core").SemanticAnchor[]>;
-      fillerReview(rows:import("@roughcut/core").SpeechSegment[],config:import("@roughcut/core").LlmConfig|"codex"):Promise<import("@roughcut/core").VerdictItem[]>;
       fillerAudio(path:string,parts:import("@roughcut/core/pure").SpeedRange[],recognize?:boolean):Promise<{audio:string;text:string;words:{text:string;start:number;end:number}[]}>;
       trackOverview(path:string,level:"wave"|"coarse"|"detail"):Promise<import("../../main/track-overview").TrackOverview>;
       retainSources(paths:string[]):Promise<void>;

@@ -1,4 +1,4 @@
-import {originalParts,speedParts,toOutput} from "@roughcut/core/pure";
+import {originalParts} from "@roughcut/core/pure";
 import {create} from "zustand";
 import {project,type Project} from "./project";
 import {llmConfigOf,useStore} from "./store";
@@ -7,31 +7,6 @@ import {t} from "./interface-language";
 export type Row={cut:Filler;safe:boolean;reason:string};
 export const signature=(p:Project)=>JSON.stringify([p.clips.map(c=>[c.id,c.plan,c.speeds]),p.backgrounds,p.captionChanges]);
 export const result=create<{rows:Row[];baseline:string;unified:boolean;report?:{before:Project;rows:Row[];accepted:Filler[]}}>(()=>({rows:[],baseline:"",unified:false}));
-function locateAnchor(project:Project,c:Filler,anchor:string):Filler{
-  const uncertain={...c,phrase:anchor,listenOnly:true};
-  const clip=project.clips.find(clip=>clip.id===c.clip),plan=clip?.plan;
-  if(!plan||c.sentence!==c.phrase||!c.sentence.includes(anchor)||!anchor.trim())return uncertain;
-  const words=plan.transcript?.segments.flatMap(row=>row.words??[]).filter(w=>w.start>=c.start&&w.end<=c.end)??[];
-  const matches:Filler[]=[];
-  for(let i=0;i<words.length;i++){
-    let text="";
-    for(let j=i;j<words.length;j++){
-      text+=words[j].text;
-      if(!anchor.startsWith(text))break;
-      if(text!==anchor)continue;
-      const start=words[i].start,end=words[j].end,parts=speedParts(plan.keepSegments,clip.speeds);
-      const original=originalParts(plan,[[start,end]],clip.speeds);
-      if(original.length!==1)break;
-      const offset=c.a-toOutput(parts,c.start);
-      matches.push({...c,phrase:anchor,start,end,a:offset+toOutput(parts,start),b:offset+toOutput(parts,end),
-        left:original[0].start,right:original[0].end,leftSpace:i?start-words[i-1].end:c.leftSpace,
-        rightSpace:j+1<words.length?words[j+1].start-end:c.rightSpace});
-      break;
-    }
-  }
-  return matches.length===1?matches[0]:uncertain;
-}
-
 export async function reviewTogether(ids:string[],check:()=>void,progress:(s:string)=>void,analysis?:Map<string,import("@roughcut/core/pure").CutPlan>){
   const current=project.getState(),baseline=signature(current),model=llmConfigOf(useStore.getState().settings);
   if(!model)throw Error(t("请先连接审查模型"));
@@ -45,7 +20,8 @@ export async function reviewTogether(ids:string[],check:()=>void,progress:(s:str
   for(const [i,edit] of edits.entries()){
     check();progress(t("对齐删减候选")+" "+(i+1)+"/"+edits.length);
     const c=sentences[edit.id],clip=p.clips.find(clip=>clip.id===c.clip)!,plan=clip.plan!;
-    let cut=locateAnchor(p,c,edit.anchor);
+    if(!c||c.sentence!==edit.anchor)continue;
+    let cut=c;
     check();
     let safe=false;
     if(!cut.listenOnly){

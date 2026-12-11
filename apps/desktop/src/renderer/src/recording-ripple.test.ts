@@ -16,3 +16,15 @@ it("ripples across the start of a placed recording, with or without an explicit 
     expect(backgrounds).toEqual([{...block,start:3,offset:2,visibleDuration:8}]);
   }
 });
+
+it("keeps aligned tails aligned when the committed rough stage changes the source clock",()=>{
+  const media:MediaInfo={path:"main.mp4",format:"mp4",durationSec:10,sizeBytes:1,video:null,audio:null};
+  const plan=uncutPlan(media,DEFAULT_PARAMS);
+  const clip={id:"main",asset:"asset",plan};
+  const block={id:"screen",kind:"video" as const,path:"screen.mp4",start:0,from:0,to:10,holds:[]};
+  const before:Project={clips:[clip],assets:[],selected:clip.id,backgrounds:[block]};
+  const next=uncutPlan({...media,durationSec:8},DEFAULT_PARAMS);
+  next.confirmedStage={original:media.path,originalMedia:media,sourceKeep:[[0,4],[6,10]],parentPath:media.path,keep:[[0,4],[6,10]]};
+  const track=rippleBackgroundVideo(before,[{...clip,plan:next}]);
+  expect(track.backgrounds.map(b=>[b.start,b.offset,b.visibleDuration])).toEqual([[0,0,4],[4,6,4]]);
+});
