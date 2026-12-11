@@ -1,4 +1,4 @@
-import {originalParts,speedParts,toOutput,toSource} from "@roughcut/core/pure";
+import {originalParts,speedParts,toOutput} from "@roughcut/core/pure";
 import {create} from "zustand";
 import {project,type Project} from "./project";
 import {llmConfigOf,useStore} from "./store";
@@ -7,35 +7,31 @@ import {t} from "./interface-language";
 export type Row={cut:Filler;safe:boolean;reason:string};
 export const signature=(p:Project)=>JSON.stringify([p.clips.map(c=>[c.id,c.plan,c.speeds]),p.backgrounds,p.captionChanges]);
 export const result=create<{rows:Row[];baseline:string;unified:boolean;report?:{before:Project;rows:Row[];accepted:Filler[]}}>(()=>({rows:[],baseline:"",unified:false}));
-type AudioResult=Awaited<ReturnType<typeof window.roughcut.fillerAudio>>;
-const clean=(text:string)=>text.replace(/[\s\p{P}]/gu,"");
-function groundedCut(p:Project,c:Filler,anchor:string,audio:AudioResult,windowStart:number):Filler{
-  const fallback={...c,phrase:anchor,listenOnly:true};
-  if(audio.timingSource!=="qwen")return fallback;
-  const clip=p.clips.find(clip=>clip.id===c.clip)!,plan=clip.plan!;
-  const parts=speedParts(plan.keepSegments,clip.speeds),base=toOutput(parts,c.start);
-  const target=clean(anchor),matches:Filler[]=[];
-  for(let i=0;target&&i<audio.words.length;i++){
-    let phrase="";
-    for(let j=i;j<audio.words.length;j++){
-      const word=audio.words[j];phrase+=clean(word.text);
-      if(!target.startsWith(phrase))break;
-      if(phrase!==target)continue;
-      const first=audio.words[i],a=windowStart+first.start,b=windowStart+word.end;
-      if(b<=a||a<base-.10||b>base+c.b-c.a+.10)break;
-      const start=toSource(parts,a),end=toSource(parts,b);
-      if(!plan.keepSegments.some(([l,r])=>l<=start&&end<=r))break;
+function locateAnchor(project:Project,c:Filler,anchor:string):Filler{
+  const uncertain={...c,phrase:anchor,listenOnly:true};
+  const clip=project.clips.find(clip=>clip.id===c.clip),plan=clip?.plan;
+  if(!plan||c.sentence!==c.phrase||!c.sentence.includes(anchor)||!anchor.trim())return uncertain;
+  const words=plan.transcript?.segments.flatMap(row=>row.words??[]).filter(w=>w.start>=c.start&&w.end<=c.end)??[];
+  const matches:Filler[]=[];
+  for(let i=0;i<words.length;i++){
+    let text="";
+    for(let j=i;j<words.length;j++){
+      text+=words[j].text;
+      if(!anchor.startsWith(text))break;
+      if(text!==anchor)continue;
+      const start=words[i].start,end=words[j].end,parts=speedParts(plan.keepSegments,clip.speeds);
       const original=originalParts(plan,[[start,end]],clip.speeds);
       if(original.length!==1)break;
-      matches.push({...c,start,end,a:c.a+a-base,b:c.a+b-base,phrase:anchor,
-        left:original[0].start,right:original[0].end,continuous:original[0].rate===1,
-        leftSpace:i?first.start-audio.words[i-1].end:0,
-        rightSpace:j+1<audio.words.length?audio.words[j+1].start-word.end:0});
+      const offset=c.a-toOutput(parts,c.start);
+      matches.push({...c,phrase:anchor,start,end,a:offset+toOutput(parts,start),b:offset+toOutput(parts,end),
+        left:original[0].start,right:original[0].end,leftSpace:i?start-words[i-1].end:c.leftSpace,
+        rightSpace:j+1<words.length?words[j+1].start-end:c.rightSpace});
       break;
     }
   }
-  return matches.length===1?matches[0]:fallback;
+  return matches.length===1?matches[0]:uncertain;
 }
+
 export async function reviewTogether(ids:string[],check:()=>void,progress:(s:string)=>void,analysis?:Map<string,import("@roughcut/core/pure").CutPlan>){
   const current=project.getState(),baseline=signature(current),model=llmConfigOf(useStore.getState().settings);
   if(!model)throw Error(t("请先连接审查模型"));
@@ -45,33 +41,11 @@ export async function reviewTogether(ids:string[],check:()=>void,progress:(s:str
   const edits=await window.roughcut.semanticAnchors(input,model);
   check();
   const waves=new Map<string,Awaited<ReturnType<typeof window.roughcut.trackOverview>>>();
-  const cache=new Map<string,AudioResult>();
   const rows:Row[]=[];
   for(const [i,edit] of edits.entries()){
     check();progress(t("对齐删减候选")+" "+(i+1)+"/"+edits.length);
     const c=sentences[edit.id],clip=p.clips.find(clip=>clip.id===c.clip)!,plan=clip.plan!;
-    const parts=speedParts(plan.keepSegments,clip.speeds);
-    const base=toOutput(parts,c.start),duration=toOutput(parts);
-    let from=Math.max(0,base-.65),to=Math.min(duration,base+c.b-c.a+.65);
-    if(to-from>14.9){
-      const hint=plan.transcript?.segments.flatMap(s=>s.words??[]).filter(w=>w.start>=c.start&&w.end<=c.end&&edit.anchor.startsWith(w.text))??[];
-      if(hint.length===1){const near=toOutput(parts,hint[0].start);from=Math.max(from,near-2);to=Math.min(to,from+14.9);}
-    }
-    let cut:Filler={...c,phrase:edit.anchor,listenOnly:true};
-    if(to>from&&to-from<=14.90001){
-      const key=JSON.stringify([c.clip,from,to]);
-      let audio=cache.get(key);
-      if(!audio){
-        const ranges=parts.flatMap(part=>{
-          const l=Math.max(from,toOutput(parts,part.start)),r=Math.min(to,toOutput(parts,part.end));
-          if(r<=l)return [];
-          const start=part.start+(l-toOutput(parts,part.start))*part.rate;
-          return originalParts(plan,[[start,Math.min(part.end,start+(r-l)*part.rate)]],clip.speeds);
-        });
-        try{audio=await window.roughcut.fillerAudio(c.path,ranges,true);cache.set(key,audio);}catch{/* Leave ungrounded edits available for original-audio audition. */}
-      }
-      if(audio)cut=groundedCut(p,c,edit.anchor,audio,from);
-    }
+    let cut=locateAnchor(p,c,edit.anchor);
     check();
     let safe=false;
     if(!cut.listenOnly){

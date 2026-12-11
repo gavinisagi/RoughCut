@@ -61,7 +61,7 @@ async function run(win){
      assert.ok(plan.confirmedStage&&plan.transcript.boundaries[0].accepted);
      assert.ok(JSON.parse(fs.readFileSync(saved)).smoothSeams);
      assert.equal(calls.filter(c=>c===3).length,1);
-     assert.equal(calls.filter(c=>c===4).length,i);
+     assert.equal(calls.filter(c=>c===4).length,0);
      assert.equal(calls.filter(c=>c===1).length,1);
      assert.equal(calls.filter(c=>c===2).length,1);
    }

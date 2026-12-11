@@ -41,5 +41,4 @@ export * from "./spoken-review.js";
 
 export * from "./speed.js";
 
-export * from "./forced-alignment.js";
 export * from "./semantic-anchors.js";

@@ -5,4 +5,4 @@ Fresh clips confirm rough cuts. The quick action refreshes transcription from au
 
 截图来源：本变更合成工程隐藏窗口回归实测。
 
-Local Whisper and Qwen run on windows around selected anchors. The renderer validates word bounds, projects time to the edited timeline and checks waveform edges. Overlapping suggestions collapse before application. Missing alignment retains the original speech.
+Selected anchors are located using available transcript word times. The renderer validates word bounds, projects time to the edited timeline and checks waveform edges. Overlapping suggestions collapse before application. Missing alignment retains the original speech.

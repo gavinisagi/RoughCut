@@ -106,4 +106,8 @@ node packages/cli/bin/roughcut.js capabilities
 
 上文的 `roughcut` 均可换成 `node packages/cli/bin/roughcut.js`。也可执行 `npm link -w @roughcut/cli` 安装短命令。转写需额外将 whisper.cpp 的 `whisper-cli` 放入 PATH，并通过 `ROUGHCUT_WHISPER_MODEL` 指向本地模型。仅做停顿粗剪时，媒体工具只需 FFmpeg 和 ffprobe。
 
+## TODO
+
+- [ ] 讨论「留停顿、说错就停一下重说」的一键初剪：如何收短思考停顿、选择保留哪一遍，以及保留静音录屏演示的时长。[产品讨论稿](docs/design/pause-and-retake.md)
+
 [剪辑功能规格](openspec/specs/) · [贡献指南](CONTRIBUTING.md) · [MIT 许可证](LICENSE)

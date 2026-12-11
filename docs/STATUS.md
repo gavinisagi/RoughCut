@@ -115,3 +115,5 @@
 
 一键口播剪辑自动应用唯一定位且双侧切口通过检查的候选。完成时显示实际剪除数量，可整批撤销。
 Desktop 0.3.0 transcribes the retained main-track audio continuously for one-click review. Existing project JSON and export cut lists remain compatible.
+
+桌面试用分支已撤回本机 Qwen 强制对齐接入，语义候选回到工程转录词时定位。停顿与重说的取舍列入 README TODO 讨论。

@@ -16,11 +16,11 @@ The desktop one-click action SHALL preserve existing edits, confirm fresh rough 
 - **THEN** waveform evidence determines the suggested boundaries and uncertain joins are retained
 
 ### Requirement: Semantic selection before alignment
-The joint reviewer SHALL first obtain explicit verbatim deletion anchors from one semantic review of corrected retained captions. Only selected locations SHALL undergo local forced alignment. Waveform checks SHALL decide recommendation or audition without a subsequent semantic model call.
+The joint reviewer SHALL first obtain explicit verbatim deletion anchors from one semantic review of corrected retained captions. Only selected locations SHALL undergo a check against available transcript word times. Waveform checks SHALL decide recommendation or audition without a subsequent semantic model call.
 
 #### Scenario: No semantic cut
 - **WHEN** the reviewer returns no concrete deletion
-- **THEN** the workflow performs zero forced alignments and displays no suggestions
+- **THEN** the workflow performs zero candidate timing checks and displays no suggestions
 
 #### Scenario: Same location
 - **WHEN** multiple candidates describe overlapping parts of the same edit
