@@ -1,7 +1,7 @@
 import {mkdtemp,readFile,writeFile,rm} from "node:fs/promises";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
-import {runFfmpeg,transcribeAudio,type SpeedRange} from "@roughcut/core";
+import {runFfmpeg,transcribeAudio,timedWhisperRows,type SpeedRange} from "@roughcut/core";
 
 export async function fillerAudio(path:string,parts:SpeedRange[],recognize=false){
   if(!parts.length||parts.length>100||parts.some(p=>![p.start,p.end,p.rate].every(Number.isFinite)||p.start<0||p.end<=p.start||p.rate<.25||p.rate>4)||
@@ -17,7 +17,9 @@ export async function fillerAudio(path:string,parts:SpeedRange[],recognize=false
     const graph=join(dir,"audio.txt"),wav=join(dir,"sample.wav");
     await writeFile(graph,filters.join(";"));
     await runFfmpeg([...args,"-filter_complex_script",graph,"-map","[out]","-ac","1","-ar","16000",wav]);
-    const text=recognize?(await transcribeAudio(wav,{language:"zh"})).segments.map(s=>s.text).join(""):"";
-    return {audio:(await readFile(wav)).toString("base64"),text};
+    const segments=recognize?(await transcribeAudio(wav,{language:"zh"})).segments:[];
+    const duration=parts.reduce((n,p)=>n+(p.end-p.start)/p.rate,0);
+    const words=timedWhisperRows(segments,duration+.001).flatMap(row=>row.words??[]);
+    return {audio:recognize?"":(await readFile(wav)).toString("base64"),text:segments.map(s=>s.text).join(""),words};
   }finally{await rm(dir,{recursive:true,force:true});}
 }

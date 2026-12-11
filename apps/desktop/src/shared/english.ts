@@ -269,6 +269,8 @@ export const english: Readonly<Record<string, string>> = {
   "采纳贯穿剪": "Apply through cut",
   "请先连接审查模型":"Connect a review model first",
   "模型建议保留，可展开试听":"Suggested to keep · expand to audition",
+  "正在复核句内发声":"Checking speech inside captions",
+  "词界未确认，请试听句内是否有犹豫音":"Word boundaries uncertain. Listen for hesitation inside this caption.",
   "贯穿裁切": "Split both tracks",
   "分割片段": "Split clip",
   "平滑接缝": "Smooth joins",

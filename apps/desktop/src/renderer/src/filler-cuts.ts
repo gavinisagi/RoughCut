@@ -1,4 +1,4 @@
-import {addManualCut,clipDuration,clipEnd,originalParts,speedParts,timelineCues,toOutput} from "@roughcut/core/pure";
+import {addManualCut,clipDuration,clipEnd,toSource,originalParts,speedParts,timelineCues,toOutput} from "@roughcut/core/pure";
 import type {Project} from "./project";
 import {linkRecording} from "./recording-links";
 import {validateTrack} from "./background-track";
@@ -38,7 +38,7 @@ export function fillerCandidates(project:Project){
     });
   });
 }
-export type Filler=ReturnType<typeof fillerCandidates>[number];
+export type Filler=ReturnType<typeof fillerCandidates>[number] & {listenOnly?:boolean};
 export function quietEdge(peaks:ArrayLike<number>,hop:number,time:number){
   const frame=Math.round(time/hop);
   if(frame<1 || (frame+2)*2>peaks.length)return false;
@@ -46,13 +46,14 @@ export function quietEdge(peaks:ArrayLike<number>,hop:number,time:number){
   return true;
 }
 export function cleanCandidate(c:Filler,peaks:ArrayLike<number>,hop:number){
-  return c.continuous && c.leftSpace>=.03 && c.rightSpace>=.03 && quietEdge(peaks,hop,c.left) && quietEdge(peaks,hop,c.right);
+  return !c.listenOnly && c.continuous && c.leftSpace>=.03 && c.rightSpace>=.03 && quietEdge(peaks,hop,c.left) && quietEdge(peaks,hop,c.right);
 }
 export function applyFillers(project:Project,selected:Filler[]):Project{
   let clips=project.clips,backgrounds=project.backgrounds;
   const captionChanges=project.captionChanges && {...project.captionChanges,notes:anchorNotes(clips,project.captionChanges.notes)};
   let boundary=Infinity;
   for(const c of [...selected].sort((x,y)=>y.a-x.a)){
+    if(c.listenOnly)throw Error("Review window has no verified word boundaries");
     if(c.b>boundary || c.a>=c.b)throw Error("Overlapping or invalid edit");
     boundary=c.a;
     const delta=c.b-c.a;
@@ -115,4 +116,107 @@ export function voicedGaps(project:Project,waves:Map<string,{peaks?:Float32Array
     base+=clipDuration(clip);
   }
   return gaps;
+}
+
+type Word={text:string;start:number;end:number};
+type Recognition={text:string;words?:Word[]};
+type Recognize=(path:string,parts:ReturnType<typeof originalParts>)=>Promise<Recognition>;
+const fillers=/然后的话|然后|这个|呃+|额+|嗯+/g;
+
+// Local ASR runs on the retained audio, so its offsets are in output seconds.
+export async function recallFillers(project:Project,timed:Filler[],recognize:Recognize,waves:Map<string,{peaks?:Float32Array;hop:number}>){
+  const extra:Filler[]=[];
+  let base=0;
+  for(const clip of project.clips){
+    const plan=clip.plan;
+    if(!plan)continue;
+    const parts=speedParts(plan.keepSegments,clip.speeds);
+    const cues=timelineCues(plan);
+    for(const [index,cue] of cues.entries()){
+      const begin=toOutput(parts,cue.start),finish=toOutput(parts,cue.end);
+      for(let pos=begin;pos<finish-.001;pos+=10){
+        const stop=Math.min(pos+10,finish);
+        const start=pos===begin?cue.start:toSource(parts,pos);
+        const end=stop===finish?cue.end:toSource(parts,stop);
+        const source=originalParts(plan,[[start,end]],clip.speeds);
+        if(!source.length)continue;
+        const path=plan.confirmedStage?.original??plan.input.path;
+        const window:Filler={clip:clip.id,path,start,end,a:base+pos,b:base+stop,phrase:"",sentence:cue.text,
+          context:cues.slice(Math.max(0,index-1),index+2).map(q=>q.text).join(" / "),
+          left:source[0].start,right:source.at(-1)!.end,continuous:false,leftSpace:0,rightSpace:0,listenOnly:true};
+        let asr:Recognition={text:""};
+        try{asr=await recognize(path,source);}catch{/* Keep lexical hits as listening windows. */}
+        const words=asr.words??[],matched=new Map<string,number>();
+        for(let i=0;i<words.length;i++){
+          const phrase=/^(然后的话|然后|这个|呃+|额+|嗯+)/.exec(words.slice(i).map(w=>w.text).join(""))?.[0];
+          if(!phrase)continue;
+          let j=i,text=words[i].text;
+          while(text.length<phrase.length&&j+1<words.length)text+=words[++j].text;
+          if(text!==phrase)continue;
+          const l=words[i].start,r=words[j].end;
+          if(!(l>=0&&r>l&&pos+r<=stop+.001))continue;
+          matched.set(phrase,(matched.get(phrase)??0)+1);
+          const a=base+pos+l,b=base+pos+r;
+          if(timed.some(c=>c.clip===clip.id&&c.phrase===phrase&&c.a<b&&c.b>a))continue;
+          const s=toSource(parts,pos+l),e=Math.min(end,toSource(parts,pos+r)),orig=originalParts(plan,[[s,e]],clip.speeds);
+          if(!orig.length)continue;
+          extra.push({...window,phrase,start:s,end:e,a,b,left:orig[0].start,right:orig.at(-1)!.end,
+            continuous:orig.length===1&&orig[0].rate===1,listenOnly:false,
+            leftSpace:l-(words[i-1]?.end??l),rightSpace:(words[j+1]?.start??r)-r});
+          i=j;
+        }
+        const wave=waves.get(path);
+        const saved=plan.transcript?.segments.find(s=>s.id===cue.id)?.words??[];
+        const clocks=saved.length?saved.filter(w=>w.start>=start&&w.end<=end).map(w=>({
+          start:toOutput(parts,w.start)-pos,end:toOutput(parts,w.end)-pos
+        })):words;
+        const probes:{l:number;r:number}[]=[];
+        for(let i=1;i<clocks.length;i++){
+          const l=clocks[i-1].end,r=clocks[i].start;
+          if(r-l>=.12 && r-l<=2 && l>=0 && pos+r<=stop+.001)probes.push({l,r});
+        }
+        // Without word times, probe short voiced islands bracketed by quiet audio.
+        if(!clocks.length && wave?.peaks){
+          let elapsed=0,first=-1,last=-1;
+          for(const span of source){
+            for(let k=Math.ceil(span.start/wave.hop);k<span.end/wave.hop;k++){
+              const time=elapsed+(k*wave.hop-span.start)/span.rate;
+              const peak=Math.max(Math.abs(wave.peaks[2*k]),Math.abs(wave.peaks[2*k+1]));
+              if(peak>.05){
+                if(first<0)first=time;
+                last=time;
+              }else if(first>=0 && time-last>=.12){
+                if(first>=.12 && last-first>=.10 && last-first<=.65)
+                  probes.push({l:first-.04,r:last+.05});
+                first=-1;
+              }
+            }
+            elapsed+=(span.end-span.start)/span.rate;
+          }
+        }
+        for(const {l,r} of probes){
+          if(!wave?.peaks)continue;
+          const s=toSource(parts,pos+l),e=Math.min(end,toSource(parts,pos+r));
+          const orig=originalParts(plan,[[s,e]],clip.speeds);
+          let voiced=0;
+          for(const span of orig)for(let k=Math.ceil(span.start/wave.hop);k<span.end/wave.hop;k++){
+            if(Math.max(Math.abs(wave.peaks[2*k]),Math.abs(wave.peaks[2*k+1]))>.05)voiced+=wave.hop/span.rate;
+          }
+          if(voiced<.07||!orig.length)continue;
+          let phrase="句内疑似发声";
+          try{phrase=(await recognize(path,orig)).text.trim()||phrase;}catch{}
+          if(!clocks.length && !/呃|嗯|额/.test(phrase) && !(cue.text.match(fillers)&& (phrase==="句内疑似发声" || !cue.text.includes(phrase))))continue;
+          extra.push({...window,phrase,start:s,end:e,a:base+pos+l,b:base+pos+r,left:orig[0].start,right:orig.at(-1)!.end});
+        }
+        const written=cue.text.match(fillers)??[],heard=asr.text.match(fillers)??[];
+        for(const phrase of new Set([...written,...heard])){
+          const existing=timed.filter(c=>c.clip===clip.id&&c.phrase===phrase&&c.a<window.b&&c.b>window.a).length;
+          if(Math.max(existing,matched.get(phrase)??0)<Math.max(written.filter(v=>v===phrase).length,heard.filter(v=>v===phrase).length))
+            extra.push({...window,phrase});
+        }
+      }
+    }
+    base+=clipDuration(clip);
+  }
+  return extra;
 }
