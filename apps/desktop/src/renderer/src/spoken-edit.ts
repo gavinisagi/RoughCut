@@ -122,7 +122,7 @@ export async function runSpoken(ids:string[],rough=true){
       const reviewed=await reviewTogether(ids,check,progress,analysisPlans);check();
       const before=project.getState();
       if(signature(before)!==reviewed.baseline)throw Error("工程已变化，请重新检查");
-      const {next,count,accepted}=autoSpokenCuts(before,reviewed.rows.filter(r=>r.safe).map(r=>r.cut),rough);
+      const {next,count,accepted}=autoSpokenCuts(before,reviewed.rows.filter(r=>r.safe).map(r=>r.cut));
       if(count){
         const install=async(p:typeof before)=>{
           const selected=project.getState().selected;
