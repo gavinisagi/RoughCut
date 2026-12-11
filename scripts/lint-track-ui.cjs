@@ -215,8 +215,10 @@ async function inspect(win){
   })()`);
   assert.equal(blankPaints,0,"preview cleared while waiting for the presenter frame");
   await button("平滑接缝");
-  await pointer(".bg-block",.3);await wait("!!document.querySelector('.bg-block[aria-pressed=true]') && !document.querySelector('.banner.loading')");await pointer(".track-ruler",.4);
-  await wait("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='分割片段'&&!b.disabled)");
+  await pointer(".bg-block",.3);await wait("!!document.querySelector('.bg-block[aria-pressed=true]') && !document.querySelector('.banner.loading')");const firstClip=await rect(".track-item"), rulerBox=await rect(".track-ruler");
+  const inside=(firstClip.x+firstClip.width/2-rulerBox.x)/rulerBox.width;
+  await pointer(".track-ruler",inside);
+  await wait("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='贯穿裁切'&&!b.disabled)");
   await wait("!!document.querySelector('.bg-block[aria-pressed=true]')");
   await button("贯穿裁切");
   const throughSplit="document.querySelectorAll('.bg-block').length===2 && document.querySelectorAll('.track-item').length===4 && !document.querySelector('.banner.loading')";
