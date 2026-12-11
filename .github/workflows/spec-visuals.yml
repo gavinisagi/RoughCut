@@ -22,6 +22,15 @@ jobs:
       - run: xvfb-run -a npm run lint:track-ui
         env:
           ROUGHCUT_UI_EVIDENCE: ${{ runner.temp }}/roughcut-ui
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:e2e
+      - name: Test continuous transcript timing
+        run: npx --no-install vitest run apps/desktop/src/renderer/src/timeline-transcript.test.ts
+      - name: Test continuous main-track speech workflow
+        run: xvfb-run -a npx --no-install electron scripts/check-spoken-card.cjs
+        env:
+          ROUGHCUT_JOINT_TEST: "1"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

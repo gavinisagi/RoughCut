@@ -41,6 +41,18 @@ async function inspect(win){
     throw Error("界面未达到预期状态："+code);
   };
   const button=label=>js("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes("+JSON.stringify(label)+")).click()");
+  const projectPath=path.join(dir,"project.json");
+  const saveProject=async()=>{
+    // Saving atomically replaces the file, even if the project data is unchanged.
+    const previous=fs.statSync(projectPath,{throwIfNoEntry:false})?.ino;
+    await button("保存项目");
+    for(let i=0;i<200;i++){
+      const current=fs.statSync(projectPath,{throwIfNoEntry:false});
+      if(current&&current.ino!==previous)return JSON.parse(fs.readFileSync(projectPath));
+      await sleep(50);
+    }
+    throw Error("Timed out waiting for project save");
+  };
   const shot=async(name)=>{
     console.log("Rendering",name);
     await sleep(200);
@@ -162,9 +174,7 @@ async function inspect(win){
   await wait("Array.from(document.querySelectorAll('.track-item strong'),e=>e.textContent).join(',')==='A.mp4,B.mp4,A.mp4'");
   await clipMenu(2);await button("适配轨道");
   win.setContentSize(1440,1024);await shot("split-insert");win.setContentSize(1440,900);
-  await button("保存项目");
-  for(let i=0;i<100&&!fs.existsSync(path.join(dir,"project.json"));i++)await sleep(50);
-  const saved=JSON.parse(fs.readFileSync(path.join(dir,"project.json")));
+  const saved=await saveProject();
   const [left,middle,right]=saved.clips.map(c=>c.plan);
   assert.ok(Math.abs(left.sourceRange[1]-4)<.06);
   assert.equal(left.sourceRange[1],right.sourceRange[0]);
@@ -278,8 +288,7 @@ async function inspect(win){
   await historyKey(false);await wait("document.querySelectorAll('.track-item').length===3");
   await historyKey(true);await wait("document.querySelectorAll('.track-item').length===4");
   await historyKey(false);await wait("document.querySelectorAll('.track-item').length===3");
-  await button("保存项目");await sleep(250);
-  const split=JSON.parse(fs.readFileSync(path.join(dir,"project.json"))).backgrounds;
+  const split=(await saveProject()).backgrounds;
   assert.equal(split[1].offset,split[0].visibleDuration);
   assert.equal(split[1].visibleDuration+split[0].visibleDuration,10);
   await js("document.querySelector('.file-menu summary').click()");await button("关闭项目");
@@ -296,8 +305,7 @@ async function inspect(win){
     }
   };
   await handles("first",16);await handles("last",-16);
-  await button("保存项目");await sleep(250);
-  const trimmed=JSON.parse(fs.readFileSync(path.join(dir,"project.json"))).backgrounds;
+  const trimmed=(await saveProject()).backgrounds;
   assert.ok(trimmed[0].start>0 && trimmed[0].offset>0 && trimmed[0].visibleDuration<split[0].visibleDuration);
   assert.deepEqual(trimmed[1],split[1]);
   // The main track is blue at six seconds, while the background source is yellow.
@@ -359,8 +367,7 @@ async function inspect(win){
     await button("添加素材");await wait("document.querySelectorAll('.asset-card').length===3");
     await shot("library-unselected");
     for(let i=0;i<3;i++){await drag(i);await drop(i+1);}
-    await button("保存项目");await sleep(250);
-    const data=JSON.parse(fs.readFileSync(path.join(dir,"project.json")));
+    const data=await saveProject();
     data.selected=data.clips[1].id;
     data.clips[1].plan.transcript={engine:"fixture",reviewedBy:"fixture",proofread:true,timingSource:"whisper",segments:[
       {id:1,start:1,end:2,text:"我们沿江出发。",reason:"口语重复",verdict:"review",dropped:false},
