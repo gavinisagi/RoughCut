@@ -254,6 +254,7 @@ export const english: Readonly<Record<string, string>> = {
   "拖素材到这里开始剪辑": "Drop media here to start editing",
   "个素材": " assets",
   "将后续背景片段向左平移": "Shift following background clips left",
+  "切点经过此句，请核对字幕": "Cut crosses this caption. Please review.",
   "贯穿裁切": "Split both tracks",
   "分割片段": "Split clip",
   "平滑接缝": "Smooth joins",

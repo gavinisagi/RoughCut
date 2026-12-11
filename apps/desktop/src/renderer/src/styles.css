@@ -1653,3 +1653,7 @@ select:focus {
 .bg-selection-hint{align-self:center;color:var(--text-dim);margin-inline:4px;pointer-events:none}
 
 .batch-size{display:flex;align-items:center;gap:12px;margin:12px 0}.batch-size input{flex:1}.batch-size output{min-width:4ch;text-align:right;font-variant-numeric:tabular-nums}
+
+.caption-row.playing-cue { background:rgba(55,134,255,.14); box-shadow:inset 3px 0 #548fff; padding-inline:8px; }
+.caption-row .cue-warning { color:#ffd367; }
+.caption-row.review-cue { border-inline-end:3px solid #e8b54c; padding-inline-end:6px; }

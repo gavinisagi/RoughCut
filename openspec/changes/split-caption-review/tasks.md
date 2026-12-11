@@ -1,0 +1,2 @@
+- [x] Merge matching fragments and display a review warning.
+- [x] Follow the current project caption and retain the inspector tab across clips.
