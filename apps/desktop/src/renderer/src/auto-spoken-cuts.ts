@@ -2,9 +2,9 @@ import {addManualCut,selectionStats} from "@roughcut/core/pure";
 import type {Filler} from "./filler-cuts";
 import type {Project} from "./project";
 import {anchorNotes,emptyChanges,projectCues,type EditorCue} from "./project-captions";
-import {projectRecordings} from "./recording-links";
+import {projectRecordings,rippleBackgroundVideo} from "./recording-links";
 
-export function autoSpokenCuts(before:Project,eligible:Filler[]){
+export function autoSpokenCuts(before:Project,eligible:Filler[],syncBackground=false){
   const clips=[...before.clips],accepted:Filler[]=[];
   const changes=before.captionChanges??emptyChanges;
   const cues=projectCues(before.clips,changes);
@@ -37,5 +37,6 @@ export function autoSpokenCuts(before:Project,eligible:Filler[]){
   const priorNotes=anchorNotes(before.clips,changes.notes.filter(n=>!replaceNotes.has(n.key)));
   const captionChanges={removed,notes:[...priorNotes,...anchorNotes(clips,notes)]};
   const backgrounds=before.recordingLinks?.length?projectRecordings(before.backgrounds,before.recordingLinks,clips):before.backgrounds;
-  return {next:{...before,clips,backgrounds,captionChanges},count:accepted.length,accepted};
+  const track=syncBackground?rippleBackgroundVideo(before,clips):{backgrounds};
+  return {next:{...before,clips,...track,captionChanges},count:accepted.length,accepted};
 }

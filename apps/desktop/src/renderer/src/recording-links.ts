@@ -7,10 +7,10 @@ export interface RecordingLink {block:Block; spans:Span[]}
 const epsilon=1e-7;
 
 // Project each clip through any confirmed rough-cut stage back to its original clock.
-function clock(clips:Clip[]):Span[]{
+function clock(clips:Clip[],useClipId=false):Span[]{
   let output=0;
   return clips.flatMap(c=>c.plan?originalParts(c.plan,c.plan.keepSegments,c.speeds).map(part=>{
-    const span={...part,owner:c.captionOrigin??c.id,output};
+    const span={...part,owner:useClipId?c.id:c.captionOrigin??c.id,output};
     output+=(part.end-part.start)/part.rate;
     return span;
   }):[]);
@@ -80,4 +80,43 @@ export function projectRecordings(track:Block[],links:RecordingLink[],clips:Clip
     result.push(...pieces);
   }
   return result.sort((a,b)=>a.start-b.start);
+}
+
+// Find the audio removed by the edit on the pre-edit project clock.
+export function rippleBackgroundVideo(before:import("./project").Project, clips:Clip[]){
+  const next=clock(clips,true);
+  const removed:[number,number][]=[];
+  for(const span of clock(before.clips,true)){
+    let cursor=span.start;
+    const surviving=next.filter(p=>p.owner===span.owner&&p.end>span.start&&p.start<span.end)
+      .sort((a,b)=>a.start-b.start);
+    const time=(source:number)=>span.output+(source-span.start)/span.rate;
+    for(const p of surviving){
+      if(p.start>cursor+epsilon)removed.push([time(cursor),time(p.start)]);
+      cursor=Math.max(cursor,Math.min(span.end,p.end));
+    }
+    if(cursor<span.end-epsilon)removed.push([time(cursor),time(span.end)]);
+  }
+  if(!removed.length)return {backgrounds:before.backgrounds,recordingLinks:before.recordingLinks};
+  const ripple=(t:number)=>t-removed.reduce((sum,[a,b])=>sum+Math.max(0,Math.min(t,b)-a),0);
+  const backgrounds=before.backgrounds.flatMap(block=>{
+    if(block.kind!=="video")return [block];
+    const end=clipEnd(block);
+    let start=block.start;
+    const pieces:Block[]=[];
+    const append=(stop:number)=>{
+      if(stop-start<=epsilon)return;
+      const id=pieces.length?crypto.randomUUID():block.id;
+      pieces.push({...block,id,recordingId:block.recordingId?id:undefined,start:ripple(start),
+        offset:(block.offset??0)+start-block.start,visibleDuration:stop-start});
+    };
+    for(const [a,b] of removed){
+      if(b<=start||a>=end)continue;
+      append(a);start=Math.min(end,b);
+    }
+    append(end);
+    return pieces;
+  }).sort((a,b)=>a.start-b.start);
+  validateTrack(backgrounds);
+  return {backgrounds,recordingLinks:before.recordingLinks&&backgrounds.filter(b=>b.recordingId).map(b=>linkRecording(b,clips))};
 }
