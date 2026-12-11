@@ -1,0 +1,3 @@
+- [x] Store internal cuts and render one block per recording.
+- [x] Map preview and export to retained source windows.
+- [x] Verify desktop interaction and capture acceptance evidence.

@@ -61,6 +61,9 @@ export function BackgroundLane({scale,cursor,onRemove}:{scale:number;cursor:numb
       const poster=posters[b.path];
       const time=b.from+toSource(backgroundParts(b),b.offset??0);
       const thumbnail=poster?.urls[Math.min(poster.urls.length-1,Math.floor(time/poster.interval))];
+      const parts=backgroundParts(b);
+      const seams=(b.cuts??[]).map(([a])=>toOutput(parts,a)-(b.offset??0))
+        .filter(time=>time>0&&time<clipEnd(b)-b.start);
       return <button key={item.id+"-"+item.start} className="bg-block" aria-pressed={selected===b.id||group.includes(b.id)} disabled={!!pending}
         style={{left:b.start*scale,width:(clipEnd(b)-b.start)*scale}} title={basename(b.path)+" · "+t("⌘/Ctrl 点选，Shift 连选背景片段")}
         onPointerDown={e=>{
@@ -94,7 +97,7 @@ export function BackgroundLane({scale,cursor,onRemove}:{scale:number;cursor:numb
           bg.setState({draft:next});}}
         onPointerCancel={()=>{drag.current=null;bg.setState({draft:null});}}
         onPointerUp={()=>{const v=bg.getState().draft;if(v&&drag.current)commitBlock(drag.current.block,v);drag.current=null;}}>
-        <i data-edge="left"/>{b.kind==="image"?<img alt="" src={"rcmedia://media/"+encodeURIComponent(b.path)}/>:thumbnail?<img alt="" src={thumbnail}/>:null} {pending?.block===item?t("待圈选 · "):""}{b.recordingId?"↔ ":""}{basename(b.path)}<i data-edge="right"/></button>;
+        <i data-edge="left"/>{seams.map(time=><span key={time} aria-hidden="true" className="bg-auto-seam" style={{left:time*scale}}/>)}{b.kind==="image"?<img alt="" src={"rcmedia://media/"+encodeURIComponent(b.path)}/>:thumbnail?<img alt="" src={thumbnail}/>:null} {pending?.block===item?t("待圈选 · "):""}{b.recordingId?"↔ ":""}{basename(b.path)}<i data-edge="right"/></button>;
     })}
   </div>;
 }

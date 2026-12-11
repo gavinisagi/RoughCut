@@ -1,4 +1,4 @@
-import {clipEnd,originalParts,type SpeedRange} from "@roughcut/core/pure";
+import {backgroundParts,toOutput,clipEnd,originalParts,type SpeedRange} from "@roughcut/core/pure";
 import {validateTrack,type Block} from "./background-track";
 import type {Clip} from "./project";
 
@@ -102,20 +102,30 @@ export function rippleBackgroundVideo(before:import("./project").Project, clips:
   const backgrounds=before.backgrounds.flatMap(block=>{
     if(block.kind!=="video")return [block];
     const end=clipEnd(block);
-    let start=block.start;
-    const pieces:Block[]=[];
-    const append=(stop:number)=>{
-      if(stop-start<=epsilon)return;
-      const id=pieces.length?crypto.randomUUID():block.id;
-      pieces.push({...block,id,recordingId:block.recordingId?id:undefined,start:ripple(start),
-        offset:(block.offset??0)+start-block.start,visibleDuration:stop-start});
-    };
+    const duration=ripple(end)-ripple(block.start);
+    if(duration<=epsilon)return [];
+    const parts=backgroundParts(block);
+    const cuts=[...(block.cuts??[])];
     for(const [a,b] of removed){
-      if(b<=start||a>=end)continue;
-      append(a);start=Math.min(end,b);
+      if(a>=end||b<=block.start)continue;
+      const left=Math.max(a,block.start)-block.start+(block.offset??0);
+      const right=Math.min(b,end)-block.start+(block.offset??0);
+      let elapsed=0;
+      for(const part of parts){
+        const from=elapsed;
+        elapsed+=(part.end-part.start)/part.rate;
+        const lo=Math.max(left,from),hi=Math.min(right,elapsed);
+        if(hi-lo>epsilon)cuts.push([part.start+(lo-from)*part.rate,part.start+(hi-from)*part.rate]);
+      }
     }
-    append(end);
-    return pieces;
+    const merged:[number,number][]=[];
+    for(const [a,b] of cuts.sort((x,y)=>x[0]-y[0])){
+      const last=merged.at(-1);
+      if(last&&a<=last[1]+epsilon)last[1]=Math.max(last[1],b);
+      else merged.push([a,b]);
+    }
+    const edited={...block,cuts:merged.length?merged:undefined,start:ripple(block.start),visibleDuration:duration};
+    return [{...edited,offset:Math.min(block.offset??0,toOutput(backgroundParts(edited)))}];
   }).sort((a,b)=>a.start-b.start);
   validateTrack(backgrounds);
   return {backgrounds,recordingLinks:before.recordingLinks&&backgrounds.filter(b=>b.recordingId).map(b=>linkRecording(b,clips))};

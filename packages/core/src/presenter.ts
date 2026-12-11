@@ -15,6 +15,7 @@ export function circleGeometry(circle: PresenterCircle, width: number, height: n
 
 export interface VisualClip {
   speeds?:SpeedRange[];
+  cuts?:[number,number][];
   instanceId?:string;
   framing?:{x:number;y:number;scale:number};
   circle?: PresenterCircle;
@@ -55,6 +56,14 @@ export function validateLayout(layout: PresenterLayout, duration: number): void 
   let previousEnd = 0;
   for (const c of [...layout.clips].sort((a,b) => a.start-b.start)) {
     if(c.speeds)validateSpeeds(c.speeds);
+    if(c.cuts){
+      let end=0;
+      const duration=c.to-c.from+c.holds.reduce((sum,h)=>sum+h.extra,0);
+      for(const [a,b] of c.cuts){
+        if(c.kind!=="video"||!Number.isFinite(a)||!Number.isFinite(b)||a<end||b<=a||b>duration+1e-6)throw Error("背景切点无效");
+        end=b;
+      }
+    }
     if(c.framing && (![c.framing.x,c.framing.y,c.framing.scale].every(n=>Number.isFinite(n)&&n>=0&&n<=1)||c.framing.scale<.2))throw Error("背景构图参数无效");
     if (!c.path || !["image","video"].includes(c.kind) || ![c.start,c.from,c.to].every(Number.isFinite) ||
         c.from < 0 || c.to <= c.from || c.start < 0) throw Error("请填写有效的素材和起止时间");
@@ -97,5 +106,29 @@ export function retimeLayout(layout: PresenterLayout, authored: Interval[], curr
 
 
 export function backgroundParts(c:VisualClip){
-  return speedParts([[0,c.to-c.from+c.holds.reduce((sum,h)=>sum+h.extra,0)]],c.speeds);
+  const end=c.to-c.from+c.holds.reduce((sum,h)=>sum+h.extra,0);
+  const kept:Interval[]=[];
+  let start=0;
+  for(const [a,b] of c.cuts??[]){
+    if(a>start)kept.push([start,a]);
+    start=b;
+  }
+  if(end>start)kept.push([start,end]);
+  return speedParts(kept,c.speeds);
+}
+
+/** Expand internal cuts only for consumers that render separate source windows. */
+export function expandBackground(c:VisualClip):VisualClip[]{
+  if(!c.cuts?.length)return [c];
+  const base=backgroundParts({...c,cuts:undefined});
+  let elapsed=0;
+  return backgroundParts(c).flatMap(part=>{
+    const from=elapsed;
+    elapsed+=(part.end-part.start)/part.rate;
+    const offset=c.offset??0;
+    const a=Math.max(from,offset),b=Math.min(elapsed,offset+clipEnd(c)-c.start);
+    if(b<=a+1e-7)return [];
+    return [{...c,cuts:undefined,start:c.start+a-offset,
+      offset:toOutput(base,part.start)+(a-from),visibleDuration:b-a}];
+  });
 }

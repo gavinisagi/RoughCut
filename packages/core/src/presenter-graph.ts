@@ -1,4 +1,4 @@
-import { circleGeometry, clipEnd, type VisualClip, type PresenterLayout } from "./presenter.js";
+import { circleGeometry, clipEnd, expandBackground, type VisualClip, type PresenterLayout } from "./presenter.js";
 import type { VideoStreamInfo } from "./types.js";
 
 // Keep ascending source windows on one decoder and close the gaps in source time.
@@ -26,6 +26,7 @@ function runs(layout:PresenterLayout){
 }
 
 export function presenterGraph(layout: PresenterLayout, video: VideoStreamInfo, duration: number, backgroundOnly=false) {
+  layout={...layout,clips:layout.clips.flatMap(expandBackground)};
   const {circle}=layout;
   const groups=runs(layout);
   const paths=[...new Set(layout.clips.map(c=>c.path))];

@@ -1657,3 +1657,5 @@ select:focus {
 .caption-row.playing-cue { background:rgba(55,134,255,.14); box-shadow:inset 3px 0 #548fff; padding-inline:8px; }
 .caption-row .cue-warning { color:#ffd367; }
 .caption-row.review-cue { border-inline-end:3px solid #e8b54c; padding-inline-end:6px; }
+
+.bg-auto-seam{position:absolute;inset-block:0;width:1px;background:#ffc969;pointer-events:none}
