@@ -2,7 +2,7 @@ import {clipDuration,speedParts,toOutput} from "@roughcut/core/pure";
 import {useMemo,useState} from "react";
 import {t} from "../interface-language";
 import {project} from "../project";
-import {emptyChanges,projectCues,type EditorCue,type Subtitle} from "../project-captions";
+import {anchorNotes,emptyChanges,projectCues,type EditorCue,type Subtitle} from "../project-captions";
 import {perform} from "../project-actions";
 import {useStore} from "../store";
 import {locate} from "../background";
@@ -33,7 +33,10 @@ export function CaptionEditor(){
   function edit(changes:{prior?:EditorCue;next?:Subtitle}[],replace=false){
     const before=project.getState().captionChanges,base=before??emptyChanges;
     const keys=new Set(changes.map(c=>c.prior?.key));
-    const after={notes:[...base.notes.filter(n=>!keys.has(n.key)),...changes.flatMap(c=>c.next?[{key:c.next.key,text:c.next.text,start:c.next.start,end:c.next.end}]:[])],
+    const touched=new Set(changes.map(c=>c.prior?.noteKey??c.prior?.key));
+    const siblings=rows.filter(row=>row.noteKey&&touched.has(row.noteKey)&&!keys.has(row.key));
+    const updated=[...siblings,...changes.flatMap(c=>c.next?[c.next]:[])].map(({key,text,start,end})=>({key,text,start,end}));
+    const after={notes:[...base.notes.filter(n=>!touched.has(n.key)),...anchorNotes(clips,updated)],
       removed:[...base.removed,...changes.flatMap(c=>c.prior?.source?[c.prior.source]:[])]};
     project.setState({captionChanges:after});
     recordEdit({valid:redo=>project.getState().captionChanges===(redo?before:after),

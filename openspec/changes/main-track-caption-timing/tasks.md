@@ -1,0 +1,3 @@
+- [x] Anchor edited and added captions, including notes from existing projects.
+- [x] Resolve shared editor, preview and export cues from main-track footage.
+- [x] Verify splitting, upstream deletion and restoration.
