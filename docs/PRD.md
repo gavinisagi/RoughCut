@@ -207,3 +207,4 @@ D016 全窗组件对齐以[逐区目标与验收表](../openspec/changes/archive
 一键审查先确定具体删词，再在候选局部运行 Qwen 和波形校验。同一处只呈现一次剪辑决定。
 
 一键口播剪辑自动应用唯一定位且双侧切口通过检查的候选。完成时显示实际剪除数量，可整批撤销。
+One-click review of an edited project uses continuous main-track speech as analysis input while preserving authored captions and the clip-based export contract.

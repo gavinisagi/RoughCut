@@ -61,6 +61,7 @@ declare global {
       reveal(path: string): Promise<void>;
       asrAvailable(override?: string): Promise<boolean>;
       transcribe(opts: {
+        timeline?: (import("@roughcut/core/pure").SpeedRange & {path:string;silent?:boolean})[];
         duration: number;
         sourceKeep?: [number,number][];
         whisperCli?: string;

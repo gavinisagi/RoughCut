@@ -1,3 +1,4 @@
+import {transcribeTimeline} from "./timeline-asr";
 import {fillerAudio} from "./filler-audio";
 import {sourceData,sourceKey,sourceAudio,releaseAnalysis} from "./source-analysis";
 import type {SessionPayload,ThumbsPayload} from "./session";
@@ -472,6 +473,7 @@ void app.whenReady().then(async () => {
       _e,
       opts: {
         duration: number;
+        timeline?: (import("@roughcut/core").SpeedRange & {path:string;silent?:boolean})[];
         sourceKeep?: [number,number][];
         whisperCli?: string;
         whisperModel?: string;
@@ -481,7 +483,7 @@ void app.whenReady().then(async () => {
       const path = session.currentPath;
       if (!path) throw new Error("没有打开的媒体");
       const sessionId=session;
-      const asr = await transcribeAudio(path, {
+      const options:TranscribeOptions = {
         phraseTiming: true, sourceKeep: opts.sourceKeep,
         binary: opts.whisperCli || undefined,
         model: opts.whisperModel || undefined,
@@ -489,7 +491,8 @@ void app.whenReady().then(async () => {
         onProgress: (ratio) => {
           if (!win.isDestroyed() && sessionId===session) win.webContents.send("asr:progress", ratio);
         },
-      });
+      };
+      const asr=opts.timeline?await transcribeTimeline(opts.timeline,options):await transcribeAudio(path,options);
       return { engine: asr.engine, segments: (asr.alignedRows ?? timedWhisperRows(asr.segments, opts.duration)).map(row => row.end > opts.duration ? { ...row, timingUnavailable: true } : row) };
     },
   );

@@ -36,9 +36,10 @@ function groundedCut(p:Project,c:Filler,anchor:string,audio:AudioResult,windowSt
   }
   return matches.length===1?matches[0]:fallback;
 }
-export async function reviewTogether(ids:string[],check:()=>void,progress:(s:string)=>void){
-  const p=project.getState(),baseline=signature(p),model=llmConfigOf(useStore.getState().settings);
+export async function reviewTogether(ids:string[],check:()=>void,progress:(s:string)=>void,analysis?:Map<string,import("@roughcut/core/pure").CutPlan>){
+  const current=project.getState(),baseline=signature(current),model=llmConfigOf(useStore.getState().settings);
   if(!model)throw Error(t("请先连接审查模型"));
+  const p={...current,clips:current.clips.map(c=>analysis?.has(c.id)?{...c,plan:analysis.get(c.id)}:c)};
   const sentences=sentenceCandidates(p,ids);
   const input=sentences.map((c,id)=>({id,start:c.a,end:c.b,text:c.sentence,dropped:false}));
   const edits=await window.roughcut.semanticAnchors(input,model);

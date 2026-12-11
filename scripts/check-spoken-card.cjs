@@ -26,7 +26,7 @@ ipcMain.handle=(channel,callback)=>handle(channel,async(event,...args)=>{
   }
   if(channel==="asr:test-llm"){calls.push(0);if(process.env.ROUGHCUT_AI_STATES)await sleep(600);return badConfig?{ok:false,message:"测试凭据无效"}:{ok:true};}
   if(channel==="asr:available")return true;
-  if(channel==="asr:transcribe"){calls.push(1);event.sender.send("asr:progress",.42);await sleep(450);return {engine:"fixture",segments:[{id:1,start:.1,end:.8,text:"hack hack",dropped:false},{id:2,start:1,end:1.5,text:"其他",words:[{text:"其",start:1,end:1.2},{text:"他",start:1.2,end:1.5}],dropped:false}]};}
+  if(channel==="asr:transcribe"){if(process.env.ROUGHCUT_JOINT_TEST)assert.ok(args[0].timeline?.length);calls.push(1);event.sender.send("asr:progress",.42);await sleep(450);return {engine:"fixture",segments:[{id:1,start:.1,end:.8,text:"hack hack",dropped:false},{id:2,start:1,end:1.5,text:"其他",words:[{text:"其",start:1,end:1.2},{text:"他",start:1.2,end:1.5}],dropped:false}]};}
   if(channel==="asr:proofread"){calls.push(2);await sleep(450);return {boundaries:[{previous:1,next:2,prefix:"其",accepted:false}],fixes:{1:[{start:0,end:1,original:"hack hack",replacement:"hack hack!",uncertain:true,accepted:false,reason:"合成测试"}]}};}
   if(channel==="asr:llm-review"){calls.push(3);event.sender.send("asr:review-progress",args[4],"模型分析",1,2);await sleep(450);if(fail)throw Error("测试审查失败");return [{id:1,verdict:"keep"},{id:2,verdict:"drop"}];}
   return callback(event,...args);
@@ -131,7 +131,7 @@ async function run(win){
  await js("document.querySelectorAll('.track-item')[1].dispatchEvent(new MouseEvent('click',{bubbles:true,metaKey:true}))");
  await wait("document.querySelector('.spoken-card header span')?.textContent.includes('2 个')");
  await click("一键口播剪辑");await wait("document.querySelector('.spoken-card small[role=status]')?.textContent.includes('已完成 2 段')");
- assert.deepEqual(calls,[1,1,1]);await snapshot();
+ assert.deepEqual(calls,[1,1]);await snapshot();
  const clips=JSON.parse(fs.readFileSync(saved)).clips;
  assert.ok(clips.every(c=>c.plan.transcript&&c.plan.confirmedStage));
  await js("document.querySelectorAll('.track-item')[0].click()");

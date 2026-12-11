@@ -114,3 +114,4 @@
 - 桌面联合审查改为先语义选词、再局部对齐，进入隔离试用。
 
 一键口播剪辑自动应用唯一定位且双侧切口通过检查的候选。完成时显示实际剪除数量，可整批撤销。
+Desktop 0.3.0 transcribes the retained main-track audio continuously for one-click review. Existing project JSON and export cut lists remain compatible.
