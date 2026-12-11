@@ -65,7 +65,7 @@ async function run(win){
      assert.equal(calls.filter(c=>c===1).length,i===0?1:0);
      assert.equal(calls.filter(c=>c===2).length,i===0?1:0);
    }
-   await click("查看结果");await shot("joint-review");
+   await wait("document.body.innerText.includes('已自动剪除 0 处')");await shot("joint-review");
    console.log("PASS corrected merged text, one joint request, retained stages, smooth seams");return;
  }
  if(healthMode){
@@ -139,7 +139,7 @@ async function run(win){
  await js("document.querySelector('.model-config').click()");await click("重新检测");
  await wait("!!document.querySelector('.settings-dialog [data-health=ok]')");await click("取消");
  await click("一键口播剪辑");await wait("document.querySelector('.spoken-card small[role=status]')?.textContent.includes('已完成')");
- assert.equal(calls.filter(c=>c===3).length,1);await click("查看结果");await wait("document.body.innerText.includes('句子与口语词审查')");await click("快捷");
+ assert.equal(calls.filter(c=>c===3).length,1);await wait("document.body.innerText.includes('已自动剪除')");
  await add(4);await click("一键口播剪辑");
  await wait("document.querySelector('.spoken-start').textContent.includes('转录')");
  await click("取消");await wait("document.querySelector('.spoken-card small[role=status]')?.textContent.includes('已取消')");

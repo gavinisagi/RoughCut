@@ -1,14 +1,16 @@
 import {checkedModel} from "./model-health";
 import {create} from "zustand";
-import {reviewTogether,result} from "./unified-review";
+import {reviewTogether,result,signature} from "./unified-review";
 import {mergeBoundary,roughStagePreview} from "@roughcut/core/pure";
 import {project} from "./project";
-import {selectClip} from "./project-actions";
+import {autoSpokenCuts} from "./auto-spoken-cuts";
+import {recordEdit} from "./timeline-history";
+import {clearEditor,selectClip} from "./project-actions";
 import {batch} from "./batch-edit";
 import {useStore,llmConfigOf,flushCutParams} from "./store";
 import {roughDraft} from "./rough-draft";
 
-export const spoken=create<{busy:boolean;phase:string;index:number;total:number;count:number;scope:string;times:Record<string,number>;label:string;error:string;controller?:AbortController}>(()=>({busy:false,phase:"",index:0,total:0,count:0,scope:"",times:{},label:"",error:""}));
+export const spoken=create<{applied?:number;busy:boolean;phase:string;index:number;total:number;count:number;scope:string;times:Record<string,number>;label:string;error:string;controller?:AbortController}>(()=>({busy:false,phase:"",index:0,total:0,count:0,scope:"",times:{},label:"",error:""}));
 export async function runSpoken(ids:string[],rough=true){
   if(!ids.length||spoken.getState().busy||batch.getState().running||useStore.getState().asrBusy)return;
   flushCutParams();
@@ -27,7 +29,7 @@ export async function runSpoken(ids:string[],rough=true){
   };
   const progress=(value:string)=>{label=value;spoken.setState({label:value,phase});};
   function check(){signal.throwIfAborted();if(project.getState().selected!==active)throw Error("选区已变化，本次任务停止");}
-  spoken.setState({busy:true,count:targets.length,scope:JSON.stringify([...ids].sort()),times:{},controller,label,error:""});
+  spoken.setState({applied:undefined,busy:true,count:targets.length,scope:JSON.stringify([...ids].sort()),times:{},controller,label,error:""});
   try{
     if(model){
       mark("预检");progress("模型预检");
@@ -72,7 +74,24 @@ export async function runSpoken(ids:string[],rough=true){
     }
     if(model){
       mark("语义审查");progress("语义审查");result.setState({rows:[],baseline:"",unified:false});
-      await reviewTogether(ids,check,progress);check();
+      const reviewed=await reviewTogether(ids,check,progress);check();
+      const before=project.getState();
+      if(signature(before)!==reviewed.baseline)throw Error("工程已变化，请重新检查");
+      const {next,count}=autoSpokenCuts(before,reviewed.rows.filter(r=>r.safe).map(r=>r.cut));
+      if(count){
+        const install=async(p:typeof before)=>{
+          const selected=project.getState().selected;
+          clearEditor();
+          project.setState({clips:p.clips,backgrounds:p.backgrounds,captionChanges:p.captionChanges});
+          if(selected)await selectClip(selected,true);
+        };
+        const previous=signature(before);
+        try{await install(next);}catch(error){await install(before);throw error;}
+        const completed=signature(project.getState());
+        recordEdit({valid:redo=>signature(project.getState())===(redo?previous:completed),apply:redo=>install(redo?next:before)});
+      }
+      spoken.setState({applied:count});
+      result.setState({rows:[],baseline:"",unified:true});
     }
     project.setState({smoothSeams:true});
     progress(`已完成 ${targets.length} 段 · ${Math.max(1,Math.round((performance.now()-started)/1000))} 秒`);

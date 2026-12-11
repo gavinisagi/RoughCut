@@ -104,4 +104,5 @@ export async function reviewTogether(ids:string[],check:()=>void,progress:(s:str
   }
   result.setState({rows:grouped,baseline,unified:true});
   if(!rows.length)progress(t("没有待处理候选"));
+  return {rows:grouped,baseline};
 }
