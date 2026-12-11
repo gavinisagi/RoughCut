@@ -1350,7 +1350,7 @@ select:focus {
 .transport-buttons{order:-2}.transport .timecode{order:-1;font-size:13px;min-width:0}.transport-right{gap:4px;flex-wrap:wrap}
 .project-dock{padding:10px 14px 14px;background:#191c23}.track-sheet{height:clamp(194px,26vh,270px);background-color:#171a21}
 .project-row>.track-clips{border:0;border-radius:0}.track-ruler{height:35px;background:#181b22;border-bottom:1px solid #525968}
-.track-sheet .track-item,.track-ghost{top:48px;height:clamp(132px,18vh,182px);border:1px solid #566a87;background:#191e28;border-radius:6px;overflow:hidden}
+.track-sheet .track-item,.track-ghost{top:48px;height:clamp(132px,18vh,182px);border:0;background:#191e28;border-radius:6px;overflow:hidden}
 .track-sheet .track-item .track-strip,.track-ghost .track-strip{top:26px;height:calc(100% - 26px)!important}
 .track-sheet .track-item strong,.track-sheet .track-item small{top:0;padding:4px 7px;background:transparent;font-size:11px;line-height:17px}
 .track-sheet .track-item strong{max-width:68%}.track-sheet .track-item small{left:auto;right:2px;color:#c0c6d0}
@@ -1402,7 +1402,7 @@ select:focus {
 .transport-right input[type=range]{width:clamp(35px,5vw,90px)}.transport-buttons button:nth-child(2){order:-1}
 .monitor-options>div,.track-commands>div{top:auto;bottom:100%;width:max-content}.monitor-options>div{max-width:290px}.project-row>.track-commands{margin-left:auto}.track-commands summary{list-style:none}
 .project-row>strong{order:1;font-size:11px;color:var(--text-dim)}.track-sheet{background-image:none}.track-ruler{background-image:repeating-linear-gradient(90deg,#626c7a 0 1px,transparent 1px 100%);background-size:var(--minor-tick,20px) 5px;background-position:bottom;background-repeat:repeat-x}
-.track-sheet .track-item{display:flex;flex-direction:row;align-items:flex-start;gap:3px;box-shadow:inset -2px 0 var(--bg)}.track-sheet .track-item strong,.track-sheet .track-item small{position:relative;left:auto;right:auto;max-width:65%;flex-shrink:1}.track-sheet .track-item small{padding-left:6px}.track-sheet .track-item small::before{content:"│";margin-right:5px;color:#7a8698}
+.track-sheet .track-item{display:flex;flex-direction:row;align-items:flex-start;gap:3px;box-shadow:inset 0 0 0 1px #566a87}.track-sheet .track-item strong,.track-sheet .track-item small{position:relative;left:auto;right:auto;max-width:65%;flex-shrink:1}.track-sheet .track-item small{padding-left:6px}.track-sheet .track-item small::before{content:"│";margin-right:5px;color:#7a8698}
 .track-playhead::before{border-top-color:#8fb7ff}.wave-range i::after{width:6px;top:38%;bottom:32%;border-radius:4px}
 .range-mode-hidden:not(:focus-visible){display:none}
 .transport-buttons .btn.icon{border-color:transparent;background:transparent;color:var(--text);font-size:15px}
@@ -1553,9 +1553,9 @@ select:focus {
 .background-lane{position:relative;height:59px;background:#1a202a;border-bottom:1px solid #384558;z-index:6}
 .bg-controls{position:sticky;left:2px;display:flex;width:max-content;height:24px;gap:4px}
 .bg-controls button,.bg-monitor-tools button{border:1px solid #455268;background:#242c39;border-radius:4px;color:#e3eaf4;padding:2px 7px}
-.bg-block{position:absolute;bottom:2px;height:29px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:#293f59;border:1px solid #566e88;border-radius:4px;color:#e4ecfa;cursor:grab;touch-action:none;padding:0 10px}
-.bg-block[aria-pressed=true],.bg-monitor-tools button[aria-pressed=true]{border-color:#519cff}
-.bg-block i{position:absolute;inset-block:0;width:8px;cursor:ew-resize;background:#73acf04d}.bg-block i:first-child{left:0}.bg-block i:last-child{right:0}
+.bg-block{position:absolute;box-sizing:border-box;min-width:0;bottom:2px;height:29px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:#293f59;border:0;box-shadow:inset 0 0 0 1px #566e88;border-radius:4px;color:#e4ecfa;cursor:grab;touch-action:none;padding:0}
+.bg-block[aria-pressed=true]{box-shadow:inset 0 0 0 1px #519cff}.bg-monitor-tools button[aria-pressed=true]{border-color:#519cff}
+.bg-block i{position:absolute;inset-block:0;width:min(8px,30%);cursor:ew-resize;background:#73acf04d}.bg-block i:first-child{left:0}.bg-block i:last-child{right:0}
 .track-sheet .track-item,.track-sheet .track-ghost,.track-sheet .seam-pin,.track-sheet .seam-divider{top:102px}.track-sheet .seam-part{top:104px}
 .track-sheet{min-height:calc(110px + clamp(132px,18vh,182px))}
 .bg-monitor{position:absolute;inset:0;background:#101010;display:grid;place-items:center}

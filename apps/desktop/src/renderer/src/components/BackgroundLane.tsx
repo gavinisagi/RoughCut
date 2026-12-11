@@ -43,7 +43,7 @@ export function BackgroundLane({scale,cursor,onRemove}:{scale:number;cursor:numb
     {[...items,...(pending&&!pending.original?[pending.block]:[])].map(item=>{
       const b=draft?.id===item.id?draft:item;
       return <button key={item.id+"-"+item.start} className="bg-block" aria-pressed={selected===b.id||group.includes(b.id)} disabled={!!pending}
-        style={{left:b.start*scale,width:Math.max(3,(clipEnd(b)-b.start)*scale)}} title={basename(b.path)+" · "+t("⌘/Ctrl 点选，Shift 连选背景片段")}
+        style={{left:b.start*scale,width:(clipEnd(b)-b.start)*scale}} title={basename(b.path)+" · "+t("⌘/Ctrl 点选，Shift 连选背景片段")}
         onPointerDown={e=>{
           if(e.shiftKey||e.ctrlKey||e.metaKey){
             e.preventDefault();useStore.getState().stopPlayback();batch.setState({selection:null});
