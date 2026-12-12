@@ -1,7 +1,12 @@
-import type { LlmConfig, ReviewTestResult } from "@roughcut/core";
+import {createHash} from "node:crypto";
+import type { Chapter, ChapterInput, LlmConfig, ReviewTestResult } from "@roughcut/core";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 
 export interface RoughcutApi {
+      chapterFingerprint(input: ChapterInput): string;
+      analyzeChapters(id: string, input: ChapterInput): Promise<Chapter[]>;
+      cancelChapters(id: string): void;
+      copyChapterText(text: string): Promise<void>;
   setInterfaceLanguage(language:"en"|"zh-CN"):void;
   /** Resolve the on-disk path of a dropped File (File.path was removed in Electron 32). */
   confirmStage(plan:import("@roughcut/core").CutPlan, revision:number, clipId?:string, base?:import("@roughcut/core").CutPlan): Promise<ReturnType<typeof import("../main/stages").editStages>>;
@@ -91,6 +96,10 @@ const api: RoughcutApi = {
   reveal: (path) => ipcRenderer.invoke("shell:reveal", path),
   asrAvailable: (override) => ipcRenderer.invoke("asr:available", override),
   transcribe: (opts) => ipcRenderer.invoke("asr:transcribe", opts),
+  chapterFingerprint: input => createHash("sha256").update(JSON.stringify(input)).digest("hex"),
+  analyzeChapters: (id, input) => ipcRenderer.invoke("chapters:analyze", id, input),
+  cancelChapters: id => ipcRenderer.send("chapters:cancel", id),
+  copyChapterText: text => ipcRenderer.invoke("chapters:copy", text),
   proofread:(path,rows)=>ipcRenderer.invoke("asr:proofread",path,rows),
   codexAvailable: () => ipcRenderer.invoke("asr:codex-available"),
   testLlm: (config) => ipcRenderer.invoke("asr:test-llm", config),

@@ -1,5 +1,19 @@
 // Application-owned interface strings. Project content is rendered verbatim.
 export const english: Readonly<Record<string, string>> = {
+  "章节": "Chapters",
+  "章节分析": "Chapter analysis",
+  "正在分析章节…": "Analyzing chapters\u2026",
+  "暂无可用字幕": "No usable subtitles",
+  "内容不足以分章": "Too little topic variation for chapters",
+  "章节已过期，请重新分析": "Chapters are out of date. Run analysis again.",
+  "章节分析已取消": "Chapter analysis canceled",
+  "章节分析失败": "Chapter analysis failed",
+  "章节结果格式无效": "Invalid chapter response",
+  "复制章节": "Copy chapters",
+  "分析章节": "Analyze chapters",
+  "重新分析章节": "Analyze chapters again",
+  "已复制": "Copied",
+
   "连续主轨转录": "Transcribing the continuous main track",
   "粗剪 → 重新转录 → 自动校对 → 句子审查 → 平滑接缝": "Rough cut → Transcribe again → Auto-proofread → Sentence review → Smooth seams",
   "句子审查": "Sentence review",

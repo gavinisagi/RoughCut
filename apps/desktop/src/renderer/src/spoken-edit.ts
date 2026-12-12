@@ -1,3 +1,4 @@
+import {chapterJob,runChapters} from "./chapter-job";
 import {speechSpans,distributeRows} from "./timeline-transcript";
 import type {CutPlan} from "@roughcut/core/pure";
 import {checkedModel} from "./model-health";
@@ -14,7 +15,7 @@ import {roughDraft} from "./rough-draft";
 
 export const spoken=create<{applied?:number;busy:boolean;phase:string;index:number;total:number;count:number;scope:string;times:Record<string,number>;label:string;error:string;controller?:AbortController}>(()=>({busy:false,phase:"",index:0,total:0,count:0,scope:"",times:{},label:"",error:""}));
 export async function runSpoken(ids:string[],rough=true){
-  if(!ids.length||spoken.getState().busy||batch.getState().running||useStore.getState().asrBusy)return;
+  if(!ids.length||chapterJob.getState().phase==="running"||spoken.getState().busy||batch.getState().running||useStore.getState().asrBusy)return;
   flushCutParams();
   const controller=new AbortController(),signal=controller.signal;
   const state=useStore.getState,initial=project.getState().selected;
@@ -139,6 +140,10 @@ export async function runSpoken(ids:string[],rough=true){
       result.setState({rows:[],baseline:"",report:{ids:[...ids],before,rows:reviewed.rows,accepted}});
     }
     project.setState({smoothSeams:true});
+    if (rough && model) {
+      mark("章节分析");progress("章节分析");
+      await runChapters(signal);
+    }
     progress(`已完成 ${targets.length} 段 · ${Math.max(1,Math.round((performance.now()-started)/1000))} 秒`);
   }catch(e){if(signal.aborted)progress("已取消");else spoken.setState({error:label+" · "+String(e)});}
   finally{

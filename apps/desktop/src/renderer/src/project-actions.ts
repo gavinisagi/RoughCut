@@ -1,3 +1,4 @@
+import {resetChapterJob} from "./chapter-job";
 import {clipEnd} from "@roughcut/core/pure";
 import {backgroundTail} from "./background-tail";
 import {clipDuration} from "@roughcut/core/pure";
@@ -161,7 +162,7 @@ async function restoreProject(p:ReturnType<typeof readProject>,name:string,legac
   if(migrate)p.backgrounds=migrateBackgrounds(p.clips);
   p.clips=p.clips.map(({layout,...clip})=>clip);
   backgroundTail.setState({time:null,playing:false});
-  clearTimelineHistory();clearEditor();batch.setState({selection:null,rows:[]});project.setState({...p,recordingLinks:p.recordingLinks,captionChanges:p.captionChanges,name:name.replace(/(?:\.roughcut)?\.json$/i,"")});
+  resetChapterJob();clearTimelineHistory();clearEditor();batch.setState({selection:null,rows:[]});project.setState({...p,recordingLinks:p.recordingLinks,captionChanges:p.captionChanges,name:name.replace(/(?:\.roughcut)?\.json$/i,"")});
   await window.roughcut.retainSources(p.assets.map(a=>a.media.path));
   if(p.selected) await selectClip(p.selected);
   // Prepare the remaining online assets without delaying the restored editor.
@@ -224,8 +225,8 @@ export function perform(work:Promise<unknown>) {void work.catch(e=>useStore.setS
 
 type RecentProject={path:string;time:number};
 export const library=create<{recent:RecentProject[];busy:boolean}>(()=>({recent:[],busy:false}));
-function contents({assets,clips,backgrounds,recordingLinks,smoothSeams,captionChanges}:ReturnType<typeof project.getState>){
-  return JSON.stringify([assets,clips,backgrounds,recordingLinks,!!smoothSeams,captionChanges]);
+function contents({assets,clips,backgrounds,recordingLinks,smoothSeams,captionChanges,chapterRecord}:ReturnType<typeof project.getState>){
+  return JSON.stringify([assets,clips,backgrounds,recordingLinks,!!smoothSeams,captionChanges,chapterRecord]);
 }
 let savedContents=contents(project.getInitialState());
 async function remember(path:string,previous?:string){
@@ -257,7 +258,7 @@ export async function closeProject(){
   library.setState({busy:true});
   try{
     if(!await mayLeave())return;
-    clearEditor();clearTimelineHistory();
+    resetChapterJob();clearEditor();clearTimelineHistory();
     project.setState(project.getInitialState(),true);
     batch.setState({selection:null,rows:[]});
     savedContents=contents(project.getState());

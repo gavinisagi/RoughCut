@@ -1,3 +1,5 @@
+import {ChapterPanel} from "./ChapterPanel";
+import {chapterJob} from "../chapter-job";
 import {JointReview} from "./JointReview";
 import {result} from "../unified-review";
 import {useInterfaceLanguage,selectedClips,statusText,t} from "../interface-language";
@@ -66,22 +68,26 @@ export function SpokenCard(){
   const [tabs,setTabs]=useState(false);
   const [visitedAI,setVisitedAI]=useState(false);
   const [captions,setCaptions]=useState(false);
+  const [chapters,setChapters]=useState(false);
+  const chapterBusy=chapterJob(s=>s.phase==="running");
   const subtitlesReady=!!single && !multi && !asr && !loading && !job.busy && !batchBusy && !!plan;
   const showCaptions=subtitlesReady && section==="ai" && captions;
   useEffect(()=>useStore.subscribe((s,prev)=>{
     if(s.tabRequest===prev.tabRequest)return;
-    setTabs(true);if(s.activeTab!=="params")setVisitedAI(true);setSection(s.activeTab==="params"?"rough":"ai");setCaptions(s.activeTab==="captions");
+    setChapters(false);setTabs(true);if(s.activeTab!=="params")setVisitedAI(true);setSection(s.activeTab==="params"?"rough":"ai");setCaptions(s.activeTab==="captions");
   }),[]);
   const disabled=job.busy||!!loading||!!asr||batchBusy;
-  function show(next:"rough"|"ai"|null){setTabs(true);setSection(next);if(next==="ai")setVisitedAI(true);setCaptions(false);setAdvanced(false);}
+  function show(next:"rough"|"ai"|null){setTabs(true);setSection(next);if(next==="ai")setVisitedAI(true);setCaptions(false);setChapters(false);setAdvanced(false);}
   const [host,setHost]=useState<HTMLDivElement|null>(null);
-  return <FooterHost.Provider value={host}>{(tabs||subtitlesReady)&&<nav className="spoken-tabs" aria-label={t("口播剪辑工具")}>
-    {([[null,t("快捷")],["rough",t("粗剪")],["ai",t("AI 剪辑")]] as const).map(([key,label])=><button key={key??"quick"} aria-pressed={!showCaptions&&section===key} onClick={()=>show(key)}>{label}</button>)}
-    {subtitlesReady&&<button aria-pressed={showCaptions} onClick={()=>{show("ai");setCaptions(true);}}>{english ? "Subtitles" : "字幕"}</button>}
+  return <FooterHost.Provider value={host}>{(tabs||subtitlesReady||clips.length>0)&&<nav className="spoken-tabs" aria-label={t("口播剪辑工具")}>
+    {([[null,t("快捷")],["rough",t("粗剪")],["ai",t("AI 剪辑")]] as const).map(([key,label])=><button key={key??"quick"} aria-pressed={!chapters&&!showCaptions&&section===key} onClick={()=>show(key)}>{label}</button>)}
+    {subtitlesReady&&<button aria-pressed={!chapters&&showCaptions} onClick={()=>{show("ai");setCaptions(true);}}>{english ? "Subtitles" : "字幕"}</button>}
+    {clips.length>0&&<button aria-pressed={chapters} onClick={()=>setChapters(true)}>{t("章节")}</button>}
   </nav>}
-  <aside className="params-pane spoken-card" data-open={section??(advanced?"advanced":"closed")}>
-    {section===null&&<><header><div className="model-heading"><h3>{t("口播剪辑")}</h3><ModelConfigButton/></div><ModelConnection/><span>{selectedClips(job.busy?job.count:jobIds.length)}</span></header>
-    <button className="btn primary spoken-start" disabled={detecting||disabled||!ids.length} onClick={()=>{setSection(null);setCaptions(false);void runSpoken(jobIds);}}>{job.busy?statusText(job.label):t("一键口播剪辑")}</button>
+  <aside className="params-pane spoken-card" data-open={chapters?"chapters":section??(advanced?"advanced":"closed")}>
+    {chapters&&clips.length>0&&<ChapterPanel disabled={disabled}/>}
+    {!chapters&&section===null&&<><header><div className="model-heading"><h3>{t("口播剪辑")}</h3><ModelConfigButton/></div><ModelConnection/><span>{selectedClips(job.busy?job.count:jobIds.length)}</span></header>
+    <button className="btn primary spoken-start" disabled={detecting||disabled||chapterBusy||!ids.length} onClick={()=>{setSection(null);setCaptions(false);void runSpoken(jobIds);}}>{job.busy?statusText(job.label):t("一键口播剪辑")}</button>
     <small className="spoken-flow">{t("粗剪 → 重新转录 → 自动校对 → 句子审查 → 平滑接缝")}</small>
     {job.busy?<button className="btn small" onClick={()=>job.controller?.abort()}>{t("取消")}</button>:
       showResult&&job.error?<p role="alert">{statusText(job.error)}</p>:showResult&&job.label&&<small role="status">{statusText(job.label)}<span className="spoken-timing">{Object.entries(job.times).map(([name,ms])=>t(name)+" "+(ms/1000).toFixed(1)+t(" 秒")).join(" · ")}</span> {job.applied!==undefined&&<span>{english?` · Automatically cut ${job.applied}`:` · 已自动剪除 ${job.applied} 处`}</span>} {(joint||plan?.transcript&&!multi)&&<button className="btn small" onClick={()=>{show("ai");}}>{t("查看结果")}</button>}</small>}
@@ -90,8 +96,8 @@ export function SpokenCard(){
       <button className="spoken-disclosure" disabled={disabled} onClick={()=>show("rough")}>{t("粗剪")}<small>{t("按波形收紧停顿")}</small></button>
       <button className="spoken-disclosure" disabled={disabled} onClick={()=>show("ai")}>{t("AI 剪辑")}<small>{t("转录、校对与语义审查")}</small></button>
     </div></>}</>}
-    {section==="rough"&&<div className="spoken-options spoken-tool">{multi?<BatchPanel ids={multi}/>:<ParamsTab/>}</div>}
-    <div className="spoken-options spoken-tool" hidden={section!=="ai"}>
+    {!chapters&&section==="rough"&&<div className="spoken-options spoken-tool">{multi?<BatchPanel ids={multi}/>:<ParamsTab/>}</div>}
+    <div className="spoken-options spoken-tool" hidden={chapters||section!=="ai"}>
       {visitedAI&&(multi?<><AiStatus phase={showResult?(job.busy?({预检:"preflight",转录:"transcribe",字幕校对:"proofread",语义审查:"review"}[job.phase] as AiPhase??"preflight"):job.error?"failure":job.label.startsWith("已完成")?"complete":"ready"):"ready"}
         index={job.index} count={ids.length} model={configured} error={statusText(job.error)} failedStep={job.phase} timing={{total:job.total,stages:job.times}}
         stopped={showResult&&job.label==="已取消"} disabled={disabled} start={()=>void runSpoken(ids,false)} cancel={()=>job.controller?.abort()}/>
@@ -100,7 +106,7 @@ export function SpokenCard(){
         {clips.some(c=>ids.includes(c.id)&&c.plan?.transcript?.proofread)&&!job.busy&&<button className="btn small" disabled={disabled} onClick={()=>void runBatch(ids,"精剪",useStore.getState().params)}>{t("重新审查")}</button>}</>:
         (showCaptions?<CaptionEditor/>:<ReviewPanel jointReview={jointReview}/>))}
     </div>
-  </aside><div className="spoken-footer-dock" hidden={section!=="rough"} ref={setHost}/></FooterHost.Provider>;
+  </aside><div className="spoken-footer-dock" hidden={chapters||section!=="rough"} ref={setHost}/></FooterHost.Provider>;
 }
 
 function ParamsTab() {

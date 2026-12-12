@@ -1,3 +1,4 @@
+import type {Chapter} from "@roughcut/core";
 import {originalParts,type SpeedRange,validateSpeeds} from "@roughcut/core/pure";
 import {checkLinks,projectRecordings,type RecordingLink} from "./recording-links";
 import {anchorNotes,checkChanges,type CaptionChanges} from "./project-captions";
@@ -13,8 +14,9 @@ export interface Clip {
   id:string; asset:string; plan?:CutPlan; history?:History;
   layout?:{sourceCoordinates?:boolean;layout:PresenterLayout;keep:[number,number][]};
 }
-export interface Project {recordingLinks?:RecordingLink[];captionChanges?:CaptionChanges;backgrounds:Block[];smoothSeams?:boolean;name?:string;assets:Asset[]; clips:Clip[]; selected:string|null}
-export const project=create<Project>(()=>({captionChanges:undefined,backgrounds:[],assets:[],clips:[],selected:null}));
+export interface ChapterRecord {fingerprint:string;chapters:Chapter[]}
+export interface Project {chapterRecord?:ChapterRecord;recordingLinks?:RecordingLink[];captionChanges?:CaptionChanges;backgrounds:Block[];smoothSeams?:boolean;name?:string;assets:Asset[]; clips:Clip[]; selected:string|null}
+export const project=create<Project>(()=>({chapterRecord:undefined,captionChanges:undefined,backgrounds:[],assets:[],clips:[],selected:null}));
 export function updateClip(id:string,patch:Partial<Clip>) {
   project.setState(p=>{
     const prior=p.clips.find(c=>c.id===id);
@@ -53,5 +55,12 @@ export function readProject(value:unknown):Project {
   if(data.recordingLinks!==undefined)checkLinks(data.recordingLinks);
   if(data.backgrounds!==undefined) validateTrack(data.backgrounds);
   if(data.captionChanges!==undefined)checkChanges(data.captionChanges);
-  return {recordingLinks:data.recordingLinks,captionChanges:data.captionChanges && {...data.captionChanges,notes:anchorNotes(clips,data.captionChanges.notes)},backgrounds:data.backgrounds??[],smoothSeams:data.smoothSeams===true,assets:data.assets,clips,selected:clips.find(c=>c.id===data.selected)?.id??clips[0]?.id??null};
+  const record = data.chapterRecord;
+  const chapterRecord = record && /^[a-f0-9]{64}$/.test(record.fingerprint) &&
+    Array.isArray(record.chapters) && record.chapters.every((chapter, i, chapters) =>
+      chapter && Number.isFinite(chapter.start) && chapter.start >= 0 &&
+      (i === 0 || chapter.start > chapters[i - 1].start) &&
+      typeof chapter.title === "string" && chapter.title.trim() &&
+      typeof chapter.summary === "string" && chapter.summary.trim()) ? record : undefined;
+  return {chapterRecord,recordingLinks:data.recordingLinks,captionChanges:data.captionChanges && {...data.captionChanges,notes:anchorNotes(clips,data.captionChanges.notes)},backgrounds:data.backgrounds??[],smoothSeams:data.smoothSeams===true,assets:data.assets,clips,selected:clips.find(c=>c.id===data.selected)?.id??clips[0]?.id??null};
 }

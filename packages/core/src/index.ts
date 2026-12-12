@@ -44,3 +44,5 @@ export * from "./speed.js";
 export * from "./semantic-anchors.js";
 
 export {presenterGraph} from "./presenter-graph.js";
+
+export * from "./chapters.js";

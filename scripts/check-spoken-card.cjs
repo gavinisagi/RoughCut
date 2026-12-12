@@ -15,6 +15,7 @@ let codexPresent=true,codexPresentForBasic=false;
 let fail=false, badConfig=false;
 const handle=ipcMain.handle.bind(ipcMain);
 ipcMain.handle=(channel,callback)=>handle(channel,async(event,...args)=>{
+  if(channel==="chapters:analyze")return [];
   if(channel==="layout:preview")throw Error("Timeline preview invoked offline rendering");
   if(process.env.ROUGHCUT_JOINT_TEST&&channel==="asr:codex-available")return true;
   if(channel==="filler:audio"){assert.equal(calls.at(-1),3);calls.push(4);return {text:"",words:[]};}
