@@ -55,6 +55,14 @@ export function CaptionEditor(){
       apply:redo=>project.setState({captionChanges:redo?after:before})});
     setError("");setLastReplace(replace?after:undefined);
   }
+  function merge(previous:EditorCue,current:EditorCue){
+    const first=previous.text.trimEnd(),second=current.text.trimStart();
+    const space=/[\p{Script=Latin}\p{Number}]$/u.test(first) && /^[\p{Script=Latin}\p{Number}]/u.test(second) ? " " : "";
+    edit([
+      {prior:previous,next:{...previous,text:first+space+second,end:Math.max(previous.end,current.end)}},
+      {prior:current},
+    ]);
+  }
   function retime(c:EditorCue,start:number,end:number){
     if(!(start>=0&&end>start&&end<=duration+.000001)){setError(t("时间须在成片内，结束时间须晚于开始时间"));return false;}
     if(start!==c.start||end!==c.end)edit([{prior:c,next:{...c,start,end}}]);
@@ -75,11 +83,13 @@ export function CaptionEditor(){
     <button className="btn small" disabled={busy||duration<=0} onClick={add}>{t("添加字幕")}</button>
     {lastReplace&&lastReplace===captionChanges&&<button className="btn small" onClick={()=>perform(restoreEdit(false))}>{t("撤销替换")}</button>}</div>
     {error&&<p role="alert">{error}</p>}
-    {visible.map(c=><div className={"caption-row"+(current===c.key?" playing-cue":"")+(c.needsReview?" review-cue":"")} ref={current===c.key?activeRow:undefined} aria-current={current===c.key?"time":undefined} key={c.key}>
+    {visible.map((c,index)=><div className={"caption-row"+(current===c.key?" playing-cue":"")+(c.needsReview?" review-cue":"")} ref={current===c.key?activeRow:undefined} aria-current={current===c.key?"time":undefined} key={c.key}>
       {c.needsReview&&<small className="cue-warning">{t("切点经过此句，请核对字幕")}</small>}
       <input aria-label={t("字幕文字")} value={c.text} disabled={busy} onChange={e=>edit([{prior:c,next:{...c,text:e.target.value}}])}/>
       <div className="caption-times"><TimeField label={t("开始时间")} value={c.start} commit={start=>retime(c,start,c.end)}/> – <TimeField label={t("结束时间")} value={c.end} commit={end=>retime(c,c.start,end)}/>
       <button className="btn small" title={t("定位到主轨时间")} onClick={()=>perform(locate(c.start))}>▶</button>
+      <button className="btn small caption-merge" disabled={busy||!!find||index===0}
+        title={find?t("清空查找后可合并相邻字幕"):undefined} onClick={()=>merge(visible[index-1],c)}>{t("合并到上一条")}</button>
       <button className="btn small" disabled={busy} onClick={()=>edit([{prior:c}])}>{t("删除字幕")}</button></div></div>)}
   </section>;
 }

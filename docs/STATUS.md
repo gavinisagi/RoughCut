@@ -71,6 +71,8 @@
 
 - [x] D017 根据成片字幕生成发布章节（subtitle-chapter-analysis），已完成隔离 App 验收。
 
+- [x] D018 手动合并相邻字幕（merge-subtitle-into-previous），已完成隔离 App 验收。
+
 ## In Progress
 
 （无）

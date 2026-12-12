@@ -81,4 +81,75 @@ module.exports=async function checkFreeCaptions({js,wait,button,shot,saved,dir})
     await button("删除字幕");await wait("document.querySelectorAll('[aria-label=字幕文字]').length===5");
     assert.equal(await js("Array.from(document.querySelectorAll('[aria-label=字幕文字]')).filter(e=>e.value==='甲').length"),1);
   }finally{dialog.showSaveDialog=original;}
+
+  const source=fixture.clips[0], media=fixture.assets.find(a=>a.id===source.asset).media;
+  const {uncutPlan}=await import("@roughcut/core");
+  const plan=uncutPlan(media,source.plan.params);
+  plan.transcript={engine:"fixture",reviewedBy:null,timingSource:"whisper",segments:[
+    {id:1,start:4.22,end:7.3,text:"先准备一个适合的",dropped:false},
+    {id:2,start:7.47,end:8.28,text:"花盆",dropped:false},
+  ]};
+  const mergeFixture={...fixture,selected:source.id,clips:[{id:source.id,asset:source.asset,plan}],captionChanges:undefined};
+  const reopen=async(name,data)=>{
+    await require("./import-test-project.cjs")(js,dir,name,data);
+    await js("Array.from(document.querySelectorAll('.spoken-tabs button')).find(b=>b.textContent==='字幕').click()");
+  };
+  const rows="document.querySelectorAll('.caption-row')";
+  const texts=expected=>wait(`JSON.stringify(Array.from(${rows}, row=>row.querySelector('input').value))===${JSON.stringify(JSON.stringify(expected))}`);
+  const merge=()=>js(`${rows}[1].querySelector('.caption-merge').click()`);
+  const key=redo=>js(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'z',metaKey:true,shiftKey:${redo}}))`);
+  await reopen("merge-caption.json",mergeFixture);
+  await texts(["先准备一个适合的","花盆"]);
+  assert.ok(await js(`${rows}[0].querySelector('.caption-merge').disabled`));
+  await field(".caption-search input","花盆");
+  await texts(["花盆"]);
+  assert.ok(await js(`${rows}[0].querySelector('.caption-merge').disabled`));
+  await field(".caption-search input","");
+  await texts(["先准备一个适合的","花盆"]);
+  await js(`${rows}[1].querySelector('.caption-times button').click()`);
+  await wait("document.querySelector('.subtitle-overlay span')?.textContent==='花盆'");
+  await shot("subtitle-merge-before");
+
+  await merge();
+  await texts(["先准备一个适合的花盆"]);
+  await wait("document.querySelector('.subtitle-overlay span')?.textContent==='先准备一个适合的花盆'");
+  assert.equal(await js(`${rows}[0].querySelector('[aria-label=开始时间]').value`),"0:04.220");
+  assert.equal(await js(`${rows}[0].querySelector('[aria-label=结束时间]').value`),"0:08.280");
+  await shot("subtitle-merge-after");
+  await key(false);
+  await texts(["先准备一个适合的","花盆"]);
+  assert.equal(await js(`${rows}[0].querySelector('[aria-label=结束时间]').value`),"0:07.300");
+  assert.equal(await js(`${rows}[1].querySelector('[aria-label=结束时间]').value`),"0:08.280");
+  await key(true);
+  await texts(["先准备一个适合的花盆"]);
+
+  const projectPath=path.join(dir,"project.json");
+  const previous=fs.statSync(projectPath).ino;
+  await button("保存项目");
+  for(let i=0;i<200 && fs.statSync(projectPath).ino===previous;i++){
+    await new Promise(resolve=>setTimeout(resolve,30));
+  }
+  const merged=JSON.parse(fs.readFileSync(projectPath,"utf8"));
+  assert.deepEqual(merged.clips[0].plan.cuts,plan.cuts);
+  assert.deepEqual(merged.clips[0].plan.transcript,plan.transcript);
+  await reopen("merge-roundtrip.json",merged);
+  await texts(["先准备一个适合的花盆"]);
+  const srt=path.join(dir,"merged.srt");
+  dialog.showSaveDialog=async()=>({canceled:false,filePath:srt});
+  try {
+    await button("导出成片");await button("仅字幕");await button("导出字幕");
+    await wait("!!document.querySelector('.modal')?.textContent.includes('字幕已导出')");
+    assert.equal(fs.readFileSync(srt,"utf8").trim(),"1\n00:00:04,220 --> 00:00:08,280\n先准备一个适合的花盆");
+    await js("document.querySelector('.modal-actions .primary').click()");
+  } finally {dialog.showSaveDialog=original;}
+
+  const overlap={...mergeFixture,clips:[{...mergeFixture.clips[0],plan:{...plan,
+    transcript:{...plan.transcript,segments:[]}}}],captionChanges:{removed:[],notes:[
+    {key:"a",start:1,end:3,text:"rough"},{key:"b",start:2,end:2.5,text:"cut"},
+  ]}};
+  await reopen("merge-overlap.json",overlap);
+  await texts(["rough","cut"]);
+  await merge();
+  await texts(["rough cut"]);
+  assert.equal(await js(`${rows}[0].querySelector('[aria-label=结束时间]').value`),"0:03.000");
 };

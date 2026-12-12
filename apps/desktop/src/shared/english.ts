@@ -55,6 +55,8 @@ export const english: Readonly<Record<string, string>> = {
   "结束时间": "End time",
   "添加字幕": "Add caption",
   "删除字幕": "Delete caption",
+  "合并到上一条": "Merge into previous",
+  "清空查找后可合并相邻字幕": "Clear search to merge adjacent captions",
   "待手动确认": "Review needed",
   "处归并待手动确认": "boundaries need review",
   "处字幕校对 ·": "caption suggestions ·",
