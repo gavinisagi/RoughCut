@@ -69,6 +69,8 @@
 - [x] whisper 环境落地（用户授权代办）：whisper.cpp v1.9.2 BLAS 版 + ggml-large-v3-turbo 装至 `~/tools/whisper`，用户级环境变量 ROUGHCUT_WHISPER / ROUGHCUT_WHISPER_MODEL 已设 `v0.2.0`
 - [x] 全链路真语音验证：scripts/make-demo.mjs（演播室风格画面 + Windows TTS 含重说语音）→ transcribe --review 中文识别准确、重说段被规则审查标 DROP（相似度 70%）→ cut --apply-review 输出 18.8s→9.1s 与预期一致；README 截图换新画面 `v0.2.0`
 
+- [x] D017 根据成片字幕生成发布章节（subtitle-chapter-analysis），已完成隔离 App 验收。
+
 ## In Progress
 
 （无）

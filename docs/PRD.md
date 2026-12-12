@@ -208,3 +208,7 @@ D016 全窗组件对齐以[逐区目标与验收表](../openspec/changes/archive
 
 一键口播剪辑自动应用唯一定位且双侧切口通过检查的候选。完成时显示实际剪除数量，可整批撤销。
 One-click review of an edited project uses continuous main-track speech as analysis input while preserving authored captions and the clip-based export contract.
+
+### D017 · 根据成片字幕生成发布章节
+
+桌面一键口播剪辑在语义审查及自动剪辑完成后，由 Codex 根据当前工程主轨成片字幕提取主题章节。每章带可跳转时间、一句摘要和最多 11 个可见字符的标题。用户可复制文案用于发布，也可在字幕或剪辑变更后单独重新分析。

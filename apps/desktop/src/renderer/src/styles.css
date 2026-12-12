@@ -1659,3 +1659,17 @@ select:focus {
 .caption-row.review-cue { border-inline-end:3px solid #e8b54c; padding-inline-end:6px; }
 
 .bg-auto-seam{position:absolute;inset-block:0;width:1px;background:#ffc969;pointer-events:none}
+
+.chapter-panel { display: grid; align-content: start; gap: 12px; }
+.chapter-panel header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.chapter-status:empty { display: none; }
+.chapter-status p { margin: 0 0 4px; color: var(--text-dim); }
+.chapter-rows { list-style: none; display: grid; gap: 6px; margin: 0; padding: 0; }
+.chapter-rows button {
+  display: grid; width: 100%; grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline; gap: 12px; text-align: left; color: var(--text); background: var(--panel);
+  border: 1px solid var(--border); border-radius: 6px; padding: 9px 10px; cursor: pointer;
+}
+.chapter-rows button:not(:disabled):hover, .chapter-rows button[aria-pressed=true] { border-color: var(--accent); }
+.chapter-rows button:disabled { opacity: .6; cursor: default; }
+.chapter-rows small { display: block; margin-top: 4px; color: var(--text-dim); overflow-wrap: anywhere; }

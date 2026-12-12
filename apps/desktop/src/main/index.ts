@@ -15,7 +15,7 @@ import { Readable } from "node:stream";
 import {
   BrowserWindow, Menu, type MenuItemConstructorOptions,
   app,
-  dialog,
+  clipboard, dialog,
   ipcMain,
   protocol,
   shell,
@@ -28,7 +28,7 @@ import {
   buildReport,
   exportCut,
   isAudioOnlyPath,
-  proofread, codexExecutable, createSpokenReviewer,
+  proofread, codexExecutable, createSpokenReviewer, analyzeChapters, type ChapterInput,
   codexReview,llmReview,semanticAnchors,
   reviewTestSamples,
   testReviewSettings,
@@ -492,6 +492,27 @@ void app.whenReady().then(async () => {
       return { engine: asr.engine, segments: (asr.alignedRows ?? timedWhisperRows(asr.segments, opts.duration)).map(row => row.end > opts.duration ? { ...row, timingUnavailable: true } : row) };
     },
   );
+
+  const chapterRequests = new Map<string, AbortController>();
+  win.webContents.on("destroyed", () => {
+    for (const controller of chapterRequests.values()) controller.abort();
+  });
+  ipcMain.handle("chapters:analyze", async (event, id: string, input: ChapterInput) => {
+    if (event.sender !== win.webContents || chapterRequests.has(id)) throw Error("章节分析请求无效");
+    const controller = new AbortController();
+    chapterRequests.set(id, controller);
+    try {
+      return await analyzeChapters(input, {executable: codexExecutable(), signal: controller.signal});
+    } finally {
+      chapterRequests.delete(id);
+    }
+  });
+  ipcMain.on("chapters:cancel", (event, id: string) => {
+    if (event.sender === win.webContents) chapterRequests.get(id)?.abort();
+  });
+  ipcMain.handle("chapters:copy", (event, text: string) => {
+    if (event.sender === win.webContents && typeof text === "string") clipboard.writeText(text);
+  });
 
   // LLM review runs in main: the renderer's CSP blocks external API calls.
   ipcMain.handle("asr:codex-available",()=>!!codexExecutable());
