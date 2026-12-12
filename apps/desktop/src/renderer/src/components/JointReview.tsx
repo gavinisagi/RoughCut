@@ -58,9 +58,10 @@ export function JointReview({ids}:{ids:string[]}){
       await player.current.play();
     }catch(error){setMessage(String(error));}finally{setBusy(false);}
   }
-  return <details open><summary>{t("句子审查")}</summary>
+  return <details open><summary>{t("审查结果")}</summary>
     {report&&<section aria-label={en?"Edit record":"剪辑记录"}>
       <p>{en?"Automatically cut":"已自动剪除"} {report.accepted.length} {en?"":"处"}</p>
+      {!report.rows.length&&<p>{t("没有待处理候选")}</p>}
       {report.rows.map(row=><div key={row.cut.clip+":"+row.cut.a+":"+row.cut.phrase}>
         <strong>{fmtTime(row.cut.a)} – {fmtTime(row.cut.b)} · {row.cut.phrase}</strong>
         <p>{report.accepted.includes(row.cut)?(en?"Cut":"已剪除"):(en?"Kept":"已保留")} · {row.reason}</p>

@@ -6,7 +6,7 @@ import {cleanCandidate,sentenceCandidates,resolveEdges,type Filler} from "./fill
 import {t} from "./interface-language";
 export type Row={cut:Filler;safe:boolean;reason:string};
 export const signature=(p:Project)=>JSON.stringify([p.clips.map(c=>[c.id,c.plan,c.speeds]),p.backgrounds,p.captionChanges]);
-export const result=create<{rows:Row[];baseline:string;unified:boolean;report?:{before:Project;rows:Row[];accepted:Filler[]}}>(()=>({rows:[],baseline:"",unified:false}));
+export const result=create<{rows:Row[];baseline:string;report?:{ids:string[];before:Project;rows:Row[];accepted:Filler[]}}>(()=>({rows:[],baseline:""}));
 export async function reviewTogether(ids:string[],check:()=>void,progress:(s:string)=>void,analysis?:Map<string,import("@roughcut/core/pure").CutPlan>){
   const current=project.getState(),baseline=signature(current),model=llmConfigOf(useStore.getState().settings);
   if(!model)throw Error(t("请先连接审查模型"));
@@ -53,7 +53,7 @@ export async function reviewTogether(ids:string[],check:()=>void,progress:(s:str
       last.cut={...last.cut,b:c.b,joinedAudio};
     }else grouped.push(row);
   }
-  result.setState({rows:grouped,baseline,unified:true});
+  result.setState({rows:grouped,baseline});
   if(!rows.length)progress(t("没有待处理候选"));
   return {rows:grouped,baseline};
 }

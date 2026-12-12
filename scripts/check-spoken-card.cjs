@@ -4,6 +4,7 @@ const fs=require("node:fs"),path=require("node:path"),os=require("node:os"),asse
 const {pathToFileURL}=require("node:url");
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),"roughcut-guided-"));
 app.setPath("userData",path.join(dir,"profile"));app.disableHardwareAcceleration();
+if(process.platform==="darwin"&&process.env.ROUGHCUT_HIDDEN_TEST)app.setActivationPolicy("prohibited");
 const input=path.join(dir,"speech.mp4"),saved=path.join(dir,"project.json");
 dialog.showOpenDialog=async()=>({canceled:false,filePaths:[input]});
 dialog.showSaveDialog=async()=>({canceled:false,filePath:saved});
@@ -54,6 +55,7 @@ async function run(win){
  const header=(name)=>js("Array.from(document.querySelectorAll('.spoken-disclosure')).find(b=>b.textContent.startsWith("+JSON.stringify(name)+")).click()");
  await wait("!!document.querySelector('.spoken-start')");
  if(process.env.ROUGHCUT_JOINT_TEST){
+   const reviewRecord=".fine-inspector .ai-details[open] [aria-label=剪辑记录]";
    for(let i=0;i<2;i++){
      calls.length=0;await click("一键口播剪辑");
      await wait("document.querySelector('.spoken-card small[role=status]')?.textContent.includes('已完成')");
@@ -64,10 +66,24 @@ async function run(win){
      assert.equal(calls.filter(c=>c===4).length,0);
      assert.equal(calls.filter(c=>c===1).length,1);
      assert.equal(calls.filter(c=>c===2).length,1);
+     await click("查看结果");
+     await js("document.querySelector('.fine-inspector .ai-details:not([open]) > summary')?.click()");
+     await click("审查");
+     const record=JSON.stringify(reviewRecord);
+     await wait("document.querySelector("+record+")?.innerText.includes('已自动剪除 0 处')");
+     assert.equal(await js("document.querySelector('.fine-inspector .analysis-options')"),null);
+     if(i===0){
+       await wait("document.querySelector("+record+")?.innerText.includes('没有待处理候选')");
+       await click("快捷");
+     }else{
+       await wait("document.querySelector("+record+")?.innerText.includes('已保留')");
+       await wait("document.querySelector("+record+")?.innerText.includes('试听原句')");
+       await click("校对");
+       assert.equal(await js("document.querySelector("+record+").getBoundingClientRect().height"),0);
+       await click("审查");
+       await wait("document.querySelector("+record+").getBoundingClientRect().height>0");
+     }
    }
-   await wait("document.body.innerText.includes('已自动剪除 0 处')");await click("查看结果");await wait("document.querySelector('[aria-label=剪辑记录]')?.innerText.includes('已保留')");
-   await wait("document.querySelector('[aria-label=剪辑记录]')?.innerText.includes('试听原句')");
-   await wait("!!document.querySelector('.fine-inspector .ai-details')");
    await shot("joint-review");
    console.log("PASS corrected merged text, one joint request, retained stages, smooth seams");return;
  }
