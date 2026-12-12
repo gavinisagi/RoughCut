@@ -73,6 +73,8 @@
 
 - [x] D018 手动合并相邻字幕（merge-subtitle-into-previous），已完成隔离 App 验收。
 
+- [x] D020 背景预览与导出逐帧一致（background-preview-export-parity），已完成隔离 App 验收。
+
 ## In Progress
 
 （无）

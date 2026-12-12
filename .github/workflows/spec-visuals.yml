@@ -33,6 +33,8 @@ jobs:
           ROUGHCUT_JOINT_TEST: "1"
       - name: Test subtitle chapter workflow
         run: xvfb-run -a npx --no-install electron scripts/check-chapters.cjs
+      - name: Test background preview and export parity
+        run: xvfb-run -a npx --no-install electron scripts/check-background-parity.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

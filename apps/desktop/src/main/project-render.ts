@@ -3,7 +3,7 @@ import {mkdtemp,writeFile,rm,rename} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join,resolve,dirname} from "node:path";
 import {randomUUID} from "node:crypto";
-import {presenterGraph,validateLayout,exportCut,runFfmpeg,probeMedia,assertPlan,normalizePlan,type CutPlan,type ExportOptions} from "@roughcut/core";
+import {preparePresenterGraph,validateLayout,exportCut,runFfmpeg,probeMedia,assertPlan,normalizePlan,type CutPlan,type ExportOptions} from "@roughcut/core";
 
 export interface RenderClip {speeds?:SpeedRange[];seamCurves?:ExportOptions["seamCurves"]; plan:CutPlan; presenter?:ExportOptions["presenter"]; captionImages?:ExportOptions["captionImages"]}
 export type TrackRenderOptions={crf?:number;preset?:string;audioOutput?:string;tail?:{duration:number;layout:NonNullable<ExportOptions["presenter"]>}};
@@ -53,7 +53,7 @@ export async function renderProject(input:RenderClip[],output:string,progress:(r
       completed+=duration;
     }
     if(tail){
-      const graph=presenterGraph(tail.layout,{...video!,width:w,height:h,fps:30},tail.duration,true);
+      const graph=await preparePresenterGraph(tail.layout,{...video!,width:w,height:h,fps:30},tail.duration,true);
       const script=join(dir,"tail.ffscript");
       await writeFile(script,"[0:v]setpts=PTS-STARTPTS[vout];"+graph.script);
       await runFfmpeg(["-f","lavfi","-i",`color=s=${w}x${h}:r=30`,...graph.args,
