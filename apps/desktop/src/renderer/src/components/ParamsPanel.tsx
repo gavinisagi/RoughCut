@@ -56,8 +56,10 @@ export function SpokenCard(){
   const configured=!!llmConfigOf(useStore(s=>s.settings));
   const ids=multi??(single?[single]:[]);
   const jobIds=multi??clips.map(c=>c.id);
-  const reviewed=result(s=>s.unified);
-  const joint=reviewed&&job.scope===JSON.stringify([...jobIds].sort())&&job.label.startsWith("已完成")&&jobIds.includes(single??"");
+  const report=result(s=>s.report);
+  const joint=report&&!job.busy&&job.applied!==undefined&&job.label.startsWith("已完成")&&
+    (multi?job.scope===JSON.stringify([...multi].sort()):report.ids.includes(single??""));
+  const jointReview=joint?<JointReview ids={report.ids}/>:undefined;
   const showResult=[ids,jobIds].some(scope=>job.scope===JSON.stringify([...scope].sort()));
   const [advanced,setAdvanced]=useState(false);
   const [section,setSection]=useState<"rough"|"ai"|null>(null);
@@ -90,13 +92,13 @@ export function SpokenCard(){
     </div></>}</>}
     {section==="rough"&&<div className="spoken-options spoken-tool">{multi?<BatchPanel ids={multi}/>:<ParamsTab/>}</div>}
     <div className="spoken-options spoken-tool" hidden={section!=="ai"}>
-      {visitedAI&&joint&&!showCaptions&&<JointReview ids={jobIds}/>}
       {visitedAI&&(multi?<><AiStatus phase={showResult?(job.busy?({预检:"preflight",转录:"transcribe",字幕校对:"proofread",语义审查:"review"}[job.phase] as AiPhase??"preflight"):job.error?"failure":job.label.startsWith("已完成")?"complete":"ready"):"ready"}
         index={job.index} count={ids.length} model={configured} error={statusText(job.error)} failedStep={job.phase} timing={{total:job.total,stages:job.times}}
         stopped={showResult&&job.label==="已取消"} disabled={disabled} start={()=>void runSpoken(ids,false)} cancel={()=>job.controller?.abort()}/>
+        {jointReview}
         {!job.busy&&showResult&&job.label.startsWith("已完成")&&clips.filter(c=>ids.includes(c.id)).map(c=><button className="btn small" key={c.id} onClick={()=>void selectClip(c.id).then(()=>useStore.getState().setActiveTab("review"))}>{t("查看结果 · ")}{basename(c.plan?.input.path??"")}</button>)}
         {clips.some(c=>ids.includes(c.id)&&c.plan?.transcript?.proofread)&&!job.busy&&<button className="btn small" disabled={disabled} onClick={()=>void runBatch(ids,"精剪",useStore.getState().params)}>{t("重新审查")}</button>}</>:
-        (showCaptions?<CaptionEditor/>:<ReviewPanel jointComplete={joint}/>))}
+        (showCaptions?<CaptionEditor/>:<ReviewPanel jointReview={jointReview}/>))}
     </div>
   </aside><div className="spoken-footer-dock" hidden={section!=="rough"} ref={setHost}/></FooterHost.Provider>;
 }

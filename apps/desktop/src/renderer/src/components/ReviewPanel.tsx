@@ -7,7 +7,7 @@ import {createPortal} from "react-dom";
 import {project} from "../project";
 import {sourceTime} from "../stage-time";
 import { selectTranscriptRange } from "./transcript-selection";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { thumbAt, llmConfigOf, useStore } from "../store";
 import { fmtTime } from "../util";
 
@@ -33,7 +33,8 @@ const timings=new Map<string,Timing>();
 
 const retries=new Map<string,{transcript:CutPlan["transcript"]; timing:Timing}>();
 
-export function ReviewPanel({jointComplete=false}:{jointComplete?:boolean}={}) {
+export function ReviewPanel({jointReview}:{jointReview?:ReactNode}={}) {
+  const jointComplete=!!jointReview;
   const plan = useStore((s) => s.plan);
   const asrBusy = useStore((s) => s.asrBusy);
   const shortcut=spoken();
@@ -41,7 +42,8 @@ export function ReviewPanel({jointComplete=false}:{jointComplete?:boolean}={}) {
   const settings = useStore((s) => s.settings);
   modelHealth();
   const model=llmConfigOf(settings);
-  const [stage,setStage]=useState<Stage>(plan?.transcript?.reviewedBy || plan?.transcript?.proofread ? "cuts" : plan?.transcript && model ? "proof" : "transcript");
+  const [stage,setStage]=useState<Stage>(jointComplete || plan?.transcript?.reviewedBy || plan?.transcript?.proofread ? "cuts" : plan?.transcript && model ? "proof" : "transcript");
+  useEffect(()=>{if(jointComplete)setStage("cuts");},[jointComplete]);
   const [probe,setProbe]=useState("");
   const [checking,setChecking]=useState(false);
   const [running,setRunning]=useState(false);
@@ -128,7 +130,7 @@ export function ReviewPanel({jointComplete=false}:{jointComplete?:boolean}={}) {
       timing={timing} preflight={probe} example={asrBusy==="proofread"||asrBusy==="review"?transcript?.segments.find(s=>!s.dropped)?.text??undefined:undefined}
       model={!!model} stopped={stopped} disabled={running||(!transcript&&whisperOk===false)} start={()=>void run()} cancel={cancel}/>
     {phase==="ready"&&whisperOk===false&&!transcript&&<small>{t("请在模型设置中选择本地 Whisper。")}</small>}
-    {phase==="complete"&&transcript&&<SegmentReview key={plan!.input.path} stage={stage} setStage={setStage} run={()=>void run(true)} locked={running} configured={!!model}/>}
+    {phase==="complete"&&transcript&&<SegmentReview key={plan!.input.path} stage={stage} setStage={setStage} run={()=>void run(true)} locked={running} configured={!!model} jointReview={jointReview}/>}
   </div>;
 }
 
@@ -148,7 +150,7 @@ function CandidateImage({time}:{time:number}){
   return thumbnail?<canvas ref={canvas} aria-hidden="true"/>:<span>{t("试听")}</span>;
 }
 
-function SegmentReview({stage,setStage,run,locked,configured}:{stage:Stage;setStage:(value:Stage)=>void;run:()=>void;locked:boolean;configured:boolean}) {
+function SegmentReview({stage,setStage,run,locked,configured,jointReview}:{stage:Stage;setStage:(value:Stage)=>void;run:()=>void;locked:boolean;configured:boolean;jointReview?:ReactNode}) {
   const plan = useStore((s) => s.plan);
   const asrBusy = useStore((s) => s.asrBusy);
   const asrError = useStore((s) => s.asrError);
@@ -190,7 +192,7 @@ function SegmentReview({stage,setStage,run,locked,configured}:{stage:Stage;setSt
 
   const applied = candidates.filter(s => s.dropped);
 
-  const active = stage==="cuts" && !transcript.proofread ? "proof" : stage;
+  const active = stage==="cuts" && !transcript.proofread && !jointReview ? "proof" : stage;
   const listKey = active==="cuts" ? "cuts-"+filter : active;
   const positions = useRef(new Map<string,number>());
   useLayoutEffect(()=>{
@@ -245,14 +247,14 @@ function SegmentReview({stage,setStage,run,locked,configured}:{stage:Stage;setSt
 
   return (
     <div className="review-panel">
-      {transcript.reviewedBy&&!locked&&<section className="adopt-summary" aria-label={t("全部建议")}>
+      {transcript.reviewedBy&&!locked&&!jointReview&&<section className="adopt-summary" aria-label={t("全部建议")}>
         {unresolved>0&&<small>{unresolved}{t(" 处归并待手动确认")}</small>}
         {undo?.after===plan&&undo?<><span>{t("已采纳 ")}{undo.count}{t(" 项")}</span><button className="btn small" onClick={()=>{useStore.setState({plan:undo.before});setUndo(null);}}>{t("撤销本次采纳")}</button></>:
           confirmation===plan&&plan?<><span>{t("修正 ")}{proofCount}{t(" 处字幕，剪除 ")}{cuts.length}{t(" 段，共缩短 ")}{Math.max(0,plan.stats.outputDuration-adopted().stats.outputDuration).toFixed(1)}{t(" 秒")}</span><button className="btn small" onClick={()=>setConfirmation(null)}>{t("取消")}</button><button className="btn small primary" onClick={()=>applyAll()}>{t("确认采纳")}</button></>:
           <><span>{total?((proofCount) + t(" 处字幕校对 · ") + (cuts.length) + t(" 处建议剪除")):unresolved?t("待手动确认"):t("无待采纳建议")}</span>{total>0&&<button className="btn small primary" onClick={()=>cuts.length?setConfirmation(plan!):applyAll()}>{t("采纳全部 ")}{total}{t(" 项")}</button>}</>}
       </section>}
       <details className="ai-details"><summary>{t("查看详情")}</summary>
-      {(configured||transcript.proofread)&&<StageNav stage={active} choose={value=>{if(!locked&&!asrError)setStage(value)}} transcribed proofread={!!transcript.proofread}/>}
+      {(configured||transcript.proofread||jointReview)&&<StageNav stage={active} choose={value=>{if(!locked&&!asrError)setStage(value)}} transcribed proofread={!!transcript.proofread||!!jointReview}/>}
       <div hidden={active!=="proof"} className="proof-pane">
         <header className="proof-heading"><strong>{t("字幕校对")}</strong><span>{transcript.proofread ? (count+(transcript.boundaries?.length??0))+t(" 处建议") : segments.length+t(" 段转录")}</span>{transcript.proofread && <button className="btn small primary bulk-adopt" title={t("采用当前片段所有待处理的文字修正，含待确认项")} disabled={!proofCount || !!asrBusy} onClick={()=>applyAll(false)}>{proofCount?(t("一键采纳（") + (proofCount) + "）"):unresolved?t("待手动确认"):count||transcript.boundaries?.length?t("已全部采纳"):t("暂无文字修正")}</button>}</header>
         {!transcript.proofread ? <button className="btn primary wide" disabled={locked||!!asrBusy} onClick={run}>{asrBusy==="proofread" ? t("正在核对全文…") : t("检查语音歧义")}</button> :
@@ -280,7 +282,8 @@ function SegmentReview({stage,setStage,run,locked,configured}:{stage:Stage;setSt
             <details><summary>{t("判断依据")}</summary><p>{f.reason}</p></details>
           </article>))}</div>}
       </div>
-      {active==="cuts" && <div className="panel review-toolbar">
+      {jointReview&&<div hidden={active!=="cuts"}>{jointReview}</div>}
+      {active==="cuts" && !jointReview && <div className="panel review-toolbar">
         <details className="analysis-options" open={transcript.reviewedBy ? undefined : true}><summary>{t("分析设置与重试")}</summary><div className="semantic-heading"><h3>{t("语义审查")}</h3><span>{llm === "codex" ? "Codex" : llm?.model || t("尚未配置模型")}</span></div>
         <details><summary>{policy.split("\n")[0].replace(/^# /,"")}</summary><div style={{whiteSpace:"pre-wrap",maxHeight:180,overflowY:"auto"}}>{policy.split("\n").slice(1).join("\n").trim().replace(/^## /gm,"")}</div></details>
         {asrBusy === "review" && progress && <p role="status">{t(progress.stage)}{t(" · 已完成 ")}{progress.done}/{progress.total} {progress.stage === "模型分析" ? t("批") : t("处")}{t(" · 本步已用 ")}{Math.max(0,Math.floor((now-progress.since)/1000))}{t(" 秒")}</p>}
@@ -297,7 +300,7 @@ function SegmentReview({stage,setStage,run,locked,configured}:{stage:Stage;setSt
         </>}
       </div>}
       {active==="transcript" && <div className="review-meta-row">{t("Whisper · 已转录 ")}{segments.length}{t(" 段")}</div>}
-      <div className={"candidate-layout"+(wide && active==="cuts" && inspect?" wide":"")} hidden={active==="proof" || active==="cuts" && (!transcript.reviewedBy || !inspect)}>
+      <div className={"candidate-layout"+(wide && active==="cuts" && inspect?" wide":"")} hidden={active==="proof" || active==="cuts" && (!!jointReview || !transcript.reviewedBy || !inspect)}>
       <div hidden={active==="proof" || active==="cuts" && !transcript.reviewedBy} className="segment-list" ref={listRef} onScroll={e=>{if(active!=="proof") positions.current.set(listKey,e.currentTarget.scrollTop)}} onMouseUp={() => selectTranscriptRange(segments)}>
         {visible.map((seg) => {
           const empty = !seg.text;
