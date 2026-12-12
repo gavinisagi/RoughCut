@@ -52,10 +52,10 @@ it("decodes a shared recording once and packs adjacent forward cuts with the sam
   expect(graph.script).toContain("[2:v]");
 });
 
-it("seeks once to the first used recording frame of a later main-track clip",async()=>{
+it("uses the verified seek origin for a later main-track clip",async()=>{
   const {presenterGraph}=await import("../src/presenter-graph.js");
   const clip={...demo,holds:[],from:0,to:60,sourceDuration:60,offset:40,visibleDuration:2};
-  const graph=presenterGraph({...defaultLayout(),clips:[clip,{...clip,start:2,offset:45}]},{width:160,height:96,fps:10,codec:"h264"},4);
-  expect(graph.args).toEqual(["-ss","40","-i","demo.mp4"]);
-  expect(graph.script).toContain("gte(t,5)*lt(t,7)");
+  const graph=presenterGraph({...defaultLayout(),clips:[clip,{...clip,start:2,offset:45}]},{width:160,height:96,fps:10,codec:"h264"},4,false,new Map([[demo.path,39]]));
+  expect(graph.args).toEqual(["-ss","39","-i","demo.mp4"]);
+  expect(graph.script).toContain("gte(t,6)*lt(t,8)");
 });

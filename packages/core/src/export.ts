@@ -2,7 +2,8 @@ import {originalParts,speedParts,toOutput,validateSpeeds} from "./speed.js";
 import {timelineCues} from "./timeline-captions.js";
 import { renderCaptionSrt,subtitleDocument } from "./caption-srt.js";
 import { validateLayout } from "./presenter.js";
-import { packedVideo,presenterGraph } from "./presenter-graph.js";
+import { packedVideo } from "./presenter-graph.js";
+import {preparePresenterGraph} from "./presenter-export.js";
 /**
  * CutPlan -> exported media via ffmpeg trim/atrim + concat.
  * The filtergraph is always written to a temp file and passed with
@@ -115,7 +116,7 @@ export async function exportCut(plan: CutPlan, opts: ExportOptions, trackFormat?
           throw Error("请选择与主画面素材不同的导出路径");
         }
       }
-      const graph = compose ? presenterGraph(layout!, compose, expected) : null;
+      const graph = compose ? await preparePresenterGraph(layout!, compose, expected) : null;
       const images = hasVideo ? opts.captionImages ?? [] : [];
       let videoLabel = graph ? "[composed]" : "[vout]";
       let filters = graph ? script + ";\n" + graph.script : script;
