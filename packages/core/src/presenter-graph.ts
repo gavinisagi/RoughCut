@@ -49,7 +49,7 @@ export function presenterGraph(layout: PresenterLayout, video: VideoStreamInfo, 
   const seeks=paths.map(path=>verifiedSeeks.get(path) ?? 0);
   const args=paths.flatMap((path,i)=>seeks[i]>0?["-ss",String(seeks[i]),"-i",path]:["-i",path]);
   const fullCover=!backgroundOnly&&groups.length===1&&groups[0][0].start===0&&clipEnd(groups[0].at(-1)!)>=duration-1e-7;
-  const source=`[vout]fps=${video.fps||30},tpad=stop_mode=clone:stop_duration=1,trim=duration=${duration}`;
+  const source=`[vout]fps=${video.fps||30}:start_time=0,tpad=stop_mode=clone:stop_duration=1,trim=duration=${duration}`;
   const branches=groups.map((_,i)=>`[head${i}]`).join("");
   const lines=[backgroundOnly?source+"[base]":fullCover?source+branches:source+`,split=${groups.length+1}[base]`+branches];
   let base = "base";

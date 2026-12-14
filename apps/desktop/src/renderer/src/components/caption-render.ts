@@ -1,6 +1,6 @@
 import {clipDuration} from "@roughcut/core/pure";
 import {project} from "../project";
-import {projectCues,clipCues,displayCues} from "../project-captions";
+import {projectCues,displayCues} from "../project-captions";
 import {clipStart} from "../presenter-storage";
 import {timelineCues,type CutPlan,type CaptionImage} from "@roughcut/core/pure";
 
@@ -34,7 +34,11 @@ export function pagesFor(text: string, width: number, font: string) {
 // line wrapping and accepted corrections are also available to the encoder.
 export function captureCaptions(plan: CutPlan,clipId=project.getState().selected): CaptionImage[] {
   const {clips,captionChanges}=project.getState();
-  const cues=clipId?displayCues(clipCues(projectCues(clips,captionChanges),clipStart(clips,clipId),clipDuration(clips.find(c=>c.id===clipId)))):
+  const clip = clips.find(c=>c.id===clipId);
+  const windowStart = clip ? clipStart(clips,clip.id) : 0;
+  const windowEnd = clip ? windowStart + clipDuration(clip) : Infinity;
+  const cues=clip?displayCues(projectCues(clips,captionChanges))
+    .filter(cue=>cue.start<windowEnd && cue.end>windowStart):
     timelineCues(plan).map(c=>({...c,start:c.outputStart,end:c.outputEnd}));
   const box = document.querySelector<HTMLElement>(".subtitle-overlay");
   const video = plan.input.video;
@@ -61,7 +65,7 @@ export function captureCaptions(plan: CutPlan,clipId=project.getState().selected
         const from=row.start+(row.end-row.start)*offset/length;
         offset+=page.length;
         const to=row.start+(row.end-row.start)*offset/length;
-        const start=from,end=to;
+        const start=Math.max(from,windowStart)-windowStart,end=Math.min(to,windowEnd)-windowStart;
         if (end<=start) continue;
         ctx.clearRect(0,0,w,canvas.height/scale);
         ctx.font=font;ctx.textAlign="center";ctx.textBaseline="middle";

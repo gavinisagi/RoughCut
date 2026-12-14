@@ -1,6 +1,6 @@
-import {speedParts,toOutput,clipDuration} from "@roughcut/core/pure";
+import {speedParts,toOutput} from "@roughcut/core/pure";
 import {project} from "../project";
-import {projectCues,clipCues,displayCues} from "../project-captions";
+import {projectCues,displayCues} from "../project-captions";
 import {clipStart} from "../presenter-storage";
 import { timelineCues } from "@roughcut/core/pure";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -36,10 +36,10 @@ export function SubtitleOverlay({ settings }: { settings: ReturnType<typeof useS
   const {clips,captionChanges}=project();
   const selected=useStore(s=>s.installedClipId);
   const active=clips.find(c=>c.id===selected);
-  const time=toOutput(speedParts(plan?.keepSegments??[],active?.speeds),playhead);
+  const time=toOutput(speedParts(plan?.keepSegments??[],active?.speeds),playhead)+(selected?clipStart(clips,selected):0);
   const cues=useMemo(()=>{
     if(!plan)return [];
-    if(selected)return displayCues(clipCues(projectCues(clips,captionChanges),clipStart(clips,selected),clipDuration(active)));
+    if(selected)return displayCues(projectCues(clips,captionChanges));
     return timelineCues(plan).map(c=>({...c,start:c.outputStart,end:c.outputEnd}));
   },[plan,clips,selected,captionChanges]);
   const cue=cues.find(c=>c.start<=time && time<c.end);
