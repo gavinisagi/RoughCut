@@ -75,6 +75,8 @@
 
 - [x] D020 背景预览与导出逐帧一致（background-preview-export-parity），已完成隔离 App 验收。
 
+- [x] D021 消除导出接缝的图层闪烁（export-overlay-seam-continuity），已完成隔离 App 验收。
+
 ## In Progress
 
 （无）

@@ -125,6 +125,11 @@ export async function exportCut(plan: CutPlan, opts: ExportOptions, trackFormat?
         // Concatenated stills have explicit durations. Reuse an invisible copy
         // of the first frame during gaps, masking it with the overlay enable flag.
         // Stretch manifest timestamps before concat quantizes them to the PNG timebase.
+        const fps = trackFormat ? 30 : input.video?.fps || 30;
+        // Framesync and the visibility expression must see the frame grid
+        // that will actually be encoded.
+        filters += `;\n${videoLabel}fps=${fps}:start_time=0[caption-base]`;
+        videoLabel = "[caption-base]";
         const timeScale = 100;
         const entries: string[] = ["ffconcat version 1.0"];
         const append = (file:string,duration:number) => {
@@ -147,12 +152,12 @@ export async function exportCut(plan: CutPlan, opts: ExportOptions, trackFormat?
         writeFileSync(manifest,entries.join("\n")+"\n");
         overlayArgs.push("-f","concat","-safe","0","-i",manifest);
         const enable=ranges.map(([a,b])=>"gte(t,"+a+")*lt(t,"+b+")").join("+");
-        filters+=";\n["+(1+(graph?.inputCount??0))+":v]settb=1/1000000,setpts=PTS/"+timeScale+"[caption-layer];\n"+videoLabel+"[caption-layer]overlay=x=0:y=H-h:eof_action=pass:enable='"+enable+"'[captioned]";
+        filters+=";\n["+(1+(graph?.inputCount??0))+":v]settb=1/1000000,setpts=PTS/"+timeScale+",fps="+fps+":round=up:start_time=0[caption-layer];\n"+videoLabel+"[caption-layer]overlay=x=0:y=H-h:eof_action=repeat:enable='"+enable+"'[captioned]";
         videoLabel="[captioned]";
       }
       if(trackFormat&&hasVideo){
         const {width,height}=trackFormat;
-        filters+=`;\n${videoLabel}scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30[track-video]`;
+        filters+=`;\n${videoLabel}scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1${images.length ? "" : ",fps=30"}[track-video]`;
         videoLabel="[track-video]";
       }
       writeFileSync(scriptPath,filters,"utf8");

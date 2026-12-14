@@ -89,15 +89,12 @@ export function projectCues(clips:readonly Clip[],changes:CaptionChanges=emptyCh
   }
   return rows.sort((a,b)=>a.start-b.start||a.end-b.end);
 }
-export function clipCues(rows:Subtitle[],start:number,duration:number){
-  const end=start+duration;
-  return rows.filter(r=>r.start<end&&r.end>start&&r.text.trim()).map(r=>({...r,start:Math.max(r.start,start)-start,end:Math.min(r.end,end)-start}));
-}
 // Form non-overlapping display intervals so simultaneous captions appear together.
 export function displayCues(rows:Subtitle[]){
-  const points=[...new Set(rows.flatMap(r=>[r.start,r.end]))].sort((a,b)=>a-b);
+  const visible=rows.filter(row=>row.text.trim());
+  const points=[...new Set(visible.flatMap(r=>[r.start,r.end]))].sort((a,b)=>a-b);
   return points.slice(1).flatMap((end,i)=>{
-    const start=points[i],text=rows.filter(r=>r.start<=start&&r.end>start).map(r=>r.text).join("\n");
+    const start=points[i],text=visible.filter(r=>r.start<=start&&r.end>start).map(r=>r.text).join("\n");
     return text?[{start,end,text}]:[];
   });
 }

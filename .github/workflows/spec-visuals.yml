@@ -35,6 +35,8 @@ jobs:
         run: xvfb-run -a npx --no-install electron scripts/check-chapters.cjs
       - name: Test background preview and export parity
         run: xvfb-run -a npx --no-install electron scripts/check-background-parity.cjs
+      - name: Test export overlay continuity
+        run: xvfb-run -a npx --no-install electron scripts/check-overlay-seams.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
