@@ -18,11 +18,25 @@ detectPauses 对 RMS 帧使用统一 thresholdDb。plan 负责从中间剪除并
 
 ### 关键场景（合成示意）
 
-![粗剪建议 · 风扇声持续，保留两端原声，中段移除 0.90 秒](assets/scenario.svg)
+| 预期设计 | 实际运行 |
+| --- | --- |
+| ![风扇噪声下保留讲话两侧原声并试听切点](assets/scenario.svg) | ![选中第二条合成录音，查看底噪、推荐阈值、切点试听与缩短量](assets/adaptive.png) |
 
 生成 Skill：impeccable
 
-图中数值为合成示例。实施验收时在这里并列补充同场景隔离构建实测图、构建版本、操作和差异。
+截图来源：RoughCut Desktop 0.3.0，隔离 Electron 隐藏窗口，合成多片段项目，构建 SHA `decc697736737622d3dd6726ba3a0ddbfbe32f19`。
+
+打开粗剪，依次选择 quiet.mov 和 fan.mov 并点「推荐参数」。在 −65 / −35 dBFS 合成底噪下分别得到 −49 / −30 dBFS。示意图只演示一个停顿，实测界面沿用五项参数和下方汇总，显示两处共缩短 1.25 秒，试听按钮旁显示实际删段。没有人工听感评分。
+
+![无可分离人声时保留原音并指引手动调整](assets/unclear.png)
+
+切换到 silent.mov 再点推荐，检查无自动剪除。用短时延迟复现分析中取消及切换素材，旧结果不生成草稿。手调安静片段至 −46 dBFS，禁用噪声片段的第一处切点，临时提高再恢复最短停顿。执行全轨一键剪辑，检查三段分别保留手调、只剪一处、无粗剪，存盘重开源区间一致。转录由固定测试响应隔离，语音活动检测和粗剪使用实际实现。
+
+### 验证记录
+
+- 从上述干净源码构建 core、CLI、桌面端，类型检查通过。运行 `npm test`（114）、`npm run test:e2e`（14）与 `npx --no-install vitest run apps/desktop/src`（12），全通过。
+- `npx --no-install electron scripts/check-adaptive.cjs` 使用独立用户目录和隐藏窗口。可指定已有的空目录作为 ROUGHCUT_UI_EVIDENCE。检查中英文切换、实际试听入口、混合选择和重开；另通过一键口播、联合审查与整轨 UI 回归。
+- 变更严格校验、全量 OpenSpec 严格校验、配图校验及源码交付检查通过。仅在合成样本验收；真实录音的召回率留待单独评估。
 
 ## Risks / Trade-offs
 
