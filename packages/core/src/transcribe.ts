@@ -4,6 +4,7 @@
  * here. Lookup: ROUGHCUT_WHISPER env (binary or its directory) -> PATH.
  * The model file is user-provided: ROUGHCUT_WHISPER_MODEL env or option.
  */
+import { isUtf8 } from "node:buffer";
 import { execFile, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { promisify } from "node:util";
@@ -126,6 +127,46 @@ export interface TranscribeOptions {
   onProgress?: ProgressCallback;
 }
 
+// whisper.cpp can split one UTF-8 code point between neighbouring JSON token
+// strings. Decode those bytes together only when the full row proves identity.
+type Token={text:string;offsets?:{from:number;to:number}};
+type WhisperJson={transcription?:{offsets?:{from:number;to:number};text?:string;tokens?:Token[]}[]};
+export function parseWhisperSegments(bytes:Buffer):WhisperSegment[] {
+  const data:WhisperJson=JSON.parse(bytes.toString("utf8"));
+  const raw:WhisperJson|undefined=isUtf8(bytes)?undefined:JSON.parse(bytes.toString("latin1"));
+  return (data.transcription??[]).flatMap((t,index)=>{
+    if(typeof t.text!=="string")return [];
+    let tokens=t.tokens;
+    const original=raw?.transcription?.[index]?.tokens;
+    if(original&&tokens?.some(token=>token.text.includes("\uFFFD"))){
+      const merged:Token[]=[];
+      let pending:Buffer|undefined,from=0,to=0;
+      for(const token of original){
+        if(token.text.startsWith("[_")){if(pending)break;continue;}
+        const timing=token.offsets;
+        if(!timing||timing.from<to||timing.to<=timing.from)break;
+        if(!pending)from=timing.from;
+        to=timing.to;
+        const part=Buffer.from(token.text,"latin1");
+        pending=pending?Buffer.concat([pending,part]):part;
+        if(!isUtf8(pending))continue;
+        merged.push({text:pending.toString(),offsets:{from,to}});
+        pending=undefined;
+      }
+      tokens=!pending&&merged.map(w=>w.text).join("").trim()===t.text.trim()?merged:undefined;
+    }
+    return [{
+      start:typeof t.offsets?.from==="number"?t.offsets.from/1000:NaN,
+      end:typeof t.offsets?.to==="number"?t.offsets.to/1000:NaN,
+      text:t.text,
+      words:tokens?.filter(token=>token.offsets&&token.offsets.to>token.offsets.from&&
+        !token.text.startsWith("[_")).map(token=>({
+        text:token.text,start:token.offsets!.from/1000,end:token.offsets!.to/1000
+      })),
+    }];
+  });
+}
+
 /** Run whisper.cpp on the file's audio and return timestamped segments. */
 export async function transcribeAudio(
   inputPath: string,
@@ -180,20 +221,7 @@ export async function transcribeAudio(
 
     const jsonPath = `${outBase}.json`;
     if (!existsSync(jsonPath)) throw new Error("whisper produced no JSON output");
-    const data = JSON.parse(readFileSync(jsonPath, "utf8")) as {
-      transcription?: Array<{ offsets?: { from: number; to: number }; text?: string; tokens?: Array<{text: string; offsets?: {from: number; to: number}}> }>;
-    };
-    const segments: WhisperSegment[] = (data.transcription ?? [])
-      .filter((t) => typeof t.text === "string")
-      .map((t) => ({
-        start: typeof t.offsets?.from === "number" ? t.offsets.from / 1000 : NaN,
-        end: typeof t.offsets?.to === "number" ? t.offsets.to / 1000 : NaN,
-        text: t.text!,
-        words: t.tokens?.filter(token => token.offsets && token.offsets.to > token.offsets.from &&
-          !token.text.startsWith("[_")).map(token => ({
-          text: token.text, start: token.offsets!.from / 1000, end: token.offsets!.to / 1000
-        })),
-      }));
+    const segments = parseWhisperSegments(readFileSync(jsonPath));
     const modelName = model.split(/[\\/]/).pop() ?? model;
     const engine = `whisper-cli/${modelName}`;
     if (!opts.dualAlignment) return { segments, engine };

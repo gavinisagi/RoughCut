@@ -1677,3 +1677,6 @@ select:focus {
 .rough-fields { border:0; margin:0; padding:0; min-width:0 }
 .rough-auto { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:3px 0 6px; color:var(--teal); font-size:12px }
 .rough-note { display:block; font-size:12px; line-height:1.45; color:#bbc7db; margin-bottom:5px }
+.semantic-record>div{padding:9px 0;border-top:1px solid var(--border);overflow-wrap:anywhere}
+.semantic-record>div p{color:var(--text-dim);margin:4px 0 7px}
+.semantic-record .btn+.btn{margin-left:6px}

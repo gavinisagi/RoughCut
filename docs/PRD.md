@@ -228,3 +228,7 @@ One-click review of an edited project uses continuous main-track speech as analy
 ### D022 · 按录音环境推荐粗剪参数
 
 [规格提案](../openspec/changes/adaptive-spoken-rough-cut/proposal.md)（待实现）。结合本地语音活动检测和底噪统计，逐素材推荐阈值、最短与目标停顿以及两侧保护量。粗剪检查器可试听并覆盖建议，一键剪辑沿用明确手调，低置信时保留原音。
+
+### D023 · 减少重说和句内停顿的人工修剪
+
+[规格提案](../openspec/changes/improve-spoken-semantic-editing/proposal.md)（待实现）。用整行原文校验上下文，允许一次语义审查指定行内词段、跨行重说及可收紧的词间空隙。以历史问题的合成复现为验收集，明显重复和应收紧停顿分别至少解决 90%。复杂漏听交人工。

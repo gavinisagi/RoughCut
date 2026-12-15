@@ -141,7 +141,14 @@ export async function runSpoken(ids:string[],rough=true){
         const previous=signature(before);
         try{await install(next);}catch(error){await install(before);throw error;}
         const completed=signature(project.getState());
-        recordEdit({valid:redo=>signature(project.getState())===(redo?previous:completed),apply:redo=>install(redo?next:before)});
+        recordEdit({valid:redo=>signature(project.getState())===(redo?previous:completed),apply:async redo=>{
+          await install(redo?next:before);
+          const report=result.getState().report;
+          if(report?.before===before){
+            result.setState({report:{...report,accepted:redo?accepted:[],undone:!redo}});
+            spoken.setState({applied:redo?count:0});
+          }
+        }});
       }
       spoken.setState({applied:count});
       result.setState({rows:[],baseline:"",report:{ids:[...ids],before,rows:reviewed.rows,accepted}});
