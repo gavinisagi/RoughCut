@@ -6,7 +6,7 @@
 
 ## Done
 
-- [x] D022 [自适应粗剪](../openspec/changes/adaptive-spoken-rough-cut/design.md)。桌面逐片段推荐五项参数，支持试听与手调，已通过合成项目和隔离界面验收。
+- [x] D022 [自适应粗剪](../openspec/changes/adaptive-spoken-rough-cut/design.md)。桌面逐片段推荐五项参数，支持试听与手调，按试剪损失选择阈值并局部保护人声，已通过合成项目和本机录音的隔离界面回归。
 
 - 一键口播剪辑完成后，「AI 剪辑 → 查看详情 → 审查」显示本次剪辑记录和空结果提示。
 

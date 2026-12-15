@@ -42,7 +42,7 @@ export async function sourceAdvice(path:string,range?:[number,number]):Promise<P
   if(!(await entry.media).audio)return {reason:"unavailable"};
   const audio=await sourceAudio(path);
   if(entry.key!==sourceKey(path))throw Error("素材发生变化，请重新定位");
-  const key=JSON.stringify(["vad1",range]);
+  const key=JSON.stringify(["vad2",range]);
   const cache=adviceCache.get(audio)??new Map<string,PauseAdvice>();
   const result=cache.get(key)??recommendPauses(audio,audio.voice,range);
   if(cache.size>=16&&!cache.has(key))cache.clear();

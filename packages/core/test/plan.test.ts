@@ -336,3 +336,22 @@ it.each([-65,-35])("keeps live edges, short word gaps and room tone at %i dBFS",
   expect(edited.cuts[0].enabled).toBe(false);
   expect(edited.stats.cutCount).toBe(1);
 });
+
+it("rechecks quiet speech when a slider merges two long pauses",()=>{
+  const audio=analyzePcm(Buffer.alloc(16000*2*12),16000);
+  audio.rmsDb.fill(-60);
+  audio.rmsDb.fill(-22,0,100);
+  audio.rmsDb.fill(-22,1100);
+  audio.rmsDb.fill(-36,550,610);
+  const flags=Uint8Array.from(audio.rmsDb,v=>+(v>-60));
+  const advice=recommendPauses(audio,flags);
+  if(advice.reason!=="ready")throw Error(advice.reason);
+  const base=uncutPlan({path:"speech.wav",format:"wav",durationSec:12,sizeBytes:0,video:null,audio:null},P);
+  for(const thresholdDb of [-40,-26]){
+    const draft=adaptiveDraft(base,audio,advice,{thresholdDb})!;
+    expect(draft.cuts).toHaveLength(2);
+    expect(draft.cuts[0].remove[1]).toBeLessThan(5.5);
+    expect(draft.cuts[1].remove[0]).toBeGreaterThan(6.1);
+    expect(draft.stats.removedDuration).toBeGreaterThan(7);
+  }
+});

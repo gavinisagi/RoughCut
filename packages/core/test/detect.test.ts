@@ -118,3 +118,42 @@ it("separates stable noise from voice and vetoes local floor changes",()=>{
   expect(recommendPauses(noisy(-20),flags)).toEqual({reason:"unclear"});
   expect(recommendPauses(noisy(-35),undefined)).toEqual({reason:"unavailable"});
 });
+
+it("tracks recording gain and responds to the cost of a candidate cut",()=>{
+  function recommend(gain:number,weak:number){
+    const audio=makeAnalysis([[1,-25],[1,-60],[.5,weak],[1,-60],[1,-25]]);
+    const flags=Uint8Array.from(audio.rmsDb,x=>+(x>-60));
+    for(let i=0;i<audio.rmsDb.length;i++)audio.rmsDb[i]+=gain;
+    const advice=recommendPauses(audio,flags);
+    if(advice.reason!=="ready")throw Error(advice.reason);
+    return advice.params.thresholdDb;
+  }
+  // With the same floor and loud syllables, a sustained mid-level word
+  // would exceed the energy budget if merged into the surrounding gap.
+  const baseline=recommend(0,-37);
+  expect(baseline).toBeLessThanOrEqual(-37);
+  expect(recommend(-9,-37)).toBe(baseline-9);
+  expect(recommend(5,-37)).toBe(baseline+5);
+  expect(recommend(0,-50)).toBeGreaterThan(baseline);
+});
+
+it("recovers both sides of a long pause and ignores a false VAD burst at room level",()=>{
+  const audio=makeAnalysis([[1,-24],[6,-62],[.35,-44],[7,-62],[1,-24]]);
+  const flags=Uint8Array.from(audio.rmsDb,x=>+(x>-62));
+  flags.fill(1,270,292);
+  const advice=recommendPauses(audio,flags);
+  if(advice.reason!=="ready")throw Error(advice.reason);
+  expect(advice.params.thresholdDb).toBeGreaterThan(-44);
+  expect(advice.windows).toEqual([[100,700],[735,1435]]);
+  expect(advice.uncertain).toBe(1);
+});
+
+it("derives range-local settings and does not include neighbouring pauses",()=>{
+  const audio=makeAnalysis([[1,-18],[1,-50],[1,-18],[1,-74],[1,-40],[6,-74],[1,-40]]);
+  const flags=Uint8Array.from(audio.rmsDb,x=>+(x>=-40));
+  const advice=recommendPauses(audio,flags,[4,12]);
+  if(advice.reason!=="ready")throw Error(advice.reason);
+  expect(advice.floor).toBe(-74);
+  expect(advice.params.thresholdDb).toBeLessThan(-40);
+  expect(advice.windows).toEqual([[500,1100]]);
+});

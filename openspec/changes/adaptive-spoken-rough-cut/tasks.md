@@ -15,3 +15,7 @@
 
 - [x] 3.1 按 proposal 的界面清单在隔离测试 App 逐项核对，保留合成实测截图并在 design.md 对照设计图，记录版本、构建 SHA、操作与差异，更新 STATUS。
 - [x] 3.2 运行 npm run spec -- validate adaptive-spoken-rough-cut --strict、npm run lint:spec -- adaptive-spoken-rough-cut、构建、类型检查、单测及端到端测试，确认通过并记录结果。
+
+## 4. 录音回归
+
+- [x] 4.1 对不同增益的口播逐档试剪，按人声损失筛选阈值。保护持续的轻声和局部突变，允许长停顿内的安全片段收紧，补充合成和本机录音验证。
