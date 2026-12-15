@@ -6,6 +6,8 @@
 
 ## Done
 
+- [x] D023 [减少重说和句内停顿的人工修剪](../openspec/changes/improve-spoken-semantic-editing/design.md)。已完成合成语音、真实模型及隐藏窗口验收，待自然录音试用。
+
 - 一键口播剪辑完成后，「AI 剪辑 → 查看详情 → 审查」显示本次剪辑记录和空结果提示。
 
 - 已剪工程可审查口语词切口、试听原句和试剪，在一次操作中同步裁切口播、录屏和字幕。
@@ -83,8 +85,6 @@
 
 
 ## Backlog
-
-- [ ] D023 [减少重说和句内停顿的人工修剪](../openspec/changes/improve-spoken-semantic-editing/proposal.md)（规划中）
 
 - [x] D016 单主轨编辑、素材库和粗精剪检查器改版（redesign-edit-workspace），已完成隔离 App 验收。
 
