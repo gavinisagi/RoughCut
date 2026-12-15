@@ -6,9 +6,9 @@
 
 ## Done
 
-- [x] D022 [自适应粗剪](../openspec/changes/adaptive-spoken-rough-cut/design.md)。桌面逐片段推荐五项参数，支持试听与手调，按试剪损失选择阈值并局部保护人声，已通过合成项目和本机录音的隔离界面回归。
+- [x] D022 [自适应粗剪](../openspec/changes/adaptive-spoken-rough-cut/design.md)。桌面逐片段推荐五项参数，支持试听与手调，按试剪损失选择阈值并按阈值收紧停顿，已通过合成项目和本机录音的隔离界面回归。
 
-- [x] D023 [减少重说和句内停顿的人工修剪](../openspec/changes/improve-spoken-semantic-editing/design.md)。已完成合成语音、真实模型及隐藏窗口验收，待自然录音试用。
+- [x] D023 [减少重说和句内停顿的人工修剪](../openspec/changes/improve-spoken-semantic-editing/design.md)。已完成合成语音、真实模型及隐藏窗口验收，本轮验收完成。
 
 - 一键口播剪辑完成后，「AI 剪辑 → 查看详情 → 审查」显示本次剪辑记录和空结果提示。
 
