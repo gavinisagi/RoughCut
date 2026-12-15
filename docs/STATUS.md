@@ -6,7 +6,7 @@
 
 ## Done
 
-- [x] D023 [减少重说和句内停顿的人工修剪](../openspec/changes/improve-spoken-semantic-editing/design.md)。已完成合成语音、真实模型及隐藏窗口验收，待自然录音试用。
+- [x] D023 [减少重说和句内停顿的人工修剪](../openspec/changes/improve-spoken-semantic-editing/design.md)。已完成合成语音、真实模型及隐藏窗口验收，本轮验收完成。
 
 - 一键口播剪辑完成后，「AI 剪辑 → 查看详情 → 审查」显示本次剪辑记录和空结果提示。
 
