@@ -521,8 +521,9 @@ export function stageAnalysis(source:AudioAnalysis, duration:number, keep:CutPla
   let frame = 0, offset = 0;
   for (const [start,end] of keep) {
     const limit = offset + end - start;
-    while (frame < frames && frame * source.hopSec < limit) {
-      const index = Math.min(source.rmsDb.length - 1, Math.round((start + frame * source.hopSec - offset) / source.hopSec));
+    // Millisecond edits on a half-hop must round consistently across joins.
+    while (frame < frames && frame * source.hopSec < limit - 1e-9) {
+      const index = Math.min(source.rmsDb.length - 1, Math.round((start + frame * source.hopSec - offset) / source.hopSec + 1e-7));
       rmsDb[frame] = source.rmsDb[index];
       peaks[2*frame] = source.peaks[2*index];
       peaks[2*frame+1] = source.peaks[2*index+1];
