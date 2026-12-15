@@ -337,7 +337,8 @@ it.each([-65,-35])("keeps live edges, short word gaps and room tone at %i dBFS",
   expect(edited.stats.cutCount).toBe(1);
 });
 
-it("rechecks quiet speech when a slider merges two long pauses",()=>{
+it("uses the chosen threshold even for voiced frames and reanalyzes the actual stage",async()=>{
+  const {recomputeInstance,roughStageChild,stageAnalysis}=await import("../src/index.js");
   const audio=analyzePcm(Buffer.alloc(16000*2*12),16000);
   audio.rmsDb.fill(-60);
   audio.rmsDb.fill(-22,0,100);
@@ -349,29 +350,21 @@ it("rechecks quiet speech when a slider merges two long pauses",()=>{
   const base=uncutPlan({path:"speech.wav",format:"wav",durationSec:12,sizeBytes:0,video:null,audio:null},P);
   for(const thresholdDb of [-40,-26]){
     const draft=adaptiveDraft(base,audio,advice,{thresholdDb})!;
-    expect(draft.cuts).toHaveLength(2);
-    expect(draft.cuts[0].remove[1]).toBeLessThan(5.5);
-    expect(draft.cuts[1].remove[0]).toBeGreaterThan(6.1);
-    expect(draft.stats.removedDuration).toBeGreaterThan(7);
+    expect(draft.cuts).toEqual(recomputeInstance(base.input,audio,draft.params,base).cuts);
+    expect(draft.cuts).toHaveLength(thresholdDb===-40?2:1);
+    const child=roughStageChild(draft,base.input);
+    const stage=stageAnalysis(audio,child.input.durationSec,child.confirmedStage!.sourceKeep);
+    expect(recomputeInstance(child.input,stage,draft.params,child).stats.cutCount).toBe(0);
+    if(thresholdDb===-40)
+      expect(recomputeInstance(child.input,stage,{...draft.params,thresholdDb:-26},child).stats.cutCount).toBe(1);
   }
 });
 
-it("does not recut joins or protected speech at the confirmed settings",async()=>{
-  const {recheckPauses,roughStageChild,stageAnalysis}=await import("../src/index.js");
-  const audio=analyzePcm(Buffer.alloc(12*32000),16000);
-  audio.rmsDb.fill(-60);
-  audio.rmsDb.fill(-22,0,100);
-  audio.rmsDb.fill(-22,1100);
-  audio.rmsDb.fill(-42,550,610);
-  const flags=Uint8Array.from(audio.rmsDb,x=>+(x>-60));
-  const advice=recommendPauses(audio,flags);
-  if(advice.reason!=="ready")throw Error(advice.reason);
-  const p=advice.params;
-  const base=uncutPlan({path:"x",format:"wav",durationSec:12,sizeBytes:1,audio:null,video:null},p);
-  const first=adaptiveDraft(base,audio,advice,{})!;
-  expect(first.cuts).toHaveLength(2);
-  const child=roughStageChild(first,base.input);
-  const stage=stageAnalysis(audio,child.input.durationSec,child.confirmedStage!.sourceKeep);
-  expect(recheckPauses(child,p,stage,audio,flags).stats.cutCount).toBe(0);
-  expect(recheckPauses(child,{...p,thresholdDb:p.thresholdDb+1},stage,audio,flags).stats.cutCount).toBeGreaterThan(0);
+it("maps half-hop offsets consistently without stretching a 340 ms gap",async()=>{
+  const {stageAnalysis}=await import("../src/index.js");
+  const audio=analyzePcm(Buffer.alloc(32000*3),16000);
+  audio.rmsDb.fill(-20);
+  audio.rmsDb.fill(-60,100,134);
+  const stage=stageAnalysis(audio,2,[[.005,2.005]]);
+  expect(Array.from(stage.rmsDb)).toEqual(Array.from(audio.rmsDb.slice(1,201)));
 });

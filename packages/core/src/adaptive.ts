@@ -1,9 +1,9 @@
 import {detectPauses} from "./detect.js";
-import {buildCuts,mapStageRanges,normalizePlan,recomputeInstance} from "./plan.js";
+import {buildCuts,normalizePlan,recomputeInstance} from "./plan.js";
 import type {AnalysisParams,AudioAnalysis,CutPlan} from "./types.js";
 
 type Frames=[number,number];
-type Evidence={bounds:Frames; voice:Frames[]; noise:Frames[]};
+type Evidence={bounds:Frames; noise:Frames[]};
 export type PauseAdvice =
   | {reason:"unavailable"|"unclear"}
   | {reason:"ready"; params:AnalysisParams; floor:number; uncertain:number; windows:Frames[]; evidence:Evidence};
@@ -48,60 +48,52 @@ function selectThreshold(audio:AudioAnalysis,voice:Uint8Array,from:number,to:num
 }
 
 // Collect spans once per selection. VAD hangover at room level is not speech.
-// A sustained, flat rise or an unexplained non-voice burst gets a local buffer.
+// A sustained non-voice burst gets a local buffer.
 function collectEvidence(audio:AudioAnalysis,flags:Uint8Array,from:number,to:number,
     floor:number,strong:number):Evidence|null {
   const {hopSec:hop,rmsDb:db}=audio;
-  const voice:Frames[]=[],noise:Frames[]=[];
+  let speechRuns=0;
+  const noise:Frames[]=[];
   const gate=Math.max(floor+6,strong-14);
   const margin=Math.ceil(.5/hop);
   for(let i=from;i<to;){
     if(!(db[i]>=floor+6)){i++;continue;}
     const start=i;
-    let low=db[i],high=db[i],count=0;
+    let high=db[i],count=0;
     while(i<to&&db[i]>=floor+6){
-      low=Math.min(low,db[i]);high=Math.max(high,db[i]);
+      high=Math.max(high,db[i]);
       count+=flags[i];i++;
     }
-    if((i-start)*hop>=.1&&high>=gate&&(count===0||(high<strong-6&&high-low<5))){
+    if((i-start)*hop>=.1&&high>=gate&&count===0){
       noise.push([start-margin,i+margin]);
       continue;
     }
-    // Keep an isolated, quieter utterance even if it never reaches the main gate.
-    if(high<gate&&high>floor+10&&count*hop>=.2){
-      voice.push([start,i]);
-      continue;
-    }
+    // Speech establishes confidence in the recording only. Once a threshold
+    // is chosen, quiet voiced frames follow the same rule as manual cuts.
     for(let k=start;k<i;){
       if(!flags[k]||db[k]<gate){k++;continue;}
       const a=k;
       while(k<i&&flags[k]&&db[k]>=gate)k++;
-      if((k-a)*hop>=MIN_VOICE_OVERLAP_SEC)voice.push([a,k]);
+      if((k-a)*hop>=MIN_VOICE_OVERLAP_SEC)speechRuns++;
     }
   }
-  if(voice.length<2)return null;
-  return {bounds:[from,to],voice,noise};
+  if(speechRuns<2)return null;
+  return {bounds:[from,to],noise};
 }
 
-// Split only where a proposed removal actually overlaps sustained speech.
+// Keep selection boundaries and unstable background noise out of automatic edits.
 // Re-run for slider changes so a different threshold can create new cuts.
 function safeWindows(audio:AudioAnalysis,params:AnalysisParams,evidence:Evidence) {
   const {hopSec:hop}=audio;
   const windows:Frames[]=[];
-  let uncertain=0,vi=0,ni=0;
+  let uncertain=0,ni=0;
   const cuts=buildCuts(detectPauses(audio,params),params,audio.durationSec);
-  for(const {pause,remove} of cuts){
+  for(const {pause} of cuts){
     let start=Math.round(pause[0]/hop);
     const end=Math.round(pause[1]/hop);
     const [from,to]=evidence.bounds;
     if(start<from||end>to||(from>0&&start===from)||(to<audio.rmsDb.length&&end===to))continue;
-    const left=Math.round(remove[0]/hop),right=Math.round(remove[1]/hop);
     const blocked:Frames[]=[];
-    while(vi<evidence.voice.length&&evidence.voice[vi][1]<=left)vi++;
-    for(let j=vi;j<evidence.voice.length&&evidence.voice[j][0]<right;j++){
-      const [a,b]=evidence.voice[j];
-      if((Math.min(b,right)-Math.max(a,left))*hop>=MIN_VOICE_OVERLAP_SEC)blocked.push([a,b]);
-    }
     while(ni<evidence.noise.length&&evidence.noise[ni][1]<=start)ni++;
     for(let j=ni;j<evidence.noise.length&&evidence.noise[j][0]<end;j++)blocked.push(evidence.noise[j]);
     if(blocked.length)uncertain++;
@@ -191,27 +183,4 @@ export function adaptiveDraft(base:CutPlan,audio:AudioAnalysis,
     return protectedGap?{...c,enabled:false}:c;
   });
   return normalizePlan({...plan,cuts});
-}
-
-// A confirmed edit joins unrelated source frames. A same-settings recheck
-// must validate each pause against the original evidence, not the splice.
-export function recheckPauses(plan:CutPlan,params:AnalysisParams,stage:AudioAnalysis,
-    source:AudioAnalysis,voice?:Uint8Array){
-  const next=recomputeInstance(plan.input,stage,params,plan);
-  const confirmed=plan.confirmedStage;
-  if(!confirmed||(plan.transcript&&plan.transcript.timingSource!=="whisper")||Object.keys(plan.params).some(k=>
-    params[k as keyof AnalysisParams]!==plan.params[k as keyof AnalysisParams]))return next;
-  const advice=recommendPauses(source,voice);
-  const windows=advice.reason==="ready"?safeWindows(source,params,advice.evidence).windows:undefined;
-  const hop=source.hopSec;
-  const cuts=next.cuts.filter(c=>{
-    if(c.kind!=="pause"||!c.enabled)return true;
-    const spans=mapStageRanges(confirmed.sourceKeep,[c.pause]);
-    if(spans.length!==1)return false;
-    const [start,end]=spans[0];
-    if(plan.cuts.some(v=>!v.enabled&&v.pause[0]<c.pause[1]&&c.pause[0]<v.pause[1]))return false;
-    // Allow half-frame rounding when mapping a millisecond-aligned join.
-    return !windows||windows.some(([a,b])=>start>=a*hop-hop/2-1e-6&&end<=b*hop+hop/2+1e-6);
-  });
-  return normalizePlan({...next,cuts});
 }

@@ -137,15 +137,15 @@ it("tracks recording gain and responds to the cost of a candidate cut",()=>{
   expect(recommend(0,-50)).toBeGreaterThan(baseline);
 });
 
-it("recovers both sides of a long pause and ignores a false VAD burst at room level",()=>{
+it("keeps a below-threshold voiced burst inside the detected pause",()=>{
   const audio=makeAnalysis([[1,-24],[6,-62],[.35,-44],[7,-62],[1,-24]]);
   const flags=Uint8Array.from(audio.rmsDb,x=>+(x>-62));
   flags.fill(1,270,292);
   const advice=recommendPauses(audio,flags);
   if(advice.reason!=="ready")throw Error(advice.reason);
   expect(advice.params.thresholdDb).toBeGreaterThan(-44);
-  expect(advice.windows).toEqual([[100,700],[735,1435]]);
-  expect(advice.uncertain).toBe(1);
+  expect(advice.windows).toEqual([[100,1435]]);
+  expect(advice.uncertain).toBe(0);
 });
 
 it("derives range-local settings and does not include neighbouring pauses",()=>{
