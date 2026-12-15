@@ -1,6 +1,6 @@
 import {transcribeTimeline} from "./timeline-asr";
 import {fillerAudio} from "./filler-audio";
-import {sourceData,sourceKey,sourceAudio,releaseAnalysis} from "./source-analysis";
+import {sourceData,sourceKey,sourceAudio,sourceAdvice,releaseAnalysis} from "./source-analysis";
 import type {SessionPayload,ThumbsPayload} from "./session";
 import {trackOverview} from "./track-overview";
 import {renderProject,type RenderClip} from "./project-render";
@@ -294,6 +294,13 @@ void app.whenReady().then(async () => {
     const saved=editStages(join(app.getPath("userData"),"edit-stages"),path).plan;
     if(saved?.confirmedStage) return saved;
     return uncutPlan(media,params);
+  });
+  ipcMain.handle("project:advice",async (_event,path:string,range?:[number,number])=>{
+    const item=prepared.get(path);
+    if(!item||session!==item.owner||item.key!==sourceKey(path))throw Error("素材发生变化，请重新定位");
+    const result=await sourceAdvice(path,range);
+    if(prepared.get(path)!==item||item.key!==sourceKey(path))throw Error("素材发生变化，请重新定位");
+    return result;
   });
   ipcMain.handle("project:recompute", async (_event, previous:CutPlan, params:AnalysisParams)=>{
     const plan=assertPlan(previous);

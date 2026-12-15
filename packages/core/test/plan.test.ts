@@ -1,3 +1,10 @@
+import { buildFilterScript } from "../src/export.js";
+import type { AnalysisParams, Cut, CutPlan, Pause, SpeechSegment } from "../src/types.js";
+import { DEFAULT_PARAMS, SCHEMA_VERSION } from "../src/types.js";
+import {recommendPauses,adaptiveDraft} from "../src/adaptive.js";
+import {uncutPlan} from "../src/plan.js";
+import {analyzePcm} from "../src/analysis.js";
+import {speechFixture} from "../../../scripts/adaptive-fixture.mjs";
 import { describe, expect, it } from "vitest";
 import {
   buildCuts,
@@ -10,9 +17,6 @@ import {
   withTranscript,
   assertPlan,
 } from "../src/plan.js";
-import { buildFilterScript } from "../src/export.js";
-import type { AnalysisParams, Cut, CutPlan, Pause, SpeechSegment } from "../src/types.js";
-import { DEFAULT_PARAMS, SCHEMA_VERSION } from "../src/types.js";
 
 const P: AnalysisParams = { ...DEFAULT_PARAMS }; // gap .3, minSil .45, -38dB, padB .06, padA .15
 
@@ -308,4 +312,27 @@ describe("buildFilterScript", () => {
   it("rejects empty keep lists", () => {
     expect(() => buildFilterScript([], { video: true, audio: true })).toThrow(/empty/);
   });
+});
+
+
+it.each([-65,-35])("keeps live edges, short word gaps and room tone at %i dBFS", db=>{
+  const audio=analyzePcm(speechFixture(db),16000);
+  const flags=Uint8Array.from(audio.rmsDb,(_,i)=>+(i<132||i>=252&&i<358||i>=448));
+  const advice=recommendPauses(audio,flags);
+  if(advice.reason!=="ready")throw Error(advice.reason);
+  const base=uncutPlan({path:"x",format:"wav",durationSec:6,sizeBytes:0,video:null,audio:null},P);
+  const draft=adaptiveDraft(base,audio,advice,{})!;
+  expect(draft.cuts).toHaveLength(2);
+  for(const [i,[start,end]] of [[1.32,2.52],[3.58,4.48]].entries()){
+    const cut=draft.cuts[i];
+    expect(cut.remove[0]).toBeGreaterThan(start);
+    expect(cut.remove[1]).toBeLessThan(end);
+    expect(cut.pause[1]-cut.pause[0]-cut.removedDuration).toBeCloseTo(draft.params.targetGap,3);
+  }
+  expect(adaptiveDraft(base,audio,advice,{targetGap:.1})).toBeNull();
+  const veto=withCutEnabled(draft,draft.cuts[0].id,false);
+  const edited=adaptiveDraft(base,audio,advice,{thresholdDb:-29},veto)!;
+  expect(edited.params.thresholdDb).toBe(-29);
+  expect(edited.cuts[0].enabled).toBe(false);
+  expect(edited.stats.cutCount).toBe(1);
 });

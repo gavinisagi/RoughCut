@@ -10,10 +10,10 @@ import {autoSpokenCuts} from "./auto-spoken-cuts";
 import {recordEdit} from "./timeline-history";
 import {clearEditor,selectClip} from "./project-actions";
 import {batch} from "./batch-edit";
-import {useStore,llmConfigOf,flushCutParams} from "./store";
+import {useStore,llmConfigOf,suggestRough,flushCutParams} from "./store";
 import {roughDraft} from "./rough-draft";
 
-export const spoken=create<{applied?:number;busy:boolean;phase:string;index:number;total:number;count:number;scope:string;times:Record<string,number>;label:string;error:string;controller?:AbortController}>(()=>({busy:false,phase:"",index:0,total:0,count:0,scope:"",times:{},label:"",error:""}));
+export const spoken=create<{roughNotes:string[];applied?:number;busy:boolean;phase:string;index:number;total:number;count:number;scope:string;times:Record<string,number>;label:string;error:string;controller?:AbortController}>(()=>({roughNotes:[],busy:false,phase:"",index:0,total:0,count:0,scope:"",times:{},label:"",error:""}));
 export async function runSpoken(ids:string[],rough=true){
   if(!ids.length||chapterJob.getState().phase==="running"||spoken.getState().busy||batch.getState().running||useStore.getState().asrBusy)return;
   flushCutParams();
@@ -32,7 +32,7 @@ export async function runSpoken(ids:string[],rough=true){
   };
   const progress=(value:string)=>{label=value;spoken.setState({label:value,phase});};
   function check(){signal.throwIfAborted();if(project.getState().selected!==active)throw Error("选区已变化，本次任务停止");}
-  spoken.setState({applied:undefined,busy:true,count:targets.length,scope:JSON.stringify([...ids].sort()),times:{},controller,label,error:""});
+  spoken.setState({roughNotes:[],applied:undefined,busy:true,count:targets.length,scope:JSON.stringify([...ids].sort()),times:{},controller,label,error:""});
   try{
     if(model){
       mark("预检");progress("模型预检");
@@ -47,8 +47,15 @@ export async function runSpoken(ids:string[],rough=true){
       const prefix=`${i+1}/${targets.length} · `;
       if(!state().plan||state().error)throw Error(state().error||"片段未就绪");
       const current=state().plan!;
-      if(!current.confirmedStage&&!current.sourceRange&&!current.transcript&&!current.cuts.some(c=>c.kind==="manual"||!c.enabled)){
-        mark("粗剪");progress(prefix+"波形粗剪");state().recompute();
+      if(!current.confirmedStage&&!current.sourceRange&&!current.transcript&&!current.cuts.length){
+        mark("粗剪");progress(prefix+"波形粗剪");
+        const result=await suggestRough(signal);
+        check();
+        if(result!=="ready"){
+          const note=result==="partial"?"已保留不确定的停顿":result==="conflict"?"粗剪参数冲突":result==="unavailable"?"语音检测不可用":"无法区分人声与底噪";
+          spoken.setState(s=>({roughNotes:[...s.roughNotes,note]}));
+          if(result!=="partial")continue;
+        }
         const draft=roughDraft(state().plan);
         if(draft&&roughStagePreview(draft).count && !await state().switchRoughStage(undefined,true))throw Error(state().error||"无法保存粗剪");
         check();

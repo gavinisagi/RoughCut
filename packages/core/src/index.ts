@@ -47,3 +47,4 @@ export {presenterGraph} from "./presenter-graph.js";
 export {preparePresenterGraph} from "./presenter-export.js";
 
 export * from "./chapters.js";
+export * from "./adaptive.js";

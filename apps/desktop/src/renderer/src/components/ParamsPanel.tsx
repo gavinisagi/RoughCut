@@ -17,11 +17,10 @@ import {bg,commitBlock} from "../background";
 import {basename} from "../util";
 import {project} from "../project";
 import {useEffect,useState} from "react";
-import {useRoughDraft,previewRough} from "../rough-draft";
-import {withCutEnabled} from "@roughcut/core/pure";
+import {adviceFor,pinned,setAdvice,useDraftRevision,useRoughDraft,togglePause} from "../rough-draft";
 import { roughStagePreview } from "@roughcut/core/pure";
 import { CaptionEditor } from "./CaptionEditor";
-import { useStore } from "../store";
+import { suggestRough,useStore } from "../store";
 import { fmtTime } from "../util";
 import { ReviewPanel } from "./ReviewPanel";
 
@@ -91,6 +90,7 @@ export function SpokenCard(){
     <small className="spoken-flow">{t("粗剪 → 重新转录 → 自动校对 → 句子审查 → 平滑接缝")}</small>
     {job.busy?<button className="btn small" onClick={()=>job.controller?.abort()}>{t("取消")}</button>:
       showResult&&job.error?<p role="alert">{statusText(job.error)}</p>:showResult&&job.label&&<small role="status">{statusText(job.label)}<span className="spoken-timing">{Object.entries(job.times).map(([name,ms])=>t(name)+" "+(ms/1000).toFixed(1)+t(" 秒")).join(" · ")}</span> {job.applied!==undefined&&<span>{english?` · Automatically cut ${job.applied}`:` · 已自动剪除 ${job.applied} 处`}</span>} {(joint||plan?.transcript&&!multi)&&<button className="btn small" onClick={()=>{show("ai");}}>{t("查看结果")}</button>}</small>}
+    {!job.busy&&showResult&&job.roughNotes.length>0&&<small className="rough-note">{[...new Set(job.roughNotes)].map(t).join(" · ")} · {t("可在粗剪中手动调整")}</small>}
     {!tabs&&!subtitlesReady&&<><button className="spoken-disclosure" aria-expanded={advanced} onClick={()=>setAdvanced(!advanced)}>{t("高级设置")}</button>
     <div hidden={!advanced} className="spoken-options">
       <button className="spoken-disclosure" disabled={disabled} onClick={()=>show("rough")}>{t("粗剪")}<small>{t("按波形收紧停顿")}</small></button>
@@ -117,28 +117,66 @@ function ParamsTab() {
   const draft=useRoughDraft(base);
   const plan=draft??base;
   const [confirm,setConfirm]=useState(false);
-  useEffect(()=>{setConfirm(false);},[base,draft,recompute]);
+  useEffect(()=>{setConfirm(false);},[base,draft,recompute,params]);
   const history=useStore(s=>s.history);
-  const busy=useStore(s=>!!(s.loading||s.asrBusy));
+  const [request,setRequest]=useState<AbortController|null>(null);
+  const [failure,setFailure]=useState("");
+  useEffect(()=>{
+    setFailure("");setRequest(null);
+  },[base]);
+  useEffect(()=>()=>request?.abort(),[request]);
+  const loading=useStore(s=>!!(s.loading||s.asrBusy));
+  const working=spoken(s=>s.busy);
+  const busy=loading||working||!!request;
+  useDraftRevision();
+  const advice=adviceFor(base);
+  const ready=advice?.reason==="ready";
+  const conflict=ready&&(params.padAfter+params.padBefore>params.targetGap+1e-8||params.targetGap>params.minSilence);
+  async function recommend(reset=false){
+    const controller=new AbortController();
+    setRequest(controller);setFailure("");
+    try{await suggestRough(controller.signal,reset);}
+    catch(e){if(!controller.signal.aborted)setFailure(statusText(e instanceof Error?e.message:String(e)));}
+    finally{setRequest(active=>active===controller?null:active);}
+  }
   const summary=plan && roughStagePreview(plan);
   const original=plan?.confirmedStage?.original??plan?.input.path;
   const range=plan?.sourceRange;
   const cuts=plan?.cuts.filter(c=>c.kind==="pause" && (!range||c.remove[1]>range[0]&&c.remove[0]<range[1]))??[];
+  const sample=cuts.find(c=>c.enabled);
+  const stale=JSON.stringify(params)!==JSON.stringify(plan?.params);
   return <section className="panel card rough-inspector">
     <div className="rough-scroll" title={original}>
-    <RoughFields params={params} setParam={setParam}/>
+    {base&&!base.transcript&&!base.confirmedStage&&<>
+      <div className="rough-auto">
+        {request?<><span role="status">{t("正在分析人声…")}</span>
+          <button className="btn small" onClick={()=>{request.abort();setRequest(null);}}>{t("取消")}</button></>:
+          <><button className="btn small" disabled={busy} onClick={()=>void recommend()}>{t("推荐参数")}</button>
+          {ready&&<span>{t("底噪")} {advice.floor} dBFS</span>}
+          {!!Object.keys(pinned(base)).length&&<button className="btn small" disabled={busy}
+            onClick={()=>void recommend(true)}>{t("重置手调")}</button>}</>}
+      </div>
+      {(failure||advice||request)&&<div className="rough-note" role="status">{failure||(request?"":conflict?t("请确保两侧保留之和不超过目标，且目标不超过最短停顿"):
+        ready?(advice.uncertain?t("已保留不确定的停顿"):t("建议已填入，可修改或试听")):
+        (t(advice?.reason==="unavailable"?"语音检测不可用":"无法区分人声与底噪")+" · "+t("可在粗剪中手动调整")))}</div>}
+    </>}
+    <fieldset className="rough-fields" disabled={busy}><RoughFields params={params} setParam={setParam}/></fieldset>
+    {ready&&draft&&!conflict&&!stale&&sample&&<div className="rough-auto">
+      <button className="btn small" onClick={()=>useStore.getState().playCut(sample.id,draft)}>{t("试听切点")}</button>
+      <span>{fmtTime(sample.remove[0])} – {fmtTime(sample.remove[1])}</span>
+    </div>}
 
-    {draft&&<details className="rough-debug"><summary>{t("检测详情")}</summary><div className="rough-candidates">{cuts.map((c,index)=><div key={c.id}>
-      <label><input type="checkbox" checked={c.enabled} onChange={()=>base&&plan&&previewRough(base,withCutEnabled(plan,c.id,!c.enabled))}/><span><strong>{t("静音间隔 ")}{index+1}</strong><small>{fmtTime(c.remove[0])} – {fmtTime(c.remove[1])}</small></span></label><span>{c.removedDuration.toFixed(2)}{t(" 秒")}</span>
+    {draft&&!stale&&<details className="rough-debug"><summary>{t("检测详情")}</summary><div className="rough-candidates">{cuts.map((c,index)=><div key={c.id}>
+      <label><input type="checkbox" checked={c.enabled} onChange={()=>base&&plan&&togglePause(base,plan,c)}/><span><strong>{t("静音间隔 ")}{index+1}</strong><small>{fmtTime(c.remove[0])} – {fmtTime(c.remove[1])}</small></span></label><span>{c.removedDuration.toFixed(2)}{t(" 秒")}</span>
       <button className="btn small" onClick={()=>useStore.getState().playCut(c.id,plan??undefined)}>{t("试听")}</button>
     </div>)}</div></details>}
     </div><RoughFooter dock={!!draft}>
     {!confirm && <>
-    {draft&&<div className="rough-summary">{cuts.length ? (t("已选 ") + (summary?.count??0) + " / " + (cuts.length) + t(" 处 · 可缩短 ") + (summary?.removed.toFixed(2)) + t(" 秒")) : t("未发现可剪停顿，可调整检测参数")}</div>}
-    <div className="batch-actions"><button className="btn" disabled={busy} onClick={recompute}>{t("分析停顿")}</button>
-      {cuts.length>0 && <button className="btn primary" disabled={busy||JSON.stringify(params)!==JSON.stringify(plan?.params)||!history||!summary?.count||!summary.duration}
+    {draft&&!stale&&<div className="rough-summary">{cuts.length ? (t("已选 ") + (summary?.count??0) + " / " + (cuts.length) + t(" 处 · 可缩短 ") + (summary?.removed.toFixed(2)) + t(" 秒")) : t("未发现可剪停顿，可调整检测参数")}</div>}
+    <div className="batch-actions"><button className="btn" disabled={busy} onClick={()=>{if(base)setAdvice(base);recompute();}}>{t(ready?"手动分析":"分析停顿")}</button>
+      {cuts.length>0 && <button className="btn primary" disabled={busy||conflict||stale||!history||!summary?.count||!summary.duration}
         onClick={()=>setConfirm(true)}>{t("确认粗剪")}</button>}</div></>}
-    {confirm&&<div role="dialog" aria-label={t("确认应用粗剪")} className="rough-confirm"><strong>{t("从主轨移除 ")}{summary?.count}{t(" 处停顿？")}</strong><p>{t("成片将缩短 ")}{summary?.removed.toFixed(2)}{t(" 秒。")}</p><button className="btn" onClick={()=>setConfirm(false)}>{t("取消")}</button> <button className="btn primary" onClick={()=>{setConfirm(false);void useStore.getState().switchRoughStage();}}>{t("应用到主轨")}</button></div>}
+    {confirm&&<div role="dialog" aria-label={t("确认应用粗剪")} className="rough-confirm"><strong>{t("从主轨移除 ")}{summary?.count}{t(" 处停顿？")}</strong><p>{t("成片将缩短 ")}{summary?.removed.toFixed(2)}{t(" 秒。")}</p><button className="btn" onClick={()=>setConfirm(false)}>{t("取消")}</button> <button className="btn primary" disabled={busy||conflict||stale} onClick={()=>{setConfirm(false);void useStore.getState().switchRoughStage();}}>{t("应用到主轨")}</button></div>}
     </RoughFooter>
   </section>;
 }

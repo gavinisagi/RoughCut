@@ -37,6 +37,7 @@ declare global {
   layoutPreview(plan: unknown, layout: import("@roughcut/core/pure").PresenterLayout,curves?:[number,number][][]): Promise<string>;
       selectVideo(): Promise<string | null>;
       selectAssets(): Promise<string[] | null>;
+      pauseAdvice(path:string,range?:[number,number]):Promise<import("@roughcut/core").PauseAdvice>;
       recomputeClip(plan:import("@roughcut/core").CutPlan, params:import("@roughcut/core").AnalysisParams): Promise<import("@roughcut/core").CutPlan>;
       prepareClip(path:string,size:number,params:import("@roughcut/core").AnalysisParams):Promise<import("@roughcut/core").CutPlan>;
       semanticAnchors(rows:import("@roughcut/core").SpeechSegment[],config:import("@roughcut/core").LlmConfig|"codex"):Promise<import("@roughcut/core").SemanticAnchor[]>;

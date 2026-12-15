@@ -78,6 +78,8 @@ Run `npm run dev:desktop` from a built checkout. Choose **Add media** in the lib
 
 Select a clip and open **Rough cut** in the inspector. The target gap controls how long a shortened pause sounds. The minimum pause and silence threshold control which gaps are candidates. Analyze, audition the joins, then disable any cut that removes a deliberate beat. Confirm the rough cut to continue editing on the shortened timeline.
 
+For a fresh clip, choose **Suggest settings** to measure speech and background noise locally. Audition a cut before confirming. Adjustments to individual fields take priority until you reset them. **Manual analysis** uses the displayed settings without speech protection. One-click spoken editing estimates each fresh clip separately and leaves uncertain intervals alone. Already confirmed cuts remain intact.
+
 <img src="docs/images/en/rough-cut-controls.png" alt="Rough-cut inspector with target gap, minimum pause, silence threshold and speech padding controls" width="400">
 
 *The example targets a 0.30-second gap and considers pauses of at least 0.45 seconds.*
