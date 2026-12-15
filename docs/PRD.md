@@ -224,3 +224,7 @@ One-click review of an edited project uses continuous main-track speech as analy
 ### D021 · 消除导出接缝的图层闪烁
 
 字幕与人物圆窗在已提交工程要求可见的帧持续显示。对导出接缝添加逐帧回归，保护正常的字幕换页、空档和圆窗开关。
+
+### D024 · 按成片时间自动合并碎字幕
+
+[规格提案](../openspec/changes/intelligent-caption-merging/proposal.md)（待实现）。在正文删减落定后，用时间、句意连续性和可见字数整理字幕，保护专名、手调和有效停顿。预览、字幕编辑、章节输入与导出复用最终字幕，保留原始转录和词时。
