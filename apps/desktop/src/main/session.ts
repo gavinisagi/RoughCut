@@ -27,6 +27,7 @@ export interface SessionPayload {
   hopSec: number;
   windowSec: number;
   analysisDurationSec: number;
+  voice?: Uint8Array;
   rmsDb: Float32Array;
   peaks: Float32Array;
   /**
@@ -150,6 +151,7 @@ export class MediaSession {
       hopSec: analysis.hopSec,
       windowSec: analysis.windowSec,
       analysisDurationSec: analysis.durationSec,
+      voice: "voice" in analysis && analysis.voice instanceof Uint8Array ? analysis.voice : undefined,
       rmsDb: analysis.rmsDb,
       peaks: analysis.peaks,
       previewWav,

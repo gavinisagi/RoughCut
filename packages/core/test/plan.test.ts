@@ -355,3 +355,23 @@ it("rechecks quiet speech when a slider merges two long pauses",()=>{
     expect(draft.stats.removedDuration).toBeGreaterThan(7);
   }
 });
+
+it("does not recut joins or protected speech at the confirmed settings",async()=>{
+  const {recheckPauses,roughStageChild,stageAnalysis}=await import("../src/index.js");
+  const audio=analyzePcm(Buffer.alloc(12*32000),16000);
+  audio.rmsDb.fill(-60);
+  audio.rmsDb.fill(-22,0,100);
+  audio.rmsDb.fill(-22,1100);
+  audio.rmsDb.fill(-42,550,610);
+  const flags=Uint8Array.from(audio.rmsDb,x=>+(x>-60));
+  const advice=recommendPauses(audio,flags);
+  if(advice.reason!=="ready")throw Error(advice.reason);
+  const p=advice.params;
+  const base=uncutPlan({path:"x",format:"wav",durationSec:12,sizeBytes:1,audio:null,video:null},p);
+  const first=adaptiveDraft(base,audio,advice,{})!;
+  expect(first.cuts).toHaveLength(2);
+  const child=roughStageChild(first,base.input);
+  const stage=stageAnalysis(audio,child.input.durationSec,child.confirmedStage!.sourceKeep);
+  expect(recheckPauses(child,p,stage,audio,flags).stats.cutCount).toBe(0);
+  expect(recheckPauses(child,{...p,thresholdDb:p.thresholdDb+1},stage,audio,flags).stats.cutCount).toBeGreaterThan(0);
+});
