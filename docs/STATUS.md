@@ -84,6 +84,8 @@
 
 ## Backlog
 
+- [ ] D022 [按录音环境推荐粗剪参数](../openspec/changes/adaptive-spoken-rough-cut/proposal.md)（规划中）
+
 - [x] D016 单主轨编辑、素材库和粗精剪检查器改版（redesign-edit-workspace），已完成隔离 App 验收。
 
 

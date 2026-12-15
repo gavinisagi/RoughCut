@@ -224,3 +224,7 @@ One-click review of an edited project uses continuous main-track speech as analy
 ### D021 · 消除导出接缝的图层闪烁
 
 字幕与人物圆窗在已提交工程要求可见的帧持续显示。对导出接缝添加逐帧回归，保护正常的字幕换页、空档和圆窗开关。
+
+### D022 · 按录音环境推荐粗剪参数
+
+[规格提案](../openspec/changes/adaptive-spoken-rough-cut/proposal.md)（待实现）。结合本地语音活动检测和底噪统计，逐素材推荐阈值、最短与目标停顿以及两侧保护量。粗剪检查器可试听并覆盖建议，一键剪辑沿用明确手调，低置信时保留原音。
