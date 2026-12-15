@@ -1673,3 +1673,7 @@ select:focus {
 .chapter-rows button:not(:disabled):hover, .chapter-rows button[aria-pressed=true] { border-color: var(--accent); }
 .chapter-rows button:disabled { opacity: .6; cursor: default; }
 .chapter-rows small { display: block; margin-top: 4px; color: var(--text-dim); overflow-wrap: anywhere; }
+
+.semantic-record>div{padding:9px 0;border-top:1px solid var(--border);overflow-wrap:anywhere}
+.semantic-record>div p{color:var(--text-dim);margin:4px 0 7px}
+.semantic-record .btn+.btn{margin-left:6px}

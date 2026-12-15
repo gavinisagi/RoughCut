@@ -1,4 +1,4 @@
-import {addManualCut,clipDuration,clipEnd,toSource,originalParts,speedParts,timelineCues,toOutput} from "@roughcut/core/pure";
+import {captionText,addManualCut,clipDuration,clipEnd,toSource,originalParts,speedParts,timelineCues,toOutput} from "@roughcut/core/pure";
 import type {Project} from "./project";
 import {linkRecording} from "./recording-links";
 import {validateTrack} from "./background-track";
@@ -38,11 +38,13 @@ export function fillerCandidates(project:Project){
     });
   });
 }
-export type Filler=ReturnType<typeof fillerCandidates>[number] & {listenOnly?:boolean;cueOrigin?:string;joinedAudio?:ReturnType<typeof originalParts>};
+export type Filler=ReturnType<typeof fillerCandidates>[number] & {
+  words?:Word[]; textOffset?:number; gap?:boolean; restored?:boolean;
+  listenOnly?:boolean;cueOrigin?:string;joinedAudio?:ReturnType<typeof originalParts>};
 export function quietEdge(peaks:ArrayLike<number>,hop:number,time:number){
   const frame=Math.round(time/hop);
-  if(frame<1 || (frame+2)*2>peaks.length)return false;
-  for(let i=frame-1;i<=frame+1;i++)if(Math.max(Math.abs(peaks[i*2]),Math.abs(peaks[i*2+1]))>.025)return false;
+  if(!(hop>0)||!Number.isFinite(frame)||frame<1 || (frame+2)*2>peaks.length)return false;
+  for(let i=frame-1;i<=frame+1;i++)if(!(Math.max(Math.abs(peaks[i*2]),Math.abs(peaks[i*2+1]))<=.025))return false;
   return true;
 }
 export function cleanCandidate(c:Filler,peaks:ArrayLike<number>,hop:number){
@@ -229,14 +231,21 @@ export function sentenceCandidates(project:Project,ids:string[]):Filler[]{
     offset+=clipDuration(clip);
     if(!plan||!ids.includes(clip.id))return [];
     const parts=speedParts(plan.keepSegments,clip.speeds),cues=timelineCues(plan);
+    const segments=plan.transcript?.segments??[];
     return cues.flatMap((cue,i)=>{
       const original=originalParts(plan,[[cue.start,cue.end]],clip.speeds);
       if(!original.length)return [];
-      return [{clip:clip.id,cueOrigin:JSON.stringify([clip.captionOrigin??clip.id,cue.id]),start:cue.start,end:cue.end,a:base+toOutput(parts,cue.start),b:base+toOutput(parts,cue.end),
+      // A boundary correction can move words from the next ASR row.
+      const source=segments.filter(s=>!s.dropped&&!s.timingUnavailable&&s.start<cue.end&&s.end>cue.start);
+      const words=source.flatMap(s=>(s.words??[]).filter(w=>w.start>=cue.start&&w.end<=cue.end)
+        .map(w=>({...w,text:captionText(s,[w.start,w.end])})));
+      const exact=!cue.partial&&source.every(s=>s.words?.map(w=>w.text).join("").trim()===s.text?.trim())&&
+        words.map(w=>w.text).join("")===cue.text&&words.every((w,k)=>w.text.trim()&&w.end>w.start&&(!k||w.start>=words[k-1].end));
+      return [{clip:clip.id,words:exact?words:undefined,restored:source.some(s=>s.restoredByUser),cueOrigin:JSON.stringify([clip.captionOrigin??clip.id,cue.id]),start:cue.start,end:cue.end,a:base+toOutput(parts,cue.start),b:base+toOutput(parts,cue.end),
         phrase:cue.text,sentence:cue.text,context:cues.slice(Math.max(0,i-2),i+3).map(c=>c.text).join(" / "),
         path:plan.confirmedStage?.original??plan.input.path,left:original[0].start,right:original.at(-1)!.end,
         continuous:original.length===1&&original[0].rate===1&&plan.keepSegments.some(([a,b])=>a<=cue.start&&b>=cue.end),
-        leftSpace:cue.start-(cues[i-1]?.end??cue.start),rightSpace:(cues[i+1]?.start??cue.end)-cue.end}];
+        leftSpace:cue.start-(cues[i-1]?.end??plan.keepSegments[0][0]),rightSpace:(cues[i+1]?.start??plan.keepSegments.at(-1)![1])-cue.end}];
     });
   });
 }

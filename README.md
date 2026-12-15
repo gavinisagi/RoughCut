@@ -64,6 +64,8 @@ Artifact paths are absolute. The report records cut intervals and timing. Unrequ
 
 ## Desktop editing
 
+One-click spoken editing can remove a false start within a caption or shorten an unnecessary gap between words. Open **AI Editing → Review** to compare the original audio with the proposed cut and see why uncertain passages were kept. The review uses corrected text and existing word timing. Undo restores the main track, captions and screen recording together.
+
 Use the language selector in the top bar to switch between English and Simplified Chinese. RoughCut remembers your choice.
 
 ### Import the take

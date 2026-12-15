@@ -459,7 +459,8 @@ export function roughStagePreview(plan: CutPlan) {
 export function roughStageChild(parent: CutPlan, media: MediaInfo): CutPlan {
   const {keep,duration} = roughStagePreview(parent);
   const time = (t:number) => round3(keep.reduce((n,[a,b])=>n+Math.max(0,Math.min(t,b)-a),0));
-  const cuts = parent.cuts.filter(c=>c.kind !== "pause").map(c=>({
+  // Keep explicit vetoes on the child clock for later semantic passes.
+  const cuts = parent.cuts.filter(c=>c.kind !== "pause"||!c.enabled).map(c=>({
     ...c, remove:[time(c.remove[0]),time(c.remove[1])] as [number,number],
     pause:[time(c.pause[0]),time(c.pause[1])] as [number,number],
     removedDuration:round3(time(c.remove[1])-time(c.remove[0]))

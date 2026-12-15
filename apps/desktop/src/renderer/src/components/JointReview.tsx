@@ -2,12 +2,12 @@ import {useRef,useState,useEffect} from "react";
 import {project,type Project} from "../project";
 import {clearEditor,selectClip} from "../project-actions";
 import {recordEdit} from "../timeline-history";
-import {applyFillers,auditionParts} from "../filler-cuts";
+import {auditionParts} from "../filler-cuts";
 
 import {t,useInterfaceLanguage} from "../interface-language";
 import {fmtTime} from "../util";
 import {result,reviewTogether,signature,type Row} from "../unified-review";
-import {projectRecordings} from "../recording-links";
+import {autoSpokenCuts} from "../auto-spoken-cuts";
 export function JointReview({ids}:{ids:string[]}){
   const {rows:stored,baseline,report}=result();
   const en=useInterfaceLanguage(s=>s.language==="en");
@@ -34,14 +34,13 @@ export function JointReview({ids}:{ids:string[]}){
         const result=await window.roughcut.fillerAudio(cut.path,cut.joinedAudio??auditionParts(before,cut,after));
         player.current=new Audio("data:audio/wav;base64,"+result.audio);await player.current.play();return;
       }
-      const next=applyFillers({...before,backgrounds:[]},selected.map(r=>r.cut))
-      next.recordingLinks=before.recordingLinks;
-      next.backgrounds=before.recordingLinks?.length?projectRecordings(before.backgrounds,before.recordingLinks,next.clips):before.backgrounds;
+      const {next,count}=autoSpokenCuts(before,selected.map(r=>r.cut));
+      if(count!==selected.length)throw Error(t("字幕或选区已变化，请重新审查"));
       async function install(p:Project){
         clearEditor();project.setState({clips:p.clips,backgrounds:p.backgrounds,captionChanges:p.captionChanges,recordingLinks:p.recordingLinks});
         if(p.selected)await selectClip(p.selected);
       }
-      await install(next);
+      try{await install(next);}catch(error){await install(before);throw error;}
       const completed=project.getState();
       recordEdit({valid:redo=>signature(project.getState())===signature(redo?before:completed),apply:redo=>install(redo?completed:before)});
       setRows([]);setMessage(t("已采纳剪切"));
@@ -59,12 +58,13 @@ export function JointReview({ids}:{ids:string[]}){
     }catch(error){setMessage(String(error));}finally{setBusy(false);}
   }
   return <details open><summary>{t("审查结果")}</summary>
-    {report&&<section aria-label={en?"Edit record":"剪辑记录"}>
+    {report&&<section className="semantic-record" aria-label={en?"Edit record":"剪辑记录"}>
       <p>{en?"Automatically cut":"已自动剪除"} {report.accepted.length} {en?"":"处"}</p>
       {!report.rows.length&&<p>{t("没有待处理候选")}</p>}
-      {report.rows.map(row=><div key={row.cut.clip+":"+row.cut.a+":"+row.cut.phrase}>
-        <strong>{fmtTime(row.cut.a)} – {fmtTime(row.cut.b)} · {row.cut.phrase}</strong>
-        <p>{report.accepted.includes(row.cut)?(en?"Cut":"已剪除"):(en?"Kept":"已保留")} · {row.reason}</p>
+      {report.rows.map((row,i)=><div key={row.cut.clip+":"+row.cut.a+":"+i}>
+        <strong>{fmtTime(row.cut.a)} – {fmtTime(row.cut.b)} · {row.cut.gap?t("收紧停顿"):t("重说")} · {row.cut.phrase}</strong>
+        <p>{report.undone&&row.safe?t("已撤销"):report.accepted.includes(row.cut)?(en?"Cut":"已剪除"):(en?"Kept":"已保留")} · {row.reason}
+          {!report.undone&&row.safe&&!report.accepted.includes(row.cut)&&" · "+t("字幕或选区已变化，请重新审查")}</p>
         <button className="btn small" disabled={busy} onClick={()=>listenRecorded(row,false)}>{t("试听原句")}</button>
         {!row.cut.listenOnly&&<button className="btn small" disabled={busy} onClick={()=>listenRecorded(row,true)}>{t("试听试剪")}</button>}
       </div>)}
@@ -72,7 +72,7 @@ export function JointReview({ids}:{ids:string[]}){
     <button className="btn small" disabled={busy} onClick={review}>{t("重新审查")}</button>
     <button disabled={busy||!rows.some(r=>r.safe)} onClick={()=>act(rows.filter(r=>r.safe).sort((a,b)=>a.cut.a-b.cut.a||b.cut.b-a.cut.b).filter((r,i,all)=>!all.slice(0,i).some(x=>x.cut.b>r.cut.a)))}>{t("采纳全部推荐")}</button>
     <p role="status">{busy?(message||t("处理中")):message}</p>
-    <div>{rows.map(r=><div key={r.cut.clip+":"+r.cut.start+":"+r.cut.phrase}>
+    <div>{rows.map((r,i)=><div key={r.cut.clip+":"+r.cut.start+":"+i}>
       <strong data-start={r.cut.a} data-end={r.cut.b} data-located={!r.cut.listenOnly} style={{color:r.safe?undefined:"#ffd367"}}>{fmtTime(r.cut.a)} · {r.cut.phrase} · {r.safe?t("推荐删除"):t("需试听")}</strong>
       <small>{r.reason}</small>
       <button disabled={busy} onClick={()=>act([r],false)}>{t("试听原句")}</button>
