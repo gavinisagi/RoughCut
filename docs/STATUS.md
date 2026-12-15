@@ -84,6 +84,8 @@
 
 ## Backlog
 
+- [ ] D023 [减少重说和句内停顿的人工修剪](../openspec/changes/improve-spoken-semantic-editing/proposal.md)（规划中）
+
 - [x] D016 单主轨编辑、素材库和粗精剪检查器改版（redesign-edit-workspace），已完成隔离 App 验收。
 
 

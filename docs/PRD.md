@@ -224,3 +224,7 @@ One-click review of an edited project uses continuous main-track speech as analy
 ### D021 · 消除导出接缝的图层闪烁
 
 字幕与人物圆窗在已提交工程要求可见的帧持续显示。对导出接缝添加逐帧回归，保护正常的字幕换页、空档和圆窗开关。
+
+### D023 · 减少重说和句内停顿的人工修剪
+
+[规格提案](../openspec/changes/improve-spoken-semantic-editing/proposal.md)（待实现）。用整行原文校验上下文，允许一次语义审查指定行内词段、跨行重说及可收紧的词间空隙。以历史问题的合成复现为验收集，明显重复和应收紧停顿分别至少解决 90%。复杂漏听交人工。
