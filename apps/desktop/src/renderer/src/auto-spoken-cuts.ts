@@ -1,13 +1,13 @@
 import {addManualCut,selectionStats} from "@roughcut/core/pure";
 import type {Filler} from "./filler-cuts";
 import type {Project} from "./project";
-import {anchorNotes,emptyChanges,projectCues,type EditorCue} from "./project-captions";
+import {anchorNotes,emptyChanges,sourceCues,type EditorCue} from "./project-captions";
 import {rippleBackgroundVideo} from "./recording-links";
 
 export function autoSpokenCuts(before:Project,eligible:Filler[]){
   const clips=[...before.clips],accepted:Filler[]=[];
   const changes=before.captionChanges??emptyChanges;
-  const cues=projectCues(before.clips,changes);
+  const cues=sourceCues(before.clips,changes);
   const replacements=new Map<EditorCue,string>();
   for(const cut of [...eligible].sort((a,b)=>b.a-a.a)){
     const index=clips.findIndex(c=>c.id===cut.clip),clip=clips[index],plan=clip?.plan;
@@ -41,7 +41,7 @@ export function autoSpokenCuts(before:Project,eligible:Filler[]){
     if(text.trim()&&end>start)notes.push({key:crypto.randomUUID(),start,end,text});
   }
   const priorNotes=anchorNotes(before.clips,changes.notes.filter(n=>!replaceNotes.has(n.key)));
-  const captionChanges={removed,notes:[...priorNotes,...anchorNotes(clips,notes)]};
+  const captionChanges={...changes,removed,notes:[...priorNotes,...anchorNotes(clips,notes)]};
   const track=rippleBackgroundVideo(before,clips);
   return {next:{...before,clips,...track,captionChanges},count:accepted.length,accepted};
 }

@@ -232,3 +232,7 @@ One-click review of an edited project uses continuous main-track speech as analy
 ### D023 · 减少重说和句内停顿的人工修剪
 
 [规格提案](../openspec/changes/improve-spoken-semantic-editing/proposal.md)（待实现）。用整行原文校验上下文，允许一次语义审查指定行内词段、跨行重说及可收紧的词间空隙。以历史问题的合成复现为验收集，明显重复和应收紧停顿分别至少解决 90%。复杂漏听交人工。
+
+### D024 · 按成片时间自动合并碎字幕
+
+[规格提案](../openspec/changes/intelligent-caption-merging/proposal.md)（待实现）。在正文删减落定后，用时间、句意连续性和可见字数整理字幕，保护专名、手调和有效停顿。预览、字幕编辑、章节输入与导出复用最终字幕，保留原始转录和词时。
