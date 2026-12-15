@@ -1,5 +1,5 @@
 import {detectPauses} from "./detect.js";
-import {buildCuts,normalizePlan,recomputeInstance} from "./plan.js";
+import {buildCuts,mapStageRanges,normalizePlan,recomputeInstance} from "./plan.js";
 import type {AnalysisParams,AudioAnalysis,CutPlan} from "./types.js";
 
 type Frames=[number,number];
@@ -191,4 +191,27 @@ export function adaptiveDraft(base:CutPlan,audio:AudioAnalysis,
     return protectedGap?{...c,enabled:false}:c;
   });
   return normalizePlan({...plan,cuts});
+}
+
+// A confirmed edit joins unrelated source frames. A same-settings recheck
+// must validate each pause against the original evidence, not the splice.
+export function recheckPauses(plan:CutPlan,params:AnalysisParams,stage:AudioAnalysis,
+    source:AudioAnalysis,voice?:Uint8Array){
+  const next=recomputeInstance(plan.input,stage,params,plan);
+  const confirmed=plan.confirmedStage;
+  if(!confirmed||(plan.transcript&&plan.transcript.timingSource!=="whisper")||Object.keys(plan.params).some(k=>
+    params[k as keyof AnalysisParams]!==plan.params[k as keyof AnalysisParams]))return next;
+  const advice=recommendPauses(source,voice);
+  const windows=advice.reason==="ready"?safeWindows(source,params,advice.evidence).windows:undefined;
+  const hop=source.hopSec;
+  const cuts=next.cuts.filter(c=>{
+    if(c.kind!=="pause"||!c.enabled)return true;
+    const spans=mapStageRanges(confirmed.sourceKeep,[c.pause]);
+    if(spans.length!==1)return false;
+    const [start,end]=spans[0];
+    if(plan.cuts.some(v=>!v.enabled&&v.pause[0]<c.pause[1]&&c.pause[0]<v.pause[1]))return false;
+    // Allow half-frame rounding when mapping a millisecond-aligned join.
+    return !windows||windows.some(([a,b])=>start>=a*hop-hop/2-1e-6&&end<=b*hop+hop/2+1e-6);
+  });
+  return normalizePlan({...next,cuts});
 }

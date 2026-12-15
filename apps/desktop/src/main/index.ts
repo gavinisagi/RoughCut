@@ -21,7 +21,7 @@ import {
   shell,
 } from "electron";
 import {
-  roughStagePreview, roughStageChild, stageAnalysis, recomputeInstance, analyzeAudio, uncutPlan, type AnalysisParams,
+  roughStagePreview, roughStageChild, stageAnalysis, recheckPauses, analyzeAudio, uncutPlan, type AnalysisParams,
   timedWhisperRows,
   prioritizeExport,stopMediaProcesses,probeMedia, videoFrameTimes, type PresenterLayout,
   assertPlan,
@@ -310,7 +310,7 @@ void app.whenReady().then(async () => {
     if(!media.audio) throw Error("片段没有音轨");
     const raw=await sourceAudio(media.path);
     const analysis=plan.confirmedStage ? stageAnalysis(raw,plan.input.durationSec,plan.confirmedStage.sourceKeep) : raw;
-    return recomputeInstance(plan.input,analysis,params,plan);
+    return recheckPauses(plan,params,analysis,raw,raw.voice);
   });
   ipcMain.handle("filler:audio",(_event,path,parts,recognize)=>fillerAudio(path,parts,recognize));
   ipcMain.handle("speech:anchors",(_event,rows:SpeechSegment[],config:LlmConfig|"codex")=>semanticAnchors(rows,config,codexExecutable()));

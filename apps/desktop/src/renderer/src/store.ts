@@ -12,7 +12,7 @@ import { create } from "zustand";
 import {
   adaptiveDraft,uncutPlan,mapStageRanges, captionText,
   DEFAULT_PARAMS, addManualCut, manualCuts, normalizePlan,
-  recomputeInstance, stageAnalysis,
+  recomputeInstance, recheckPauses, stageAnalysis,
   withCutEnabled,
   withSegmentDropped,
   withTranscript,
@@ -532,7 +532,9 @@ export const useStore = create<RoughcutState>((set, get) => ({
       if(next)previewRough(base,next);
       return;
     }
-    const plan = recomputeInstance(session.media, analysisOf(session), params, base);
+    const plan = base?.confirmedStage&&originalSession
+      ? recheckPauses(base,params,analysisOf(session),analysisOf(originalSession),originalSession.voice)
+      : recomputeInstance(session.media, analysisOf(session), params, base);
     if(base){previewRough(base,plan);return;}
     const committed = normalizePlan({...plan, cuts: plan.cuts.filter(c => c.kind !== "pause")});
 
