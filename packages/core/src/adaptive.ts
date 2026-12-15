@@ -59,12 +59,13 @@ function collectEvidence(audio:AudioAnalysis,flags:Uint8Array,from:number,to:num
   for(let i=from;i<to;){
     if(!(db[i]>=floor+6)){i++;continue;}
     const start=i;
-    let high=db[i],count=0;
+    let low=db[i],high=db[i],count=0;
     while(i<to&&db[i]>=floor+6){
-      high=Math.max(high,db[i]);
+      low=Math.min(low,db[i]);high=Math.max(high,db[i]);
       count+=flags[i];i++;
     }
-    if((i-start)*hop>=.1&&high>=gate&&count===0){
+    const flatSurge=high<strong-6&&high-low<5;
+    if((i-start)*hop>=.1&&high>=gate&&(count===0||flatSurge)){
       noise.push([start-margin,i+margin]);
       continue;
     }

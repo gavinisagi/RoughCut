@@ -343,19 +343,19 @@ it("uses the chosen threshold even for voiced frames and reanalyzes the actual s
   audio.rmsDb.fill(-60);
   audio.rmsDb.fill(-22,0,100);
   audio.rmsDb.fill(-22,1100);
-  audio.rmsDb.fill(-36,550,610);
+  for(let i=550;i<610;i++)audio.rmsDb[i]=-39+3*Math.sin(i*.25);
   const flags=Uint8Array.from(audio.rmsDb,v=>+(v>-60));
   const advice=recommendPauses(audio,flags);
   if(advice.reason!=="ready")throw Error(advice.reason);
   const base=uncutPlan({path:"speech.wav",format:"wav",durationSec:12,sizeBytes:0,video:null,audio:null},P);
-  for(const thresholdDb of [-40,-26]){
+  for(const thresholdDb of [-46,-26]){
     const draft=adaptiveDraft(base,audio,advice,{thresholdDb})!;
     expect(draft.cuts).toEqual(recomputeInstance(base.input,audio,draft.params,base).cuts);
-    expect(draft.cuts).toHaveLength(thresholdDb===-40?2:1);
+    expect(draft.cuts).toHaveLength(thresholdDb===-46?2:1);
     const child=roughStageChild(draft,base.input);
     const stage=stageAnalysis(audio,child.input.durationSec,child.confirmedStage!.sourceKeep);
     expect(recomputeInstance(child.input,stage,draft.params,child).stats.cutCount).toBe(0);
-    if(thresholdDb===-40)
+    if(thresholdDb===-46)
       expect(recomputeInstance(child.input,stage,{...draft.params,thresholdDb:-26},child).stats.cutCount).toBe(1);
   }
 });
