@@ -25,7 +25,9 @@ export function projectSubtitles(plans: readonly CutPlan[]) {
   return subtitleDocument(rows);
 }
 export function subtitleDocument(rows:readonly {start:number;end:number;text:string}[]){
-  const blocks=rows.filter(row=>row.text.trim()).map((row,i)=>`${i+1}\n${stamp(row.start)} --> ${stamp(row.end)}\n${row.text.trim()}\n`);
+  const visible=rows.filter(row=>row.text.trim()&&row.start>=0&&Number.isFinite(row.end)&&
+    Math.round(row.end*1000)>Math.round(row.start*1000));
+  const blocks=visible.map((row,i)=>`${i+1}\n${stamp(row.start)} --> ${stamp(row.end)}\n${row.text.trim()}\n`);
   return {count: blocks.length, text: blocks.join("\n")};
 }
 
