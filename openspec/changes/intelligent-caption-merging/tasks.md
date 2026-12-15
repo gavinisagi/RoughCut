@@ -13,5 +13,5 @@
 
 ## 3. 交付验收
 
-- [ ] 3.1 按 proposal 的界面清单在隔离测试 App 逐项核对，保留合成实测截图并在 design.md 对照设计图，记录版本、构建 SHA、操作与差异，更新 STATUS。
+- [x] 3.1 按 proposal 的界面清单在隔离测试 App 逐项核对，保留合成实测截图并在 design.md 对照设计图，记录版本、构建 SHA、操作与差异，更新 STATUS。
 - [x] 3.2 运行 npm run spec -- validate intelligent-caption-merging --strict、npm run lint:spec -- intelligent-caption-merging、构建、类型检查、单测及端到端测试，确认通过并记录结果。
