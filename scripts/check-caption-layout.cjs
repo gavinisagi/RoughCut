@@ -1,5 +1,5 @@
 // Run from the built workspace with Electron. No real media or visible windows.
-const {app,dialog}=require("electron");
+const {app,dialog,ipcMain}=require("electron");
 const fs=require("node:fs"),path=require("node:path"),os=require("node:os");
 const {pathToFileURL}=require("node:url");
 const assert=require("node:assert/strict");
@@ -11,13 +11,28 @@ app.disableHardwareAcceleration();
 if(process.platform==="darwin")app.setActivationPolicy("prohibited");
 app.on("quit",()=>fs.rmSync(dir,{recursive:true,force:true}));
 
+const live=process.env.ROUGHCUT_LIVE_CAPTION==="1";
+const register=ipcMain.handle.bind(ipcMain);
+let mode="offline",calls=0;
+ipcMain.handle=(channel,callback)=>register(channel,async(event,...args)=>{
+  if(!live&&channel==="asr:codex-available")return true;
+  if(!live&&channel==="asr:test-llm")return {ok:true};
+  if(channel==="captions:group"){
+    calls++;
+    if(mode==="offline")throw Error("synthetic failure");
+    if(mode==="slow"){await sleep(500);return {ends:[3],glue:[]};}
+    if(!live)return {ends:[3],glue:[]};
+  }
+  return callback(event,...args);
+});
+
 async function inspect(win){
   assert.equal(win.isVisible(),false);
   win.webContents.setBackgroundThrottling(false);
   win.setContentSize(1440,1090);
   const js=code=>win.webContents.executeJavaScript(code,true);
   async function wait(code){
-    for(let i=0;i<200;i++){if(await js(code))return;await sleep(50);}
+    for(let i=0;i<(live?1200:200);i++){if(await js(code))return;await sleep(50);}
     throw Error(code+"\n"+await js("document.body.innerText"));
   }
   async function click(text){
@@ -44,12 +59,46 @@ async function inspect(win){
     await require("./import-test-project.cjs")(js,dir,name,value);
     await js("Array.from(document.querySelectorAll('.spoken-tabs button')).find(b=>b.textContent==='字幕').click()");
   };
-  const texts=expected=>wait("JSON.stringify(Array.from(document.querySelectorAll('.caption-row'),r=>r.querySelector('input').value))==="+JSON.stringify(JSON.stringify(expected)));
+  const texts=expected=>wait("JSON.stringify(Array.from(document.querySelectorAll('.caption-row'),r=>r.querySelector('textarea,input').value))==="+JSON.stringify(JSON.stringify(expected)));
   const before=data.map(r=>r[0]),after=["今天我们来介绍一下 OpenFilm","先看这里。","下一步。",lead,"Claude Code 的设置"];
+  const sample=structuredClone(input),chunks=["这份教程里面其实讲了","我是怎么做的","然后以及最终展示出来的一些效果"];
+  sample.clips[0].plan.transcript.segments=chunks.map((text,i)=>({id:i+1,text,start:[0,2,3.58][i],end:[2,3,6][i],dropped:false}));
+  await load("semantic.json",sample);
+  await texts(chunks);
+  if(!live){
+    mode="slow";await click("自动整理");await click("取消整理");await sleep(600);await texts(chunks);
+    await click("自动整理");await sleep(60);
+    await load("switch.json",input);await sleep(600);await texts(before);
+    await load("return.json",sample);await texts(chunks);
+  }
+  mode="model";
+  await click("自动整理");
+  await wait("!!document.querySelector('.caption-editor [role=status]')?.textContent.includes('AI 已按原时间戳整理')");
+  await texts([chunks.join("")]);
+  assert.ok(await js("document.querySelector('.caption-row textarea').clientHeight>=document.querySelector('.caption-row textarea').scrollHeight"));
+  await shot("ai-group");
+  await click("撤销整理");await texts(chunks);
+  await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'z',metaKey:true,shiftKey:true}))");
+  await texts([chunks.join("")]);
+  const grouped=path.join(dir,"ai.json");
+  dialog.showSaveDialog=async()=>({canceled:false,filePath:grouped});
+  await click("保存项目");
+  for(let i=0;i<200&&!fs.existsSync(grouped);i++)await sleep(30);
+  const replay=JSON.parse(fs.readFileSync(grouped,"utf8"));
+  assert.ok(replay.captionChanges.modelLayout);
+  await load("replay.json",replay);await texts([chunks.join("")]);
+  const previous=calls;
+  await click("自动整理");
+  await wait("document.querySelector('.caption-editor [role=status]')?.textContent.includes('已复用')");
+  assert.equal(calls,previous);
+  console.log("PASS "+(live?"live Codex":"synthetic")+" caption grouping, save, reopen and reuse");
+  if(live)return;
+  mode="offline";
   await load("input.json",input);
   await texts(before);await shot("before");
   await click("自动整理");await texts(after);
   await wait("document.querySelector('.subtitle-overlay span')?.textContent==="+JSON.stringify(after[0]));
+  await wait("document.querySelector('.caption-editor [role=status]')?.textContent.includes('已使用本地整理')");
   await shot("after");
   await click("撤销整理");await texts(before);
   await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'z',metaKey:true,shiftKey:true}))");

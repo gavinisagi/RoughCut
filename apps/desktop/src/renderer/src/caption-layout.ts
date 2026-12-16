@@ -11,7 +11,7 @@ const independent=/^(?:好的|好|明白了|谢谢|没错|可以|是的|再见|�
 const properPair=(a:string,b:string)=>/\b[A-Z][A-Za-z0-9]*$/.test(a)&&/^[A-Z][A-Za-z0-9]*\b/.test(b);
 const maxChars=28,maxRate=10,maxGap=.30;
 const fits=(n:number,duration:number)=>n<=maxChars&&n<=duration*maxRate+1e-7;
-function join(a:string,b:string){
+export function join(a:string,b:string){
   const space=/[\p{Script=Latin}\d]$/u.test(a)&&/^[\p{Letter}\d]/u.test(b) ||
     /\p{Script=Han}$/u.test(a)&&/^\p{Script=Latin}/u.test(b);
   return a+(space?" ":"")+b;
@@ -23,7 +23,7 @@ function boundary(a:Fragment,b:Fragment){
     (/[了吗吧呢]$/.test(x)&&/^(?:我|你|他|她|它|今[天晚]|明天|这|那|下[一面])/.test(y))||
     (!dangling.test(x)&&count(x)>=6&&/^(然后|接下来|那么|另外|最后|下面|但是|首先)/.test(y));
 }
-function identity(row:EditorCue){
+export function identity(row:EditorCue){
   const s=row.source!;
   return JSON.stringify([s.clip,s.id,s.start,s.end]);
 }

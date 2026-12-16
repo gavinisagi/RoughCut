@@ -1,10 +1,12 @@
 import {originalParts,clipDuration,speedParts,toOutput} from "@roughcut/core/pure";
 import {applyLayout,planLayout,type CaptionLayout,type Fragment} from "./caption-layout";
 import {timelineCues,captionText,type SpeechSegment} from "@roughcut/core/pure";
+import {applyModelLayout,validModelLayout,type ModelLayout} from "./caption-model";
 import type {Clip} from "./project";
 
 export interface Subtitle {key:string;start:number;end:number;text:string}
 export interface CaptionChanges {
+  modelLayout?:ModelLayout;
   layout?:CaptionLayout;
   notes:(Subtitle & {anchors?:Anchor[]})[];
   removed:{clip:string;id:number;start:number;end:number}[];
@@ -13,6 +15,7 @@ export interface EditorCue extends Subtitle {
   needsReview?:boolean;
   overBudget?:boolean;
   locked?:boolean;
+  whisper?:boolean;
   fragments?:Fragment[];
   sources?:CaptionChanges["removed"];
   groupKey?:string;
@@ -21,7 +24,7 @@ export interface EditorCue extends Subtitle {
 }
 export const emptyChanges:CaptionChanges={notes:[],removed:[]};
 export function checkChanges(value:CaptionChanges){
-  if(!value||!Array.isArray(value.notes)||!Array.isArray(value.removed)||
+  if(!value||(value.modelLayout!==undefined&&!validModelLayout(value.modelLayout))||!Array.isArray(value.notes)||!Array.isArray(value.removed)||
     (value.layout!==undefined&&(!Array.isArray(value.layout)||value.layout.some(g=>
       !Array.isArray(g)||!g.length||g.some(k=>typeof k!=="string"))))||
     value.notes.some(c=>!c||((c.anchors!==undefined)&&(!Array.isArray(c.anchors)||c.anchors.some(a=>!a||typeof a.owner!=="string"||!validRange(a))))||typeof c.key!=="string"||typeof c.text!=="string"||!validRange(c))||
@@ -74,11 +77,12 @@ function phrases(segment:SpeechSegment,cue:Subtitle,projectTime:(t:number)=>numb
 }
 
 export function projectCues(clips:readonly Clip[],changes:CaptionChanges=emptyChanges){
-  const rows=sourceCues(clips,changes,!!changes.layout);
+  const rows=sourceCues(clips,changes,!!(changes.layout||changes.modelLayout));
+  if(changes.modelLayout)return applyModelLayout(rows,changes.modelLayout);
   return changes.layout?applyLayout(rows,changes.layout):rows;
 }
 export function organizeCaptions(clips:readonly Clip[],changes:CaptionChanges=emptyChanges){
-  return {...changes,layout:planLayout(sourceCues(clips,changes,true))};
+  return {...changes,modelLayout:undefined,layout:planLayout(sourceCues(clips,changes,true))};
 }
 
 export function sourceCues(clips:readonly Clip[],changes:CaptionChanges=emptyChanges,withWords=false):EditorCue[]{
@@ -109,6 +113,8 @@ export function sourceCues(clips:readonly Clip[],changes:CaptionChanges=emptyCha
         const timed=segment?.words?.length&&segment.words.map(w=>w.text).join("").trim()===segment.text?.trim();
         if(timed||previous.text!==cue.text)previous.text+=cue.text;
         previous.fragments=undefined;
+        previous.whisper=!!segment&&previous.source.start===segment.start&&cue.end===segment.end&&
+          clip.plan.transcript?.timingSource==="whisper";
         previous.needsReview=!!segment&&(previous.source.start>segment.start||cue.end<segment.end||
           previous.text!==captionText(segment));
         continue;
@@ -118,7 +124,7 @@ export function sourceCues(clips:readonly Clip[],changes:CaptionChanges=emptyCha
       const row={key:clip.id+":"+cue.key,text:cue.text,start,end};
       const fragments=withWords&&!locked&&segment&&segment.start===cue.start&&segment.end===cue.end
         ?phrases(segment,row,t=>offset+toOutput(parts,t)):undefined;
-      rows.push({...row,needsReview:needsReview||cue.partial,locked,fragments,
+      rows.push({...row,whisper:clip.plan.transcript?.timingSource==="whisper"&&segment?.start===cue.start&&segment.end===cue.end,needsReview:needsReview||cue.partial,locked,fragments,
         source:{clip:owner,id:cue.id,start:cue.start,end:cue.end}});
     }
     offset+=clipDuration(clip);

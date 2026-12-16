@@ -1,3 +1,4 @@
+import {repairWhisperText} from "./whisper-text.js";
 /**
  * whisper.cpp runner + transcript-to-segment alignment.
  * Contract (CLAUDE.md invariant 4): every whisper-cli invocation goes through
@@ -180,9 +181,11 @@ export async function transcribeAudio(
 
     const jsonPath = `${outBase}.json`;
     if (!existsSync(jsonPath)) throw new Error("whisper produced no JSON output");
-    const data = JSON.parse(readFileSync(jsonPath, "utf8")) as {
+    const bytes=readFileSync(jsonPath);
+    const data = JSON.parse(bytes.toString("utf8")) as {
       transcription?: Array<{ offsets?: { from: number; to: number }; text?: string; tokens?: Array<{text: string; offsets?: {from: number; to: number}}> }>;
     };
+    repairWhisperText(bytes,data.transcription);
     const segments: WhisperSegment[] = (data.transcription ?? [])
       .filter((t) => typeof t.text === "string")
       .map((t) => ({

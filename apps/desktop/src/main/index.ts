@@ -1,3 +1,4 @@
+import {groupCaptionText,type CaptionInput} from "@roughcut/core";
 import {transcribeTimeline} from "./timeline-asr";
 import {fillerAudio} from "./filler-audio";
 import {sourceData,sourceKey,sourceAudio,releaseAnalysis} from "./source-analysis";
@@ -493,6 +494,19 @@ void app.whenReady().then(async () => {
     },
   );
 
+  const grouping=new Map<string,AbortController>();
+  win.webContents.on("destroyed",()=>{for(const request of grouping.values())request.abort();});
+  ipcMain.on("captions:cancel",(event,id:string)=>{
+    if(event.sender===win.webContents)grouping.get(id)?.abort();
+  });
+  ipcMain.handle("captions:group",async(event,id:string,input:CaptionInput,config:LlmConfig|"codex")=>{
+    if(event.sender!==win.webContents||grouping.has(id))throw Error("Invalid grouping request");
+    const request=new AbortController();
+    grouping.set(id,request);
+    try{
+      return await groupCaptionText(input,config,request.signal,config==="codex"?codexExecutable():undefined);
+    }finally{grouping.delete(id);}
+  });
   const chapterRequests = new Map<string, AbortController>();
   win.webContents.on("destroyed", () => {
     for (const controller of chapterRequests.values()) controller.abort();

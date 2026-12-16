@@ -126,7 +126,7 @@ export function parseVerdicts(raw: string, knownIds: Set<number>): VerdictItem[]
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
-export function requestReview(withText: SpeechSegment[], config: LlmConfig, fetcher: FetchLike, signal?: AbortSignal, instructions?: string) {
+export function requestReview(withText: SpeechSegment[], config: LlmConfig, fetcher: FetchLike, signal?: AbortSignal, instructions?: string, payload?: string) {
   const url = `${config.baseUrl.replace(/\/+$/, "")}/chat/completions`;
   return fetcher(url, {
     signal,
@@ -140,7 +140,7 @@ export function requestReview(withText: SpeechSegment[], config: LlmConfig, fetc
       temperature: 0.2,
       messages: [
         { role: "system", content: instructions ?? reviewInstructions(withText) },
-        { role: "user", content: buildReviewPrompt(withText) },
+        { role: "user", content: payload ?? buildReviewPrompt(withText) },
       ],
     }),
   });

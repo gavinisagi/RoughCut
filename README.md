@@ -86,7 +86,7 @@ Select a clip and open **Rough cut** in the inspector. The target gap controls h
 
 Run transcription on the selected clips. Audition suggested retakes against the recording before accepting them. For a precise manual cut, select the words or drag a waveform range, adjust its edges and listen across the join. In the captions inspector you can correct one line or replace a recurring term throughout the captions. Save the project to resume with the same track order and edits.
 
-After the final cut, clear the search field in **Captions** and choose **Auto-group**. This joins short fragments on the edited timeline and adjusts long lines at reliable word boundaries. Review flagged lines, edit the text or use **Merge into previous**. Choose **Undo grouping** to restore the previous layout. Grouping runs locally without transcription or model calls.
+After the final cut, clear the search field in **Captions** and choose **Auto-group**. This joins short fragments on the edited timeline and adjusts long lines at reliable word boundaries. Review flagged lines, edit the text or use **Merge into previous**. Choose **Undo grouping** to restore the previous layout. Auto-group sends eligible caption text, IDs and timing information to the configured review model. It favors complete thoughts, aiming for 20–30 Chinese character equivalents. Breaks must follow existing segments or reliable word timestamps. No audio or video is sent and no transcription is repeated. The panel indicates local fallback when the model is unavailable. Saved projects reuse the grouping.
 
 ### Compose and deliver
 
