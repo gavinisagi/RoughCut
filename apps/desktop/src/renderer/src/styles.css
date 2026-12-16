@@ -1199,7 +1199,8 @@ select:focus {
 
 .caption-search { display:flex; gap:8px; align-items:end; flex-wrap:wrap; }
 .caption-search label { flex:1 1 5rem; min-width:0; display:grid; gap:4px; }
-.caption-editor input { width:100%; min-width:0; padding:6px; background:#101010; color:inherit; border:1px solid #444; border-radius:4px; }
+.caption-editor textarea { field-sizing:content; font:inherit; line-height:1.5; resize:vertical; overflow-wrap:anywhere; }
+.caption-editor :is(input,textarea) { width:100%; min-width:0; padding:6px; background:#101010; color:inherit; border:1px solid #444; border-radius:4px; }
 .caption-count { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:10px 0; color:#aaa; }
 .caption-row { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:8px; margin:5px 0; }
 

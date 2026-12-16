@@ -1,3 +1,4 @@
+import {repairWhisperText} from "./whisper-text.js";
 /**
  * whisper.cpp runner + transcript-to-segment alignment.
  * Contract (CLAUDE.md invariant 4): every whisper-cli invocation goes through
@@ -133,6 +134,7 @@ type Token={text:string;offsets?:{from:number;to:number}};
 type WhisperJson={transcription?:{offsets?:{from:number;to:number};text?:string;tokens?:Token[]}[]};
 export function parseWhisperSegments(bytes:Buffer):WhisperSegment[] {
   const data:WhisperJson=JSON.parse(bytes.toString("utf8"));
+  repairWhisperText(bytes,data.transcription);
   const raw:WhisperJson|undefined=isUtf8(bytes)?undefined:JSON.parse(bytes.toString("latin1"));
   return (data.transcription??[]).flatMap((t,index)=>{
     if(typeof t.text!=="string")return [];

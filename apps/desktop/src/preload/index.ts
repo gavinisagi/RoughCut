@@ -22,6 +22,8 @@ export interface RoughcutApi {
       pauseAdvice(path:string,range?:[number,number]):Promise<import("@roughcut/core").PauseAdvice>;
       recomputeClip(plan:import("@roughcut/core").CutPlan, params:import("@roughcut/core").AnalysisParams): Promise<import("@roughcut/core").CutPlan>;
       prepareClip(path:string,size:number,params:import("@roughcut/core").AnalysisParams):Promise<import("@roughcut/core").CutPlan>;
+      captionGroups(id:string,input:import("@roughcut/core").CaptionInput,config:LlmConfig|"codex"):Promise<import("@roughcut/core").CaptionDecision>;
+      cancelCaptionGroups(id:string):void;
       semanticAnchors(rows:import("@roughcut/core").SemanticInput[],config:import("@roughcut/core").LlmConfig|"codex"):Promise<import("@roughcut/core").SemanticAnchor[]>;
       fillerAudio(path:string,parts:import("@roughcut/core/pure").SpeedRange[],recognize?:boolean):Promise<{audio:string;text:string;words:{text:string;start:number;end:number}[]}>;
       trackOverview(path:string,level:"wave"|"coarse"|"detail"):Promise<import("../main/track-overview").TrackOverview>;
@@ -72,6 +74,8 @@ const api: RoughcutApi = {
   pauseAdvice:(...args)=>ipcRenderer.invoke("project:advice",...args),
   recomputeClip:(...args)=>ipcRenderer.invoke("project:recompute",...args),
   prepareClip: (path,size,params) => ipcRenderer.invoke("project:prepareClip",path,size,params),
+  captionGroups:(id,input,config)=>ipcRenderer.invoke("captions:group",id,input,config),
+  cancelCaptionGroups:id=>ipcRenderer.send("captions:cancel",id),
   semanticAnchors:(rows,config)=>ipcRenderer.invoke("speech:anchors",rows,config),
   fillerAudio:(path,parts,recognize)=>ipcRenderer.invoke("filler:audio",path,parts,recognize),
   trackOverview:(path,level)=>ipcRenderer.invoke("project:overview",path,level),

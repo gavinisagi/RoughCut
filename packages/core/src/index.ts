@@ -48,3 +48,4 @@ export {preparePresenterGraph} from "./presenter-export.js";
 
 export * from "./chapters.js";
 export * from "./adaptive.js";
+export * from "./caption-groups.js";

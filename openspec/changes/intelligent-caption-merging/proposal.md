@@ -22,4 +22,4 @@
 
 ## Impact
 
-projectCues、字幕检查器和导出消费者。兼容 merge-subtitle-into-previous；不改变已定稿语音或调用新模型。 参见 [PRD D024](../../../docs/PRD.md) 与 [交付进度](../../../docs/STATUS.md)。
+projectCues、字幕检查器和导出消费者。兼容 merge-subtitle-into-previous；复用当前审查模型选择 Whisper 边界，保留已定稿语音。 参见 [PRD D024](../../../docs/PRD.md) 与 [交付进度](../../../docs/STATUS.md)。
