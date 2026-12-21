@@ -43,6 +43,10 @@ ipcMain.handle = (channel, callback) => handle(channel, async (event, ...args) =
     calls.push("review");
     return [];
   }
+  if (channel === "captions:group") {
+    calls.push("group");
+    return {ends:args[1].required,glue:[],marks:[]};
+  }
   if (channel === "chapters:analyze") {
     const [id, snapshot] = args;
     lastInput = snapshot;
@@ -99,7 +103,7 @@ async function run(win) {
   await click("快捷");
   await click("一键口播剪辑");
   await has("已完成");
-  assert.deepEqual(calls, ["review", "chapters"]);
+  assert.deepEqual(calls, ["review", "group", "chapters"]);
   await click("查看结果");
   await js("document.querySelector('.fine-inspector .ai-details:not([open]) > summary')?.click()");
   await click("审查");

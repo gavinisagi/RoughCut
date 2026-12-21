@@ -1,3 +1,5 @@
+import {emptyChanges} from "./project-captions";
+import {organizeTimeline,type CaptionSummary} from "./caption-organize";
 import {chapterJob,runChapters} from "./chapter-job";
 import {speechSpans,distributeRows} from "./timeline-transcript";
 import type {CutPlan} from "@roughcut/core/pure";
@@ -13,7 +15,7 @@ import {batch} from "./batch-edit";
 import {useStore,llmConfigOf,flushCutParams} from "./store";
 import {roughDraft} from "./rough-draft";
 
-export const spoken=create<{applied?:number;busy:boolean;phase:string;index:number;total:number;count:number;scope:string;times:Record<string,number>;label:string;error:string;controller?:AbortController}>(()=>({busy:false,phase:"",index:0,total:0,count:0,scope:"",times:{},label:"",error:""}));
+export const spoken=create<{captions?:CaptionSummary;applied?:number;busy:boolean;phase:string;index:number;total:number;count:number;scope:string;times:Record<string,number>;label:string;error:string;controller?:AbortController}>(()=>({busy:false,phase:"",index:0,total:0,count:0,scope:"",times:{},label:"",error:""}));
 export async function runSpoken(ids:string[],rough=true){
   if(!ids.length||chapterJob.getState().phase==="running"||spoken.getState().busy||batch.getState().running||useStore.getState().asrBusy)return;
   flushCutParams();
@@ -32,7 +34,7 @@ export async function runSpoken(ids:string[],rough=true){
   };
   const progress=(value:string)=>{label=value;spoken.setState({label:value,phase});};
   function check(){signal.throwIfAborted();if(project.getState().selected!==active)throw Error("选区已变化，本次任务停止");}
-  spoken.setState({applied:undefined,busy:true,count:targets.length,scope:JSON.stringify([...ids].sort()),times:{},controller,label,error:""});
+  spoken.setState({captions:undefined,applied:undefined,busy:true,count:targets.length,scope:JSON.stringify([...ids].sort()),times:{},controller,label,error:""});
   try{
     if(model){
       mark("预检");progress("模型预检");
@@ -118,15 +120,28 @@ export async function runSpoken(ids:string[],rough=true){
         if(!base.transcript)useStore.setState({plan:analysis});
       }
     }
+    async function regroup(next:ReturnType<typeof project.getState>){
+      if(!rough)return next;
+      check();
+      mark("字幕重组");progress("字幕重组");
+      const baseline=signature(project.getState());
+      const {after,summary}=await organizeTimeline(next.clips,next.captionChanges,model,signal,ids);
+      check();
+      if(signature(project.getState())!==baseline)throw Error("工程已变化，请重新检查");
+      spoken.setState({captions:summary});
+      return after===(next.captionChanges??emptyChanges)?next:{...next,captionChanges:after};
+    }
     if(model){
       mark("语义审查");progress("语义审查");result.setState({rows:[],baseline:"",report:undefined});
       const reviewed=await reviewTogether(ids,check,progress,analysisPlans);check();
       const before=project.getState();
       if(signature(before)!==reviewed.baseline)throw Error("工程已变化，请重新检查");
-      const {next,count,accepted}=autoSpokenCuts(before,reviewed.rows.filter(r=>r.safe).map(r=>r.cut));
-      if(count){
+      const {next:cut,count,accepted}=autoSpokenCuts(before,reviewed.rows.filter(r=>r.safe).map(r=>r.cut));
+      const next=await regroup(cut);
+      if(count||next.captionChanges!==before.captionChanges){
         const install=async(p:typeof before)=>{
           const selected=project.getState().selected;
+          if(!count){project.setState({captionChanges:p.captionChanges});return;}
           clearEditor();
           project.setState({clips:p.clips,backgrounds:p.backgrounds,recordingLinks:p.recordingLinks,captionChanges:p.captionChanges});
           if(selected)await selectClip(selected,true);
@@ -138,6 +153,13 @@ export async function runSpoken(ids:string[],rough=true){
       }
       spoken.setState({applied:count});
       result.setState({rows:[],baseline:"",report:{ids:[...ids],before,rows:reviewed.rows,accepted}});
+    }else if(rough){
+      const before=project.getState(),next=await regroup(before);
+      if(before.captionChanges!==next.captionChanges){
+        project.setState({captionChanges:next.captionChanges});
+        recordEdit({valid:redo=>project.getState().captionChanges===(redo?before:next).captionChanges,
+          apply:redo=>project.setState({captionChanges:(redo?next:before).captionChanges})});
+      }
     }
     project.setState({smoothSeams:true});
     if (rough && model) {

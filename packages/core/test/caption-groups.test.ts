@@ -4,7 +4,7 @@ import {repairWhisperText} from "../src/whisper-text.js";
 
 const input:CaptionInput={units:[["New",0,800,"s"],["ton",0,500,"s"],["下一句",2000,1000,"s"]],required:[2,3]};
 it("only accepts a complete, monotonic partition with mandatory breaks",()=>{
-  expect(parseCaptionDecision('{"ends":[2,3],"glue":[1]}',input)).toEqual({ends:[2,3],glue:[1]});
+  expect(parseCaptionDecision('{"ends":[2,3],"glue":[1]}',input)).toEqual({ends:[2,3],glue:[1],marks:[]});
   for(const ends of [[2],[3],[1,2,2,3],[2,1,3],[0,2,3],[1.2,2,3],[1,2,3,4],[]])
     expect(()=>parseCaptionDecision(JSON.stringify({ends}),input)).toThrow();
   for(const key of ["text","start","times"])
@@ -29,4 +29,12 @@ it("recovers a split UTF-8 character without guessing timing",()=>{
   const rows=JSON.parse(bytes.toString()).transcription;
   repairWhisperText(bytes,rows);
   expect(rows).toEqual([{text:"连图"},{text:"带封面"}]);
+});
+
+it("resolves only existing anchors and safe punctuation, never a rewrite",()=>{
+  const data:CaptionInput={units:[["比如说这是书",0,2000,"s"],["你觉得呢？",0,1100,"s"]],required:[2]};
+  const read=(marks:string[])=>parseCaptionDecision(JSON.stringify({ends:[1,2],glue:[],marks}),data);
+  expect(read(["1/比如说，","1。","1。","2？","1/不存在，"]).marks).toEqual([
+    {id:1,at:3,mark:"，"},{id:1,at:6,mark:"。"}]);
+  for(const item of ["1改写","1。！","0。","3，"])expect(()=>read([item])).toThrow();
 });

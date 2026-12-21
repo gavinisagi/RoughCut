@@ -1597,6 +1597,7 @@ select:focus {
 .spoken-footer-dock .rough-footer .batch-actions button{flex:1}
 .inspector-slot:has(.spoken-footer-dock:not(:empty)) .spoken-card{min-height:0;overflow:auto;flex:1 1 0}
 .spoken-timing{display:block;color:var(--text-dim);margin:3px 0}
+.spoken-card .caption-result{display:block;margin-top:8px;font-size:13px;font-variant-numeric:tabular-nums}
 .spoken-stages{display:flex;align-items:center;justify-content:space-between}
 .spoken-stages span{display:flex;align-items:center;justify-content:center;position:relative;width:28%;padding:4px 0;border:1px solid #53677e;border-radius:6px;background:#232b35}
 .spoken-stages span+span::before{content:"";position:absolute;right:100%;width:30%;height:1px;background:#657488}

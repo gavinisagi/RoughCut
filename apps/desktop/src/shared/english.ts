@@ -1,6 +1,8 @@
 // Application-owned interface strings. Project content is rendered verbatim.
 export const english: Readonly<Record<string, string>> = {
   "章节": "Chapters",
+  "字幕重组": "Regroup captions",
+  "粗剪 → 转录校对 → 语义剪辑 → 字幕重组 → 章节分析": "Rough cut → Transcribe and proofread → Edit speech → Regroup captions → Chapters",
   "章节分析": "Chapter analysis",
   "正在分析章节…": "Analyzing chapters\u2026",
   "暂无可用字幕": "No usable subtitles",

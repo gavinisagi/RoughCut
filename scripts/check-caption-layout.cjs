@@ -13,15 +13,21 @@ app.on("quit",()=>fs.rmSync(dir,{recursive:true,force:true}));
 
 const live=process.env.ROUGHCUT_LIVE_CAPTION==="1";
 const register=ipcMain.handle.bind(ipcMain);
-let mode="offline",calls=0;
+let mode="offline",calls=0,transcribed,chapters;
+const steps=[];
 ipcMain.handle=(channel,callback)=>register(channel,async(event,...args)=>{
   if(!live&&channel==="asr:codex-available")return true;
   if(!live&&channel==="asr:test-llm")return {ok:true};
+  if(channel==="asr:transcribe")return {engine:"test",segments:transcribed};
+  if(channel==="asr:proofread")return {boundaries:[],fixes:{}};
+  if(channel==="speech:anchors"){steps.push("review");return [];}
+  if(channel==="chapters:analyze"){steps.push("chapters");chapters=args[1].rows;return [];}
   if(channel==="captions:group"){
+    steps.push("group");
     calls++;
     if(mode==="offline")throw Error("synthetic failure");
     if(mode==="slow"){await sleep(500);return {ends:[3],glue:[]};}
-    if(!live)return {ends:[3],glue:[]};
+    if(!live)return {ends:[3],glue:[],marks:[{id:2,at:args[1].units[1][0].length,mark:"，"},{id:3,at:args[1].units[2][0].length,mark:"。"}]};
   }
   return callback(event,...args);
 });
@@ -39,10 +45,10 @@ async function inspect(win){
     const button="Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==="+JSON.stringify(text)+"&&!b.disabled&&b.getBoundingClientRect().width)";
     await wait("!!"+button);await js(button+".click()");
   }
-  async function shot(name){
+  async function shot(name,selector=".caption-editor"){
     if(!process.env.ROUGHCUT_UI_EVIDENCE)return;
     await sleep(350);
-    const area=await js("(()=>{const {x,y,width,height}=document.querySelector('.caption-editor').getBoundingClientRect();return {x,y,width,height}})()");
+    const area=await js("(()=>{const {x,y,width,height}=document.querySelector("+JSON.stringify(selector)+").getBoundingClientRect();return {x,y,width,height}})()");
     const cropped=await win.webContents.capturePage({x:Math.floor(area.x),y:Math.floor(area.y),width:Math.floor(area.width),height:Math.min(Math.floor(area.height),395)},{stayHidden:true,stayAwake:true});
     fs.writeFileSync(path.join(process.env.ROUGHCUT_UI_EVIDENCE,name+".png"),cropped.toPNG());
   }
@@ -74,25 +80,48 @@ async function inspect(win){
   mode="model";
   await click("自动整理");
   await wait("!!document.querySelector('.caption-editor [role=status]')?.textContent.includes('AI 已按原时间戳整理')");
-  await texts([chunks.join("")]);
+  await wait("document.querySelectorAll('.caption-row textarea').length===1");
+  const sentence=await js("document.querySelector('.caption-row textarea').value");
+  assert.equal(sentence.replace(/[，。？！、；：]/gu,""),chunks.join(""));
+  assert.match(sentence,/[，。？！、；：]/);
   assert.ok(await js("document.querySelector('.caption-row textarea').clientHeight>=document.querySelector('.caption-row textarea').scrollHeight"));
   await shot("ai-group");
   await click("撤销整理");await texts(chunks);
   await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'z',metaKey:true,shiftKey:true}))");
-  await texts([chunks.join("")]);
+  await texts([sentence]);
   const grouped=path.join(dir,"ai.json");
   dialog.showSaveDialog=async()=>({canceled:false,filePath:grouped});
   await click("保存项目");
   for(let i=0;i<200&&!fs.existsSync(grouped);i++)await sleep(30);
   const replay=JSON.parse(fs.readFileSync(grouped,"utf8"));
   assert.ok(replay.captionChanges.modelLayout);
-  await load("replay.json",replay);await texts([chunks.join("")]);
+  await load("replay.json",replay);await texts([sentence]);
   const previous=calls;
   await click("自动整理");
   await wait("document.querySelector('.caption-editor [role=status]')?.textContent.includes('已复用')");
   assert.equal(calls,previous);
   console.log("PASS "+(live?"live Codex":"synthetic")+" caption grouping, save, reopen and reuse");
   if(live)return;
+  transcribed=sample.clips[0].plan.transcript.segments;
+  await load("one-click.json",sample);
+  await click("快捷");
+  steps.length=0;
+  await click("一键口播剪辑");
+  await wait("document.querySelector('.caption-result')?.textContent.includes('3 → 1')");
+  await shot("one-click-status",".spoken-card");
+  assert.deepEqual(steps,["review","group","chapters"]);
+  assert.deepEqual(chapters.map(c=>[c.start,c.end,c.text]),[[0,6,sentence]]);
+  await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'z',metaKey:true}))");
+  await wait("!document.querySelector('.caption-result')");
+  await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'z',metaKey:true,shiftKey:true}))");
+  await wait("document.querySelector('.caption-result')?.textContent.includes('3 → 1')");
+  await click("字幕");await texts([sentence]);
+  await shot("one-click");
+  const groupedCalls=calls;
+  await click("自动整理");
+  await wait("document.querySelector('.caption-editor [role=status]')?.textContent.includes('已复用')");
+  assert.equal(calls,groupedCalls);
+  console.log("PASS one-click review, punctuation, counts, chapter input and reuse");
   mode="offline";
   await load("input.json",input);
   await texts(before);await shot("before");

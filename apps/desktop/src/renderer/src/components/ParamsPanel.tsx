@@ -59,6 +59,7 @@ export function SpokenCard(){
   const ids=multi??(single?[single]:[]);
   const jobIds=multi??clips.map(c=>c.id);
   const report=result(s=>s.report);
+  const captionOwner=project(p=>p.captionChanges);
   const joint=report&&!job.busy&&job.applied!==undefined&&job.label.startsWith("已完成")&&
     (multi?job.scope===JSON.stringify([...multi].sort()):report.ids.includes(single??""));
   const jointReview=joint?<JointReview ids={report.ids}/>:undefined;
@@ -88,9 +89,11 @@ export function SpokenCard(){
     {chapters&&clips.length>0&&<ChapterPanel disabled={disabled}/>}
     {!chapters&&section===null&&<><header><div className="model-heading"><h3>{t("口播剪辑")}</h3><ModelConfigButton/></div><ModelConnection/><span>{selectedClips(job.busy?job.count:jobIds.length)}</span></header>
     <button className="btn primary spoken-start" disabled={detecting||disabled||chapterBusy||!ids.length} onClick={()=>{setSection(null);setCaptions(false);void runSpoken(jobIds);}}>{job.busy?statusText(job.label):t("一键口播剪辑")}</button>
-    <small className="spoken-flow">{t("粗剪 → 重新转录 → 自动校对 → 句子审查 → 平滑接缝")}</small>
+    <small className="spoken-flow">{t("粗剪 → 转录校对 → 语义剪辑 → 字幕重组 → 章节分析")}</small>
     {job.busy?<button className="btn small" onClick={()=>job.controller?.abort()}>{t("取消")}</button>:
       showResult&&job.error?<p role="alert">{statusText(job.error)}</p>:showResult&&job.label&&<small role="status">{statusText(job.label)}<span className="spoken-timing">{Object.entries(job.times).map(([name,ms])=>t(name)+" "+(ms/1000).toFixed(1)+t(" 秒")).join(" · ")}</span> {job.applied!==undefined&&<span>{english?` · Automatically cut ${job.applied}`:` · 已自动剪除 ${job.applied} 处`}</span>} {(joint||plan?.transcript&&!multi)&&<button className="btn small" onClick={()=>{show("ai");}}>{t("查看结果")}</button>}</small>}
+    {!job.busy&&showResult&&job.label.startsWith("已完成")&&job.captions&&job.captions.owner===captionOwner&&
+      <small className="caption-result">{t(job.captions.message)} · {job.captions.before} → {job.captions.after}{t(" 条字幕")}</small>}
     {!tabs&&!subtitlesReady&&<><button className="spoken-disclosure" aria-expanded={advanced} onClick={()=>setAdvanced(!advanced)}>{t("高级设置")}</button>
     <div hidden={!advanced} className="spoken-options">
       <button className="spoken-disclosure" disabled={disabled} onClick={()=>show("rough")}>{t("粗剪")}<small>{t("按波形收紧停顿")}</small></button>
