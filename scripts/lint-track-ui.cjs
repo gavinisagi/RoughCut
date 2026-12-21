@@ -7,6 +7,7 @@ const {pathToFileURL}=require("node:url");
 const assert=require("node:assert/strict");
 const dir=fs.mkdtempSync(path.join(tmpdir(),"roughcut-track-lint-"));
 app.disableHardwareAcceleration();
+if(process.platform==="darwin"&&process.env.ROUGHCUT_HIDDEN_TEST)app.setActivationPolicy("prohibited");
 process.env.ROUGHCUT_CODEX=path.join(dir,"absent-codex");
 const frames=process.env.ROUGHCUT_UI_EVIDENCE;
 app.setPath("userData",path.join(dir,"profile"));
@@ -296,7 +297,9 @@ async function inspect(win){
   await shot("recent-projects");
   await js("location.reload()");await wait("!!document.querySelector('.recent-projects button')");
   await js("document.querySelector('.recent-projects button').click()");
-  await wait("document.querySelectorAll('.bg-block').length===2");
+  // Backgrounds render before the reopened clip finishes decoding. Wait for
+  // restoration to complete before dragging the handles or clicking Save.
+  await wait("document.querySelectorAll('.bg-block').length===2 && !document.querySelector('.banner.loading') && document.querySelector('.save-group > button:enabled') && Array.from(document.querySelectorAll('.file-menu button')).some(b=>b.textContent.trim()==='关闭项目'&&!b.disabled)");
   const handles=async(edge,dx)=>{
     const r=await rect(".bg-block i:"+edge+"-child");
     const x=Math.round(r.x+r.width/2),y=Math.round(r.y+r.height/2);
