@@ -1,10 +1,12 @@
 import type {Chapter} from "@roughcut/core";
-import {originalParts,type SpeedRange,validateSpeeds} from "@roughcut/core/pure";
+import {
+  originalParts,type SpeedRange,validateSpeeds,
+  anchorNotes,checkChanges,type CaptionChanges,
+  assertPlan, normalizePlan, type CutPlan, type MediaInfo, type PresenterLayout,
+} from "@roughcut/core/pure";
 import {checkLinks,projectRecordings,type RecordingLink} from "./recording-links";
-import {anchorNotes,checkChanges,type CaptionChanges} from "./project-captions";
 import {validateTrack,type Block} from "./background-track";
 import {create} from "zustand";
-import {assertPlan, normalizePlan, type CutPlan, type MediaInfo, type PresenterLayout} from "@roughcut/core/pure";
 
 export type History = Awaited<ReturnType<Window["roughcut"]["stages"]>>;
 export interface Asset {id:string; media:MediaInfo; missing?:boolean; hidden?:boolean}

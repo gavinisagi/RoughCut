@@ -1,4 +1,4 @@
-import type {EditorCue} from "./project-captions";
+import type {EditorCue} from "./project-captions.js";
 
 // Only store which source cues were organized together, never a second transcript.
 export type CaptionLayout = string[][];

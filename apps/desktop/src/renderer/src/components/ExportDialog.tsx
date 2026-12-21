@@ -1,11 +1,9 @@
-import {clipDuration,clipEnd} from "@roughcut/core/pure";
+import {clipDuration,clipEnd,displayCues,projectCues,projectSubtitles,subtitleDocument} from "@roughcut/core/pure";
 import {statusText,t} from "../interface-language";
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "../store";
 import { basename, fmtTime } from "../util";
 
-import {displayCues,projectCues} from "../project-captions";
-import {projectSubtitles,subtitleDocument} from "@roughcut/core/pure";
 import {project} from "../project";
 import {renderTrack} from "../project-actions";
 

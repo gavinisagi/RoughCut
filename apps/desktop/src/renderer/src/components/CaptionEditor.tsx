@@ -1,10 +1,12 @@
-import {clipDuration,speedParts,toOutput} from "@roughcut/core/pure";
+import {
+  clipDuration,speedParts,toOutput,
+  editCaptions,emptyChanges,type CaptionChanges,projectCues,type EditorCue,type Subtitle,
+} from "@roughcut/core/pure";
 import {useEffect,useRef,useMemo,useState} from "react";
 import {t} from "../interface-language";
 import {project} from "../project";
 import {organizeTimeline} from "../caption-organize";
 import {checkedModel} from "../model-health";
-import {editCaptions,emptyChanges,type CaptionChanges,projectCues,type EditorCue,type Subtitle} from "../project-captions";
 import {perform} from "../project-actions";
 import {httpReviewConfig,llmConfigOf,useStore} from "../store";
 import {clipStart} from "../presenter-storage";

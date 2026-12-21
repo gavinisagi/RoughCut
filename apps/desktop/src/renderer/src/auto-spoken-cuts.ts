@@ -1,7 +1,6 @@
-import {addManualCut,selectionStats} from "@roughcut/core/pure";
+import {addManualCut,selectionStats,anchorNotes,emptyChanges,sourceCues,type EditorCue} from "@roughcut/core/pure";
 import type {Filler} from "./filler-cuts";
 import type {Project} from "./project";
-import {anchorNotes,emptyChanges,sourceCues,type EditorCue} from "./project-captions";
 import {rippleBackgroundVideo} from "./recording-links";
 
 export function autoSpokenCuts(before:Project,eligible:Filler[]){

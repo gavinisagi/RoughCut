@@ -1,6 +1,5 @@
-import {clipDuration} from "@roughcut/core/pure";
+import {clipDuration,displayCues,projectCues} from "@roughcut/core/pure";
 import type {ChapterInput} from "@roughcut/core";
-import {displayCues,projectCues} from "./project-captions";
 import type {Project} from "./project";
 
 export function chapterInput({clips, captionChanges}: Pick<Project, "clips" | "captionChanges">): ChapterInput {

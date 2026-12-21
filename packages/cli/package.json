@@ -17,6 +17,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@ozymandiasthegreat/vad": "2.0.7",
     "@roughcut/core": "0.1.0"
   },
   "devDependencies": {

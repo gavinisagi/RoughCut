@@ -1,10 +1,9 @@
 import {describe,expect,it,vi} from "vitest";
-import {DEFAULT_PARAMS,roughStageChild,uncutPlan,type SpeechSegment} from "@roughcut/core/pure";
+import {DEFAULT_PARAMS,roughStageChild,uncutPlan,type SpeechSegment,projectCues} from "@roughcut/core/pure";
 import type {SemanticAnchor} from "@roughcut/core";
 import {sentenceCandidates,auditionParts} from "./filler-cuts";
 import {assessEdits,semanticInput} from "./semantic-candidates";
 import {autoSpokenCuts} from "./auto-spoken-cuts";
-import {projectCues} from "./project-captions";
 import {project,type Project} from "./project";
 import {recordEdit,restoreEdit} from "./timeline-history";
 

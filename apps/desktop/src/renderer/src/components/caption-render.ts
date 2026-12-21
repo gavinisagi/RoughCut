@@ -1,8 +1,6 @@
-import {clipDuration} from "@roughcut/core/pure";
+import {clipDuration,projectCues,displayCues,timelineCues,type CutPlan,type CaptionImage} from "@roughcut/core/pure";
 import {project} from "../project";
-import {projectCues,displayCues} from "../project-captions";
 import {clipStart} from "../presenter-storage";
-import {timelineCues,type CutPlan,type CaptionImage} from "@roughcut/core/pure";
 
 // Page breaks affect display only. The enclosing ASR interval remains the
 // timing authority; proportional sub-pages are not word timestamps.

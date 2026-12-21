@@ -20,6 +20,18 @@ Requires Node.js 20+ and npm with npx. The first run downloads the prebuilt CLI 
 
 The command tightens pauses, transcribes the edited audio and saves a new export beside the source. When a review model is available, it also proofreads captions and records semantic edit suggestions in the report for approval. Local Whisper and its model are required. On macOS the command can use the tools bundled in RoughCut.app. From a built checkout, use `node packages/cli/bin/roughcut.js` in place of `roughcut`.
 
+**Recommended pauses and automatic AI adoption (local build)**
+
+Run `npm ci` in this checkout, then use the command below for one recording. Check for the `accept-all` mode under `auto-edit` in `node dist/roughcut.mjs capabilities`. The v0.1.0 release above predates this option.
+
+```sh
+node dist/roughcut.mjs auto-edit "/path/to/video.mp4" --accept-all
+```
+
+Requires a signed-in Codex CLI. Media stays local. Transcript text and timing go to Codex. The command applies adaptive pauses, combines proofreading and review in one request, then groups surviving captions at Whisper timestamps. It accepts eligible corrections and whole-segment cuts including `review` candidates. Retakes spanning partial segments may remain.
+
+Read one JSON document from stdout. On success, use `artifacts.output` or `artifacts.audio`, plus `artifacts.subtitles` (sidecar SRT), `artifacts.project` (editable RoughCut project) and `artifacts.report`. Each run creates a fresh directory beside the input. Keep the original media available for the project. Read the recommended parameters, edit counts and model requests from `summary`. Unreliable pause detection, removing all speech or a required AI failure returns a nonzero exit code and `error.message`.
+
 **Pause-only example**
 
 ```sh

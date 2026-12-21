@@ -1,6 +1,6 @@
-import type {CaptionDecision,CaptionInput} from "@roughcut/core";
-import type {EditorCue} from "./project-captions";
-import {identity,join} from "./caption-layout";
+import type {CaptionDecision,CaptionInput} from "./caption-groups.js";
+import type {EditorCue} from "./project-captions.js";
+import {identity,join} from "./caption-layout.js";
 
 const graphemes=new Intl.Segmenter(undefined,{granularity:"grapheme"});
 export function equivalentLength(text:string){
@@ -118,4 +118,12 @@ export function applyModelLayout(rows:EditorCue[],layout:ModelLayout){
     output.push(row);i++;
   }
   return output;
+}
+
+export async function captionFingerprint(rows:EditorCue[],input:CaptionInput,owners:number[],
+    config:import("./review.js").LlmConfig|"codex"){
+  const provider=config==="codex"?config:[config.baseUrl,config.model];
+  const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(
+    ["semantic-punctuation-v2",input,owners.map(i=>rows[i].source),provider])));
+  return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,"0")).join("");
 }

@@ -1,13 +1,11 @@
 import {proofreadClips} from "./proofread-clips";
-import {emptyChanges} from "./project-captions";
+import {emptyChanges,type CutPlan,mergeBoundary,roughStagePreview} from "@roughcut/core/pure";
 import {organizeTimeline,type CaptionSummary} from "./caption-organize";
 import {chapterJob,runChapters} from "./chapter-job";
 import {speechSpans,distributeRows} from "./timeline-transcript";
-import type {CutPlan} from "@roughcut/core/pure";
 import {checkedModel} from "./model-health";
 import {create} from "zustand";
 import {reviewTogether,result,signature} from "./unified-review";
-import {mergeBoundary,roughStagePreview} from "@roughcut/core/pure";
 import {project} from "./project";
 import {autoSpokenCuts} from "./auto-spoken-cuts";
 import {recordEdit,timelineHistory} from "./timeline-history";

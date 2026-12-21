@@ -1,7 +1,9 @@
 import type {LlmConfig} from "@roughcut/core";
-import {captionCandidates,modelLayout} from "./caption-model";
-import {identity,planLayout} from "./caption-layout";
-import {emptyChanges,projectCues,sourceCues,type CaptionChanges} from "./project-captions";
+import {
+  captionCandidates,modelLayout,captionFingerprint,
+  identity,planLayout,
+  emptyChanges,projectCues,sourceCues,type CaptionChanges,
+} from "@roughcut/core/pure";
 import type {Clip} from "./project";
 
 export type CaptionSummary={message:string;before:number;after:number;owner?:CaptionChanges};
@@ -34,11 +36,8 @@ export async function organizeTimeline(clips:readonly Clip[],changes:CaptionChan
   let message="模型不可用，已使用本地整理";
   if(!input.units.length)message="没有可供 AI 合并的时间段";
   else if(config){
-    const provider=config==="codex"?config:[config.baseUrl,config.model];
-    const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(
-      ["semantic-punctuation-v2",input,owners.map(i=>rows[i].source),provider])));
+    const fingerprint=await captionFingerprint(rows,input,owners,config);
     signal.throwIfAborted();
-    const fingerprint=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,"0")).join("");
     if(base.modelLayout?.fingerprint===fingerprint)return result(base,"已复用上次 AI 分组");
     const id=crypto.randomUUID();
     const cancel=()=>window.roughcut.cancelCaptionGroups(id);

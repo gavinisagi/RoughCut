@@ -1,6 +1,5 @@
 import {expect,it,vi} from "vitest";
-import {DEFAULT_PARAMS,uncutPlan,type SpeechSegment} from "@roughcut/core/pure";
-import {adoptionPlan} from "./adopt-review";
+import {DEFAULT_PARAMS,uncutPlan,type SpeechSegment,adoptionPlan} from "@roughcut/core/pure";
 import {proofreadClips} from "./proofread-clips";
 import {project} from "./project";
 import {runChapters} from "./chapter-job";

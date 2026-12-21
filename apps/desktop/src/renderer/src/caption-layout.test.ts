@@ -1,6 +1,8 @@
 import {it,expect} from "vitest";
-import {DEFAULT_PARAMS,uncutPlan,addManualCut,splitInstance,subtitleDocument,type SpeechSegment} from "@roughcut/core/pure";
-import {displayCues,editCaptions,organizeCaptions,projectCues,checkChanges} from "./project-captions";
+import {
+  DEFAULT_PARAMS,uncutPlan,addManualCut,splitInstance,subtitleDocument,type SpeechSegment,
+  displayCues,editCaptions,organizeCaptions,projectCues,checkChanges,
+} from "@roughcut/core/pure";
 import {chapterInput} from "./chapter-snapshot";
 import {readProject,type Clip} from "./project";
 

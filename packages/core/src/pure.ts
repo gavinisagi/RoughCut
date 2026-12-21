@@ -15,3 +15,7 @@ export {projectSubtitles,subtitleDocument} from "./caption-srt.js";
 
 export * from "./speed.js";
 export * from "./adaptive.js";
+export * from "./adopt-review.js";
+export * from "./project-captions.js";
+export * from "./caption-model.js";
+export {identity,planLayout} from "./caption-layout.js";

@@ -1,8 +1,10 @@
 import {describe,it,expect,vi} from "vitest";
-import {DEFAULT_PARAMS,uncutPlan} from "@roughcut/core/pure";
-import {captionCandidates,equivalentLength,modelLayout} from "./caption-model";
+import {
+  DEFAULT_PARAMS,uncutPlan,
+  captionCandidates,equivalentLength,modelLayout,
+  sourceCues,projectCues,editCaptions,checkChanges,
+} from "@roughcut/core/pure";
 import {organizeTimeline} from "./caption-organize";
-import {sourceCues,projectCues,editCaptions,checkChanges} from "./project-captions";
 
 const media={path:"x",format:"wav",sizeBytes:1,audio:null,video:null,durationSec:15};
 const fixture=()=>{

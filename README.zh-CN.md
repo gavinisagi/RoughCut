@@ -20,6 +20,18 @@ npx --yes --allow-remote=root "https://github.com/gavinisagi/RoughCut/releases/d
 
 命令会收紧停顿、转录粗剪后的音频，在原片旁另存成片。审查模型可用时，还会校对字幕并把语义剪辑建议写入报告，供确认后采纳。转录需要本地 Whisper 和模型，macOS 可直接使用 RoughCut.app 自带的工具。在已构建的源码目录中，可用 `node packages/cli/bin/roughcut.js` 代替 `roughcut`。
 
+**智能推荐粗剪和 AI 一键采纳（本地构建版）**
+
+在源码根目录运行 `npm ci` 后，用下列命令处理一条口播。可用 `node dist/roughcut.mjs capabilities` 确认 `auto-edit` 提供 `accept-all` 模式。上方 v0.1.0 发布包尚无此选项。
+
+```sh
+node dist/roughcut.mjs auto-edit "/路径/口播视频.mp4" --accept-all
+```
+
+需已登录的 Codex CLI。音视频留在本地，转录文本与时间信息会交给 Codex。命令按录音推荐参数并应用粗剪，一次请求完成校对和审查，再按保留内容的 Whisper 时间戳整理字幕。可定位的校对和整段删减建议都会采纳，包括原本需要试听的 `review`。跨段重说可能保留。
+
+Agent 应读取标准输出中的单个 JSON。成功后从 `artifacts` 取成片 `output` 或音频 `audio`、独立 SRT `subtitles`、可编辑工程 `project` 和剪辑报告 `report`。每次在原片旁新建目录，保留原素材供工程引用。用 `summary` 查看推荐参数、处理数量及模型请求数。无法可靠推荐、整段删空或模型失败时退出码非零，报告 `error.message`。
+
 **仅收紧停顿的示例**
 
 ```sh

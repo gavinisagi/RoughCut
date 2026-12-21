@@ -1,8 +1,10 @@
-import {captionText,addManualCut,clipDuration,clipEnd,toSource,originalParts,speedParts,timelineCues,toOutput} from "@roughcut/core/pure";
+import {
+  captionText,addManualCut,clipDuration,clipEnd,toSource,originalParts,speedParts,timelineCues,toOutput,
+  anchorNotes,
+} from "@roughcut/core/pure";
 import type {Project} from "./project";
 import {linkRecording} from "./recording-links";
 import {validateTrack} from "./background-track";
-import {anchorNotes} from "./project-captions";
 
 export function fillerCandidates(project:Project){
   let offset=0;

@@ -1,8 +1,11 @@
-import {originalParts,clipDuration,speedParts,toOutput} from "@roughcut/core/pure";
-import {applyLayout,planLayout,type CaptionLayout,type Fragment} from "./caption-layout";
-import {timelineCues,captionText,type SpeechSegment} from "@roughcut/core/pure";
-import {applyModelLayout,validModelLayout,type ModelLayout} from "./caption-model";
-import type {Clip} from "./project";
+import {originalParts,clipDuration,speedParts,toOutput,type SpeedRange} from "./speed.js";
+import {applyLayout,planLayout,type CaptionLayout,type Fragment} from "./caption-layout.js";
+import {timelineCues} from "./timeline-captions.js";
+import {captionText} from "./caption-text.js";
+import type {CutPlan,SpeechSegment} from "./types.js";
+import {applyModelLayout,validModelLayout,type ModelLayout} from "./caption-model.js";
+
+interface Clip {id:string;asset:string;plan?:CutPlan;speeds?:SpeedRange[];captionOrigin?:string}
 
 export interface Subtitle {key:string;start:number;end:number;text:string}
 export interface CaptionChanges {

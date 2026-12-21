@@ -29,7 +29,7 @@ const HELP = `roughcut ${VERSION} — one-click rough cut for talking-head video
 
 Usage:
   roughcut capabilities
-  roughcut auto-edit <input>
+  roughcut auto-edit <input> [--accept-all]
   roughcut probe <input> [--json]
   roughcut analyze <input> [detection options] [--json] [-o plan.json]
   roughcut transcribe <input> [detection options] [--whisper-model PATH]
@@ -38,6 +38,13 @@ Usage:
   roughcut cut <input> -o <output> [detection options | --plan plan.json]
                [--apply-review] [--audio out.wav] [--report report.json]
                [--crf 18] [--preset veryfast] [--dry-run] [--json]
+
+Auto-edit options:
+  --accept-all         use recommended pauses, apply Codex corrections and cuts
+                       (including review candidates), then organize final SRT.
+                       Returns JSON paths to media, project, subtitles and report.
+                       Requires authenticated Codex. Without it, omit this flag
+                       to keep suggestions pending.
 
 Detection options (defaults shown):
   --target-gap 0.3     pause length after cutting, seconds
@@ -70,7 +77,7 @@ Cut options:
   --json               machine-readable output on stdout
 
 External tools: ffmpeg/ffprobe via ROUGHCUT_FFMPEG > PATH;
-whisper-cli via ROUGHCUT_WHISPER > PATH (transcribe only).
+whisper-cli via ROUGHCUT_WHISPER > PATH (transcribe and auto-edit).
 `;
 
 const BOOLEAN_FLAGS = new Set([
@@ -82,6 +89,7 @@ const BOOLEAN_FLAGS = new Set([
   "quiet",
   "review",
   "apply-review",
+  "accept-all",
 ]);
 
 function llmConfigFrom(options: Map<string, string>): LlmConfig | null {
@@ -187,6 +195,8 @@ function planSummary(plan: CutPlan): string {
 export async function main(argv: string[]): Promise<void> {
   const { positionals, options, flags } = parseArgv(argv, BOOLEAN_FLAGS);
   const command = positionals[0];
+  if (command !== "auto-edit" && (flags.has("accept-all") || options.has("accept-all")))
+    throw new Error("--accept-all requires auto-edit");
   const resultMode = flags.has("result");
   if (resultMode) {
     const allowed = new Set(["output", "audio", "report", "plan", "crf", "preset", "target-gap",
@@ -229,7 +239,11 @@ export async function main(argv: string[]): Promise<void> {
   switch (command) {
     case "capabilities":
       console.log(JSON.stringify({protocolVersion: 1, commands: [
-        {name:"auto-edit",example:["auto-edit","input.mp4"]},
+        {name:"auto-edit",example:["auto-edit","input.mp4"],modes:[
+          {name:"accept-all",example:["auto-edit","input.mp4","--accept-all"],requires:"codex",
+            applies:["recommended-pauses","proofreading","drop","review","subtitle-grouping"],
+            artifacts:["output","audio","report","project","subtitles"]},
+        ]},
         {name: "probe", example: ["probe", "input.mp4", "--json"]},
         {name: "analyze", example: ["analyze", "input.mp4", "-o", "plan.json", "--json"]},
         {name: "transcribe", example: ["transcribe", "input.mp4", "-o", "transcript.json", "--json"]},
@@ -238,8 +252,9 @@ export async function main(argv: string[]): Promise<void> {
       ]}));
       return;
     case "auto-edit": {
-      if(positionals.length!==2 || options.size || flags.size) throw new Error("Usage: roughcut auto-edit <input>");
-      console.log(JSON.stringify(await autoEdit(input,llmConfigFrom(options))));
+      if(positionals.length!==2 || options.size || [...flags].some(f=>f!=="accept-all"))
+        throw new Error("Usage: roughcut auto-edit <input> [--accept-all]");
+      console.log(JSON.stringify(await autoEdit(input,llmConfigFrom(options),flags.has("accept-all"))));
       return;
     }
     case "probe": {
