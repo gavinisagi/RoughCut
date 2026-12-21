@@ -29,7 +29,7 @@ import {
   buildReport,
   exportCut,
   isAudioOnlyPath,
-  proofread, codexExecutable, createSpokenReviewer, analyzeChapters, type ChapterInput,
+  proofread, proofreadAndReview, codexExecutable, createSpokenReviewer, analyzeChapters, type ChapterInput,
   codexReview,llmReview,semanticAnchors,
   reviewTestSamples,
   testReviewSettings,
@@ -537,6 +537,21 @@ void app.whenReady().then(async () => {
 
   // LLM review runs in main: the renderer's CSP blocks external API calls.
   ipcMain.handle("asr:codex-available",()=>!!codexExecutable());
+  const combined=new Map<string,AbortController>();
+  win.webContents.on("destroyed",()=>{for(const task of combined.values())task.abort();});
+  ipcMain.on("asr:cancel-combined",(event,id:string)=>{
+    if(event.sender===win.webContents)combined.get(id)?.abort();
+  });
+  ipcMain.handle("asr:combined",async(event,id:string,plan:CutPlan,opts:TranscribeOptions)=>{
+    const source=assertPlan(plan),path=session.currentPath;
+    if(event.sender!==win.webContents||!path||path!==(source.confirmedStage?.original??source.input.path)||
+        combined.has(id))throw Error("素材已切换");
+    const controller=new AbortController();
+    combined.set(id,controller);
+    try{
+      return await proofreadAndReview(path,source,opts,semanticPolicy,codexExecutable(),controller.signal);
+    }finally{combined.delete(id);}
+  });
   ipcMain.handle("asr:proofread", (_event, path:string, rows:SpeechSegment[]) => {
     if (session.currentPath !== path) throw new Error("素材已切换");
     return proofread(rows,codexExecutable());

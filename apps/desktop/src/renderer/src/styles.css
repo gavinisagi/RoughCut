@@ -1682,3 +1682,8 @@ select:focus {
 .semantic-record>div{padding:9px 0;border-top:1px solid var(--border);overflow-wrap:anywhere}
 .semantic-record>div p{color:var(--text-dim);margin:4px 0 7px}
 .semantic-record .btn+.btn{margin-left:6px}
+
+.accept-ai{display:grid;gap:7px;margin:12px 0;padding:12px 0;border-block:1px solid var(--border,#39404c)}
+.accept-ai small{color:var(--text-dim);line-height:1.55}
+.accept-ai strong{font-size:14px;font-variant-numeric:tabular-nums}
+.accept-ai .btn{min-height:34px}

@@ -128,6 +128,9 @@ async function run(win){
     await wait("document.querySelector('[aria-label=剪辑记录]')?.innerText.includes('"+(redo?"已自动剪除 2 处":"已撤销")+"')");
     if(!redo)await shot("undo");
   }
+  await click("一键采纳并整理");
+  await wait("document.querySelector('.accept-ai')?.innerText.includes('已复用上次 AI 分组')");
+  assert.deepEqual((await snapshot()).captionChanges,after.captionChanges);
   assert.equal(rounds,3);
   assert.equal(grouped,2);
   assert.ok(!win.isVisible());

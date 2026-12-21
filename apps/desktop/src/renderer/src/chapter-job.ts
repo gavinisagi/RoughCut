@@ -17,7 +17,7 @@ export function resetChapterJob() {
   chapterJob.setState({phase: "idle", error: ""});
 }
 
-export async function runChapters(signal?: AbortSignal) {
+export async function runChapters(signal?: AbortSignal,reuse=false) {
   if (controller || signal?.aborted) return;
   flushCutParams();
   const input = chapterInput(project.getState());
@@ -27,6 +27,10 @@ export async function runChapters(signal?: AbortSignal) {
   }
 
   const fingerprint = window.roughcut.chapterFingerprint(input);
+  if(reuse&&project.getState().chapterRecord?.fingerprint===fingerprint){
+    chapterJob.setState({phase:"idle",error:""});
+    return;
+  }
   const request = new AbortController();
   const id = crypto.randomUUID();
   controller = request;

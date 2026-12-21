@@ -7,7 +7,7 @@ import {t} from "./interface-language";
 import {assessEdits,semanticInput,type Row} from "./semantic-candidates";
 export type {Row} from "./semantic-candidates";
 export const signature=(p:Project)=>JSON.stringify([p.clips.map(c=>[c.id,c.plan,c.speeds]),p.backgrounds,p.recordingLinks,p.captionChanges]);
-export const result=create<{rows:Row[];baseline:string;report?:{ids:string[];before:Project;rows:Row[];accepted:Filler[];undone?:boolean}}>(()=>({rows:[],baseline:""}));
+export const result=create<{rows:Row[];baseline:string;report?:{ids:string[];before:Project;rows:Row[];accepted:Filler[];undone?:boolean;source?:Project;completed?:string}}>(()=>({rows:[],baseline:""}));
 export async function reviewTogether(ids:string[],check:()=>void,progress:(s:string)=>void,analysis?:Map<string,import("@roughcut/core/pure").CutPlan>){
   const current=project.getState(),baseline=signature(current),model=llmConfigOf(useStore.getState().settings);
   if(!model)throw Error(t("请先连接审查模型"));

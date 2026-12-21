@@ -74,6 +74,8 @@ declare global {
       analyzeChapters(id: string, input: import("@roughcut/core").ChapterInput): Promise<import("@roughcut/core").Chapter[]>;
       cancelChapters(id: string): void;
       copyChapterText(text: string): Promise<void>;
+      reviewCombined(id:string,plan:import("@roughcut/core").CutPlan,opts:{binary?:string;model?:string;language:string}):ReturnType<typeof import("@roughcut/core").proofreadAndReview>;
+      cancelCombined(id:string):void;
       proofread(path:string, rows:import("@roughcut/core").SpeechSegment[]): Promise<{fixes:Record<number,import("@roughcut/core").CaptionFix[]>;boundaries:NonNullable<import("@roughcut/core").Transcript["boundaries"]>}>;
       codexAvailable(): Promise<boolean>;
       testLlm(config: LlmConfig | "codex"): Promise<ReviewTestResult>;

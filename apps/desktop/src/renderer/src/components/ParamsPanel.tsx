@@ -1,3 +1,4 @@
+import {restoreEdit,timelineHistory} from "../timeline-history";
 import {ChapterPanel} from "./ChapterPanel";
 import {chapterJob} from "../chapter-job";
 import {JointReview} from "./JointReview";
@@ -59,6 +60,7 @@ export function SpokenCard(){
   const jobIds=multi??clips.map(c=>c.id);
   const report=result(s=>s.report);
   const captionOwner=project(p=>p.captionChanges);
+  const lastEdit=timelineHistory(h=>h.undo.at(-1));
   const joint=report&&!job.busy&&job.applied!==undefined&&job.label.startsWith("已完成")&&
     (multi?job.scope===JSON.stringify([...multi].sort()):report.ids.includes(single??""));
   const jointReview=joint?<JointReview ids={report.ids}/>:undefined;
@@ -101,13 +103,27 @@ export function SpokenCard(){
     </div></>}</>}
     {!chapters&&section==="rough"&&<div className="spoken-options spoken-tool">{multi?<BatchPanel ids={multi}/>:<ParamsTab/>}</div>}
     <div className="spoken-options spoken-tool" hidden={chapters||section!=="ai"}>
-      {visitedAI&&(multi?<><AiStatus phase={showResult?(job.busy?({预检:"preflight",转录:"transcribe",字幕校对:"proofread",语义审查:"review"}[job.phase] as AiPhase??"preflight"):job.error?"failure":job.label.startsWith("已完成")?"complete":"ready"):"ready"}
+      {visitedAI&&(multi?<><AiStatus phase={showResult?(job.busy?({预检:"preflight",转录:"transcribe",字幕校对:"proofread",语义审查:"review",字幕重组:"organize"}[job.phase] as AiPhase??"preflight"):job.error?"failure":job.label.startsWith("已完成")?"complete":"ready"):"ready"}
         index={job.index} count={ids.length} model={configured} error={statusText(job.error)} failedStep={job.phase} timing={{total:job.total,stages:job.times}}
         stopped={showResult&&job.label==="已取消"} disabled={disabled} start={()=>void runSpoken(ids,false)} cancel={()=>job.controller?.abort()}/>
+        {!job.busy&&configured&&!jointReview&&<section className="accept-ai">
+          <button className="btn" disabled={disabled||detecting} onClick={()=>void runSpoken(ids,false,true)}>{t("一键采纳并整理")}</button>
+          <small>{t("采纳校对和剪切，含待试听建议，可撤销")}</small>
+        </section>}
         {jointReview}
         {!job.busy&&showResult&&job.label.startsWith("已完成")&&clips.filter(c=>ids.includes(c.id)).map(c=><button className="btn small" key={c.id} onClick={()=>void selectClip(c.id).then(()=>useStore.getState().setActiveTab("review"))}>{t("查看结果 · ")}{basename(c.plan?.input.path??"")}</button>)}
         {clips.some(c=>ids.includes(c.id)&&c.plan?.transcript?.proofread)&&!job.busy&&<button className="btn small" disabled={disabled} onClick={()=>void runBatch(ids,"精剪",useStore.getState().params)}>{t("重新审查")}</button>}</>:
         (showCaptions?<CaptionEditor/>:<ReviewPanel jointReview={jointReview}/>))}
+      {!multi&&!showCaptions&&job.busy&&<section className="accept-ai">
+        <small role="status">{statusText(job.label)}</small>
+        <button className="btn small" onClick={()=>job.controller?.abort()}>{t("取消")}</button>
+      </section>}
+      {!showCaptions&&joint&&<section className="accept-ai">
+        {job.captions&&job.captions.owner===captionOwner&&<small>{t(job.captions.message)} · {job.captions.before} → {job.captions.after}{t(" 条字幕")}</small>}
+        {job.adoption&&lastEdit===job.adoption?<button className="btn small" onClick={()=>void restoreEdit(false)}>{t("撤销本次采纳")}</button>:
+          <><button className="btn" disabled={disabled||!configured} onClick={()=>void runSpoken(report.ids,false,true)}>{t("一键采纳并整理")}</button>
+          <small>{selectedClips(report.ids.length)} · {t("采纳校对和剪切，含待试听建议，可撤销")}</small></>}
+      </section>}
     </div>
   </aside><div className="spoken-footer-dock" hidden={chapters||section!=="rough"} ref={setHost}/></FooterHost.Provider>;
 }

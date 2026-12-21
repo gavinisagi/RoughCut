@@ -45,6 +45,8 @@ export interface RoughcutApi {
   reveal(path: string): Promise<void>;
   asrAvailable(override?: string): Promise<boolean>;
   transcribe(opts: unknown): Promise<unknown>;
+  reviewCombined(id:string,plan:import("@roughcut/core").CutPlan,opts:{binary?:string;model?:string;language:string}):ReturnType<typeof import("@roughcut/core").proofreadAndReview>;
+  cancelCombined(id:string):void;
   proofread(path:string, rows:import("@roughcut/core").SpeechSegment[]): Promise<{fixes:Record<number,import("@roughcut/core").CaptionFix[]>;boundaries:NonNullable<import("@roughcut/core").Transcript["boundaries"]>}>;
   codexAvailable(): Promise<boolean>;
       testLlm(config: LlmConfig | "codex"): Promise<ReviewTestResult>;
@@ -106,6 +108,8 @@ const api: RoughcutApi = {
   analyzeChapters: (id, input) => ipcRenderer.invoke("chapters:analyze", id, input),
   cancelChapters: id => ipcRenderer.send("chapters:cancel", id),
   copyChapterText: text => ipcRenderer.invoke("chapters:copy", text),
+  reviewCombined:(...args)=>ipcRenderer.invoke("asr:combined",...args),
+  cancelCombined:id=>ipcRenderer.send("asr:cancel-combined",id),
   proofread:(path,rows)=>ipcRenderer.invoke("asr:proofread",path,rows),
   codexAvailable: () => ipcRenderer.invoke("asr:codex-available"),
   testLlm: (config) => ipcRenderer.invoke("asr:test-llm", config),

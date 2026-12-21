@@ -6,6 +6,8 @@
 
 ## Done
 
+- [x] D028 [AI 剪辑一键采纳](../openspec/changes/accept-ai-edit/design.md)。校对、审查与最终字幕可一键应用。合并模型请求，复用已完成的分析。
+
 - [x] D022 [自适应粗剪](../openspec/changes/adaptive-spoken-rough-cut/design.md)。桌面逐片段推荐五项参数，支持试听与手调，按试剪损失选择阈值并按阈值收紧停顿，已通过合成项目和本机录音的隔离界面回归。
 
 - [x] D023 [减少重说和句内停顿的人工修剪](../openspec/changes/improve-spoken-semantic-editing/design.md)。已完成合成语音、真实模型及隐藏窗口验收，本轮验收完成。

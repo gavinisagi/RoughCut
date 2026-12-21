@@ -238,3 +238,7 @@ One-click review of an edited project uses continuous main-track speech as analy
 [规格提案](../openspec/changes/intelligent-caption-merging/proposal.md)（待实现）。在正文删减落定后，用时间、句意连续性和可见字数整理字幕，保护专名、手调和有效停顿。预览、字幕编辑、章节输入与导出复用最终字幕，保留原始转录和词时。
 
 D024 补充决策（2026-12-21）：一键口播自动完成字幕重组，章节分析读取重组结果。模型可指定新增标点，字幕原字序和实际时间戳由程序保护。手动入口保留，界面显示处理方式和字幕条数变化。
+
+### D028 · AI 剪辑一键采纳
+
+[一键采纳并整理](../openspec/changes/accept-ai-edit/proposal.md)在用户明确选择时一次应用校对和可定位的审查建议，支持整体撤销并整理最终字幕。合并相同上下文的请求，避免重复分析。
