@@ -1,16 +1,15 @@
+import {transcribeRough} from "./rough-transcript.js";
+import {smartEdit} from "./smart-edit.js";
 import {mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
 import {existsSync} from "node:fs";
 import {homedir} from "node:os";
 import {dirname, join, parse, resolve} from "node:path";
 import {
   analyzeFile, buildReport, codexExecutable, codexReview, createSpokenReviewer,
-  exportCut, proofread, reviewTestSamples, roughStageChild, roughStagePreview,
-  testReviewSettings, timedWhisperRows, transcribeAudio, withTranscript,
-  type LlmConfig, type Transcript,
+  exportCut, proofread, reviewTestSamples, testReviewSettings, withTranscript, type LlmConfig,
 } from "@roughcut/core";
 
-export async function autoEdit(input:string, http:LlmConfig|null) {
-  const source=resolve(input);
+function configureTools() {
   if(process.platform==="darwin") {
     const roots=[join(homedir(),"Applications"),"/Applications"];
     const tools=roots.map(root=>join(root,"RoughCut.app","Contents","Resources","tools"))
@@ -21,6 +20,9 @@ export async function autoEdit(input:string, http:LlmConfig|null) {
       process.env.ROUGHCUT_FFMPEG ??= tools;
     }
   }
+}
+
+async function pendingEdit(source:string,http:LlmConfig|null) {
   const {plan:base}=await analyzeFile(source);
   const executable=codexExecutable();
   let provider:LlmConfig|"codex"|null=null;
@@ -38,12 +40,9 @@ export async function autoEdit(input:string, http:LlmConfig|null) {
       provider=http;
     }
   }
-  const rough=roughStagePreview(base).count ? roughStageChild(base,base.input) : base;
-  const asr=await transcribeAudio(source,{phraseTiming:true,sourceKeep:rough.confirmedStage?.sourceKeep});
-  const duration=rough.input.durationSec;
-  const segments=(asr.alignedRows??timedWhisperRows(asr.segments,duration))
-    .map(row=>row.end>duration?{...row,timingUnavailable:true as const}:row);
-  let transcript:Transcript={engine:asr.engine,timingSource:"whisper",reviewedBy:null,segments};
+  const rough=await transcribeRough(source,base);
+  let transcript=rough.transcript!;
+  const segments=transcript.segments;
   if(provider) {
     const {fixes,boundaries}=await proofread(segments,executable);
     transcript={...transcript,proofread:true,boundaries,segments:segments.map(row=>({...row,captionFixes:fixes[row.id]??[]}))};
@@ -54,15 +53,29 @@ export async function autoEdit(input:string, http:LlmConfig|null) {
     transcript={...transcript,reviewedBy:provider==="codex"?"codex":provider.model,
       segments:transcript.segments.map(row=>({...row,...decisions.get(row.id),dropped:row.dropped}))};
   }
-  const plan=withTranscript(rough,transcript);
+  return withTranscript(rough,transcript);
+}
+
+export async function autoEdit(input:string,http:LlmConfig|null,acceptAll=false) {
+  configureTools();
+  const source=resolve(input);
+  const smart=acceptAll ? await smartEdit(source) : undefined;
+  const plan=smart?.plan ?? await pendingEdit(source,http);
+  const video=!!plan.input.video;
   const directory=await mkdtemp(join(dirname(source),parse(source).name+"-roughcut-"));
   try {
-    const output=join(directory,base.input.video?"final.mp4":"final.wav");
+    const output=join(directory,video?"final.mp4":"final.wav");
     const result=await exportCut(plan,{output});
     const report=join(directory,"report.json");
     await writeFile(report,JSON.stringify(buildReport(plan,result),null,2));
-    return {protocolVersion:1,ok:true,artifacts:{output:base.input.video?output:null,
-      audio:base.input.video?null:output,report},durationSec:result.outputDurationSec,reviewedBy:transcript.reviewedBy};
+    const extras=smart ? {project:join(directory,"edit.roughcut.json"),subtitles:join(directory,"final.srt")} : undefined;
+    if(smart && extras){
+      await writeFile(extras.project,JSON.stringify(smart.project,null,2));
+      await writeFile(extras.subtitles,smart.subtitles);
+    }
+    return {protocolVersion:1,ok:true,artifacts:{output:video?output:null,
+      audio:video?null:output,report,...extras},durationSec:result.outputDurationSec,
+      reviewedBy:plan.transcript?.reviewedBy,summary:smart?.summary};
   } catch(error) {
     await rm(directory,{recursive:true,force:true});
     throw error;

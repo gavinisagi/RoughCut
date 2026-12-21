@@ -37,9 +37,12 @@ declare global {
   layoutPreview(plan: unknown, layout: import("@roughcut/core/pure").PresenterLayout,curves?:[number,number][][]): Promise<string>;
       selectVideo(): Promise<string | null>;
       selectAssets(): Promise<string[] | null>;
+      pauseAdvice(path:string,range?:[number,number]):Promise<import("@roughcut/core").PauseAdvice>;
       recomputeClip(plan:import("@roughcut/core").CutPlan, params:import("@roughcut/core").AnalysisParams): Promise<import("@roughcut/core").CutPlan>;
       prepareClip(path:string,size:number,params:import("@roughcut/core").AnalysisParams):Promise<import("@roughcut/core").CutPlan>;
-      semanticAnchors(rows:import("@roughcut/core").SpeechSegment[],config:import("@roughcut/core").LlmConfig|"codex"):Promise<import("@roughcut/core").SemanticAnchor[]>;
+      captionGroups(id:string,input:import("@roughcut/core").CaptionInput,config:LlmConfig|"codex"):Promise<import("@roughcut/core").CaptionDecision>;
+      cancelCaptionGroups(id:string):void;
+      semanticAnchors(rows:import("@roughcut/core").SemanticInput[],config:import("@roughcut/core").LlmConfig|"codex"):Promise<import("@roughcut/core").SemanticAnchor[]>;
       fillerAudio(path:string,parts:import("@roughcut/core/pure").SpeedRange[],recognize?:boolean):Promise<{audio:string;text:string;words:{text:string;start:number;end:number}[]}>;
       trackOverview(path:string,level:"wave"|"coarse"|"detail"):Promise<import("../../main/track-overview").TrackOverview>;
       retainSources(paths:string[]):Promise<void>;
@@ -71,6 +74,8 @@ declare global {
       analyzeChapters(id: string, input: import("@roughcut/core").ChapterInput): Promise<import("@roughcut/core").Chapter[]>;
       cancelChapters(id: string): void;
       copyChapterText(text: string): Promise<void>;
+      reviewCombined(id:string,plan:import("@roughcut/core").CutPlan,opts:{binary?:string;model?:string;language:string}):ReturnType<typeof import("@roughcut/core").proofreadAndReview>;
+      cancelCombined(id:string):void;
       proofread(path:string, rows:import("@roughcut/core").SpeechSegment[]): Promise<{fixes:Record<number,import("@roughcut/core").CaptionFix[]>;boundaries:NonNullable<import("@roughcut/core").Transcript["boundaries"]>}>;
       codexAvailable(): Promise<boolean>;
       testLlm(config: LlmConfig | "codex"): Promise<ReviewTestResult>;

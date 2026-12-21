@@ -1,11 +1,9 @@
-import {clipDuration,clipEnd} from "@roughcut/core/pure";
+import {clipDuration,clipEnd,displayCues,projectCues,projectSubtitles,subtitleDocument} from "@roughcut/core/pure";
 import {statusText,t} from "../interface-language";
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "../store";
 import { basename, fmtTime } from "../util";
 
-import {projectCues} from "../project-captions";
-import {projectSubtitles,subtitleDocument} from "@roughcut/core/pure";
 import {project} from "../project";
 import {renderTrack} from "../project-actions";
 
@@ -17,7 +15,7 @@ export function ExportDialog(){
   const [busy,setBusy]=useState(false),[error,setError]=useState(""),[saved,setSaved]=useState("");
   const [file,setFile]=useState((name||basename(plan?.input.path??"").replace(/\.[^.]+$/,"")||t("成片"))+".srt");
   const [approved,setApproved]=useState("");
-  const captions=useMemo(()=>clips.length?subtitleDocument(projectCues(clips,captionChanges)):projectSubtitles(clips.length?clips.flatMap(c=>c.plan?[c.plan]:[]):plan?[plan]:[]),[clips,plan,captionChanges]);
+  const captions=useMemo(()=>clips.length?subtitleDocument(displayCues(projectCues(clips,captionChanges))):projectSubtitles(clips.length?clips.flatMap(c=>c.plan?[c.plan]:[]):plan?[plan]:[]),[clips,plan,captionChanges]);
   const missing=clips.some(c=>!c.plan);
   const backgrounds=project(p=>p.backgrounds);
   const track=backgrounds.some(b=>!b.disabled&&clipEnd(b)>clips.reduce((n,c)=>n+clipDuration(c),0)) || clips.length>1 || (!!clips.length && !session?.media.audio);

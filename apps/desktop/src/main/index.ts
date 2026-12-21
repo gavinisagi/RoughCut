@@ -1,6 +1,7 @@
+import {groupCaptionText,type CaptionInput} from "@roughcut/core";
 import {transcribeTimeline} from "./timeline-asr";
 import {fillerAudio} from "./filler-audio";
-import {sourceData,sourceKey,sourceAudio,releaseAnalysis} from "./source-analysis";
+import {sourceData,sourceKey,sourceAudio,sourceAdvice,releaseAnalysis} from "./source-analysis";
 import type {SessionPayload,ThumbsPayload} from "./session";
 import {trackOverview} from "./track-overview";
 import {renderProject,type RenderClip} from "./project-render";
@@ -28,7 +29,7 @@ import {
   buildReport,
   exportCut,
   isAudioOnlyPath,
-  proofread, codexExecutable, createSpokenReviewer, analyzeChapters, type ChapterInput,
+  proofread, proofreadAndReview, codexExecutable, createSpokenReviewer, analyzeChapters, type ChapterInput,
   codexReview,llmReview,semanticAnchors,
   reviewTestSamples,
   testReviewSettings,
@@ -295,6 +296,13 @@ void app.whenReady().then(async () => {
     if(saved?.confirmedStage) return saved;
     return uncutPlan(media,params);
   });
+  ipcMain.handle("project:advice",async (_event,path:string,range?:[number,number])=>{
+    const item=prepared.get(path);
+    if(!item||session!==item.owner||item.key!==sourceKey(path))throw Error("素材发生变化，请重新定位");
+    const result=await sourceAdvice(path,range);
+    if(prepared.get(path)!==item||item.key!==sourceKey(path))throw Error("素材发生变化，请重新定位");
+    return result;
+  });
   ipcMain.handle("project:recompute", async (_event, previous:CutPlan, params:AnalysisParams)=>{
     const plan=assertPlan(previous);
     const source=plan.confirmedStage?.originalMedia ?? plan.input;
@@ -493,6 +501,19 @@ void app.whenReady().then(async () => {
     },
   );
 
+  const grouping=new Map<string,AbortController>();
+  win.webContents.on("destroyed",()=>{for(const request of grouping.values())request.abort();});
+  ipcMain.on("captions:cancel",(event,id:string)=>{
+    if(event.sender===win.webContents)grouping.get(id)?.abort();
+  });
+  ipcMain.handle("captions:group",async(event,id:string,input:CaptionInput,config:LlmConfig|"codex")=>{
+    if(event.sender!==win.webContents||grouping.has(id))throw Error("Invalid grouping request");
+    const request=new AbortController();
+    grouping.set(id,request);
+    try{
+      return await groupCaptionText(input,config,request.signal,config==="codex"?codexExecutable():undefined);
+    }finally{grouping.delete(id);}
+  });
   const chapterRequests = new Map<string, AbortController>();
   win.webContents.on("destroyed", () => {
     for (const controller of chapterRequests.values()) controller.abort();
@@ -516,6 +537,21 @@ void app.whenReady().then(async () => {
 
   // LLM review runs in main: the renderer's CSP blocks external API calls.
   ipcMain.handle("asr:codex-available",()=>!!codexExecutable());
+  const combined=new Map<string,AbortController>();
+  win.webContents.on("destroyed",()=>{for(const task of combined.values())task.abort();});
+  ipcMain.on("asr:cancel-combined",(event,id:string)=>{
+    if(event.sender===win.webContents)combined.get(id)?.abort();
+  });
+  ipcMain.handle("asr:combined",async(event,id:string,plan:CutPlan,opts:TranscribeOptions)=>{
+    const source=assertPlan(plan),path=session.currentPath;
+    if(event.sender!==win.webContents||!path||path!==(source.confirmedStage?.original??source.input.path)||
+        combined.has(id))throw Error("素材已切换");
+    const controller=new AbortController();
+    combined.set(id,controller);
+    try{
+      return await proofreadAndReview(path,source,opts,semanticPolicy,codexExecutable(),controller.signal);
+    }finally{combined.delete(id);}
+  });
   ipcMain.handle("asr:proofread", (_event, path:string, rows:SpeechSegment[]) => {
     if (session.currentPath !== path) throw new Error("素材已切换");
     return proofread(rows,codexExecutable());

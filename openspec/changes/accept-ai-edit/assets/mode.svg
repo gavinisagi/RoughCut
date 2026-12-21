@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="208" viewBox="0 0 720 208" font-family="system-ui, PingFang SC, sans-serif">
+<title>AI 剪辑的可选采纳操作及结果</title><rect width="720" height="208" fill="#1c1f25"/>
+<path d="M360 22V186" stroke="#424754"/><g fill="#f3f5f8" font-size="21"><text x="24" y="40">AI 剪辑</text><text x="386" y="40">AI 剪辑完成</text></g>
+<rect x="24" y="62" width="308" height="39" rx="5" fill="#2c74eb"/><g fill="#fff" font-size="16"><text x="178" text-anchor="middle" y="87">开始 AI 剪辑</text><text x="386" y="84">校对 2 处 · 剪除 1 段</text></g>
+<g fill="none" stroke="#778496"><rect x="24" y="112" width="308" height="38" rx="5"/><rect x="386" y="139" width="126" height="36" rx="5"/></g>
+<g fill="#ebeff5" font-size="15"><text x="178" text-anchor="middle" y="137">一键采纳并整理</text><text x="24" y="176" fill="#ffc76c">包含待试听建议，可撤销</text><text x="386" y="113">AI 已按原时间戳整理 · 6 → 3 条字幕</text><text x="449" text-anchor="middle" y="162">撤销本次采纳</text></g></svg>

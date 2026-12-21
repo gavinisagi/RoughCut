@@ -6,6 +6,16 @@
 
 ## Done
 
+- [x] D029 [Agent 智能粗剪与一键采纳](../openspec/changes/agent-smart-cut/design.md)。CLI 输出成片、SRT、工程和报告。
+
+- [x] D028 [AI 剪辑一键采纳](../openspec/changes/accept-ai-edit/design.md)。校对、审查与最终字幕可一键应用。合并模型请求，复用已完成的分析。
+
+- [x] D022 [自适应粗剪](../openspec/changes/adaptive-spoken-rough-cut/design.md)。桌面逐片段推荐五项参数，支持试听与手调，按试剪损失选择阈值并按阈值收紧停顿，已通过合成项目和本机录音的隔离界面回归。
+
+- [x] D023 [减少重说和句内停顿的人工修剪](../openspec/changes/improve-spoken-semantic-editing/design.md)。已完成合成语音、真实模型及隐藏窗口验收，本轮验收完成。
+
+- [x] D024 [按成片时间自动合并碎字幕](../openspec/changes/intelligent-caption-merging/design.md)。一键口播在章节分析前自动重组并补标点，显示前后条数，只使用已验证的 Whisper 时间戳。支持手动覆盖、撤销、保存重开与分组复用，已验证模型调用和本地回退。
+
 - 一键口播剪辑完成后，「AI 剪辑 → 查看详情 → 审查」显示本次剪辑记录和空结果提示。
 
 - 已剪工程可审查口语词切口、试听原句和试剪，在一次操作中同步裁切口播、录屏和字幕。
@@ -84,13 +94,13 @@
 
 ## Backlog
 
+
 - [x] D016 单主轨编辑、素材库和粗精剪检查器改版（redesign-edit-workspace），已完成隔离 App 验收。
 
 
 
 - [ ] v0.2 真实素材验证：用户拿真口播跑转录审查流，回填识别质量与 LLM（DeepSeek 等）审查效果 `v0.2.0`
 - [ ] 真实素材听感回归：紧凑预览逐切点过一遍，确认默认参数（-38dB / 0.45s）在真实底噪下无误切漏切 `v0.1.0`
-- [ ] 自适应静音阈值（noise floor 估计，免手调 dB）
 - [ ] NVENC/QSV 硬编导出选项
 - [ ] 批量队列处理（CLI glob + GUI 多文件）
 - [ ] 导出剪映草稿工程（可行性调研：draft_content.json 逆向）

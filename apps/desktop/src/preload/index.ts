@@ -19,9 +19,12 @@ export interface RoughcutApi {
   layoutPreview(plan: unknown, layout: unknown,curves?:[number,number][][]): Promise<string>;
   selectVideo(): Promise<string | null>;
       selectAssets(): Promise<string[] | null>;
+      pauseAdvice(path:string,range?:[number,number]):Promise<import("@roughcut/core").PauseAdvice>;
       recomputeClip(plan:import("@roughcut/core").CutPlan, params:import("@roughcut/core").AnalysisParams): Promise<import("@roughcut/core").CutPlan>;
       prepareClip(path:string,size:number,params:import("@roughcut/core").AnalysisParams):Promise<import("@roughcut/core").CutPlan>;
-      semanticAnchors(rows:import("@roughcut/core").SpeechSegment[],config:import("@roughcut/core").LlmConfig|"codex"):Promise<import("@roughcut/core").SemanticAnchor[]>;
+      captionGroups(id:string,input:import("@roughcut/core").CaptionInput,config:LlmConfig|"codex"):Promise<import("@roughcut/core").CaptionDecision>;
+      cancelCaptionGroups(id:string):void;
+      semanticAnchors(rows:import("@roughcut/core").SemanticInput[],config:import("@roughcut/core").LlmConfig|"codex"):Promise<import("@roughcut/core").SemanticAnchor[]>;
       fillerAudio(path:string,parts:import("@roughcut/core/pure").SpeedRange[],recognize?:boolean):Promise<{audio:string;text:string;words:{text:string;start:number;end:number}[]}>;
       trackOverview(path:string,level:"wave"|"coarse"|"detail"):Promise<import("../main/track-overview").TrackOverview>;
       retainSources(paths:string[]):Promise<void>;
@@ -42,6 +45,8 @@ export interface RoughcutApi {
   reveal(path: string): Promise<void>;
   asrAvailable(override?: string): Promise<boolean>;
   transcribe(opts: unknown): Promise<unknown>;
+  reviewCombined(id:string,plan:import("@roughcut/core").CutPlan,opts:{binary?:string;model?:string;language:string}):ReturnType<typeof import("@roughcut/core").proofreadAndReview>;
+  cancelCombined(id:string):void;
   proofread(path:string, rows:import("@roughcut/core").SpeechSegment[]): Promise<{fixes:Record<number,import("@roughcut/core").CaptionFix[]>;boundaries:NonNullable<import("@roughcut/core").Transcript["boundaries"]>}>;
   codexAvailable(): Promise<boolean>;
       testLlm(config: LlmConfig | "codex"): Promise<ReviewTestResult>;
@@ -68,8 +73,11 @@ const api: RoughcutApi = {
   releaseLayoutPreview: url => ipcRenderer.invoke("layout:release",url),
   layoutPreview: (plan, layout,curves) => ipcRenderer.invoke("layout:preview", plan, layout,curves),
   selectAssets: () => ipcRenderer.invoke("dialog:selectVideo",true),
+  pauseAdvice:(...args)=>ipcRenderer.invoke("project:advice",...args),
   recomputeClip:(...args)=>ipcRenderer.invoke("project:recompute",...args),
   prepareClip: (path,size,params) => ipcRenderer.invoke("project:prepareClip",path,size,params),
+  captionGroups:(id,input,config)=>ipcRenderer.invoke("captions:group",id,input,config),
+  cancelCaptionGroups:id=>ipcRenderer.send("captions:cancel",id),
   semanticAnchors:(rows,config)=>ipcRenderer.invoke("speech:anchors",rows,config),
   fillerAudio:(path,parts,recognize)=>ipcRenderer.invoke("filler:audio",path,parts,recognize),
   trackOverview:(path,level)=>ipcRenderer.invoke("project:overview",path,level),
@@ -100,6 +108,8 @@ const api: RoughcutApi = {
   analyzeChapters: (id, input) => ipcRenderer.invoke("chapters:analyze", id, input),
   cancelChapters: id => ipcRenderer.send("chapters:cancel", id),
   copyChapterText: text => ipcRenderer.invoke("chapters:copy", text),
+  reviewCombined:(...args)=>ipcRenderer.invoke("asr:combined",...args),
+  cancelCombined:id=>ipcRenderer.send("asr:cancel-combined",id),
   proofread:(path,rows)=>ipcRenderer.invoke("asr:proofread",path,rows),
   codexAvailable: () => ipcRenderer.invoke("asr:codex-available"),
   testLlm: (config) => ipcRenderer.invoke("asr:test-llm", config),

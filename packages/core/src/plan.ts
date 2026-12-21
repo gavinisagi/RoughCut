@@ -459,7 +459,8 @@ export function roughStagePreview(plan: CutPlan) {
 export function roughStageChild(parent: CutPlan, media: MediaInfo): CutPlan {
   const {keep,duration} = roughStagePreview(parent);
   const time = (t:number) => round3(keep.reduce((n,[a,b])=>n+Math.max(0,Math.min(t,b)-a),0));
-  const cuts = parent.cuts.filter(c=>c.kind !== "pause").map(c=>({
+  // Keep explicit vetoes on the child clock for later semantic passes.
+  const cuts = parent.cuts.filter(c=>c.kind !== "pause"||!c.enabled).map(c=>({
     ...c, remove:[time(c.remove[0]),time(c.remove[1])] as [number,number],
     pause:[time(c.pause[0]),time(c.pause[1])] as [number,number],
     removedDuration:round3(time(c.remove[1])-time(c.remove[0]))
@@ -520,8 +521,9 @@ export function stageAnalysis(source:AudioAnalysis, duration:number, keep:CutPla
   let frame = 0, offset = 0;
   for (const [start,end] of keep) {
     const limit = offset + end - start;
-    while (frame < frames && frame * source.hopSec < limit) {
-      const index = Math.min(source.rmsDb.length - 1, Math.round((start + frame * source.hopSec - offset) / source.hopSec));
+    // Millisecond edits on a half-hop must round consistently across joins.
+    while (frame < frames && frame * source.hopSec < limit - 1e-9) {
+      const index = Math.min(source.rmsDb.length - 1, Math.round((start + frame * source.hopSec - offset) / source.hopSec + 1e-7));
       rmsDb[frame] = source.rmsDb[index];
       peaks[2*frame] = source.peaks[2*index];
       peaks[2*frame+1] = source.peaks[2*index+1];

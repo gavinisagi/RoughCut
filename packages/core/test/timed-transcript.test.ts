@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { timedWhisperRows } from "../src/transcribe.js";
+import { parseWhisperSegments, timedWhisperRows } from "../src/transcribe.js";
 import { assertPlan, buildPlan, normalizePlan, withSegmentDropped, withTranscript } from "../src/plan.js";
 import { DEFAULT_PARAMS, type Transcript } from "../src/types.js";
 
@@ -34,4 +34,19 @@ it("keeps a genuine single result and invalid texts without creating a cut", () 
 it("retains saved v2 boundaries and edits", () => {
   const legacy = { ...plan, schemaVersion:2, transcript:{engine:"old",reviewedBy:null,segments:[rows[0]]} };
   expect(assertPlan(legacy)).toEqual({...legacy,schemaVersion:8});
+});
+
+it("reassembles split UTF-8 tokens only with exact row text and reliable times",()=>{
+  function parse(text:string,end:number){
+    const raw=JSON.stringify({transcription:[{text,offsets:{from:0,to:500},tokens:[
+      {text:"A1",offsets:{from:0,to:100}},{text:"B2",offsets:{from:100,to:end}},
+      {text:"面",offsets:{from:300,to:500}}]}]});
+    const bytes=Buffer.from(raw);
+    const split=Buffer.concat([bytes.subarray(0,bytes.indexOf("A1")),Buffer.from("页").subarray(0,2),
+      bytes.subarray(bytes.indexOf("A1")+2,bytes.indexOf("B2")),Buffer.from("页").subarray(2),bytes.subarray(bytes.indexOf("B2")+2)]);
+    return timedWhisperRows(parseWhisperSegments(split),1)[0].words;
+  }
+  expect(parse("页面",300)).toEqual([{text:"页",start:0,end:.3},{text:"面",start:.3,end:.5}]);
+  expect(parse("界面",300)).toBeUndefined();
+  expect(parse("页面",100)).toBeUndefined();
 });

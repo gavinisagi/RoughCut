@@ -1,8 +1,6 @@
-import {speedParts,toOutput} from "@roughcut/core/pure";
+import {speedParts,toOutput,projectCues,displayCues,timelineCues} from "@roughcut/core/pure";
 import {project} from "../project";
-import {projectCues,displayCues} from "../project-captions";
 import {clipStart} from "../presenter-storage";
-import { timelineCues } from "@roughcut/core/pure";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "../store";
 

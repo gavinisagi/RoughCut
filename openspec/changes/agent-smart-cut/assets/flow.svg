@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="248" viewBox="0 0 900 248">
+<rect width="900" height="248" rx="12" fill="#191c22"/>
+<g font-family="monospace" font-size="21" fill="#edf1f7">
+<text x="34" y="46">$ roughcut auto-edit talk.mp4 <tspan fill="#52e1cb">--accept-all</tspan></text>
+<path d="M43 99H848" stroke="#64758c" stroke-width="2"/>
+<path d="M43 86v26M306 86v26M587 86v26" stroke="#52e1cb" stroke-width="6"/>
+<text x="34" y="146">Adaptive pauses</text><text x="295" y="146">Review + adopt</text><text x="576" y="146">Group + punctuate</text>
+<text x="34" y="211" fill="#52e1cb">ok → media · SRT · project · report</text>
+<text x="576" y="211" fill="#ffa598">error → exit 1</text>
+</g></svg>

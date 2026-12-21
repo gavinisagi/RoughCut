@@ -4,9 +4,9 @@ import {ModelConnection,ModelConfigButton} from "./ModelConnection";
 import {modelHealth} from "../model-health";
 import {useStore} from "../store";
 
-export type AiPhase="ready"|"preflight"|"transcribe"|"proofread"|"review"|"complete"|"failure";
+export type AiPhase="combine"|"organize"|"ready"|"preflight"|"transcribe"|"proofread"|"review"|"complete"|"failure";
 export type Timing={total:number;stages:Record<string,number>};
-const names={ready:"AI 剪辑",preflight:"模型预检",transcribe:"正在转录",proofread:"正在校对字幕",review:"正在审查口播内容",complete:"AI 剪辑完成",failure:"剪辑失败"};
+const names={combine:"正在校对并审查",organize:"正在整理最终字幕",ready:"AI 剪辑",preflight:"模型预检",transcribe:"正在转录",proofread:"正在校对字幕",review:"正在审查口播内容",complete:"AI 剪辑完成",failure:"剪辑失败"};
 const format=(ms:number)=>ms<1000?t("不到 1 秒"):Math.round(ms/1000)+t(" 秒");
 export function AiStatus({phase,count,index=1,error,failedStep,retained,preflight,example,timing,model,disabled,stopped,start,cancel}:{
   phase:AiPhase;count:number;index?:number;error?:string|null;failedStep?:string;retained?:string;preflight?:string;example?:string;

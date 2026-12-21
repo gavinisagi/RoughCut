@@ -1,7 +1,7 @@
 import {selectedClips,t} from "../interface-language";
 import {roughStagePreview} from "@roughcut/core/pure";
 import {project,updateClip} from "../project";
-import {roughDraft,useDraftRevision,previewRough} from "../rough-draft";
+import {pinParam,setAdvice,roughDraft,useDraftRevision,previewRough} from "../rough-draft";
 import {useEffect,useState} from "react";
 import {batch,runBatch} from "../batch-edit";
 import {recordLinkedPlans,useStore} from "../store";
@@ -46,7 +46,12 @@ export function BatchPanel({ids}:{ids:string[]}) {
   if(!ids.length)return <div className="empty-state">{t("请选择主轨片段")}</div>;
   return <section className="batch-panel panel card">
     <div className="rough-scroll"><h3>{selectedClips(ids.length)}</h3>
-    <RoughFields params={params} setParam={(key,value)=>{setChanged(true);setConfirm(false);setParams(p=>({...p,[key]:value}));}}/>
+    <RoughFields params={params} setParam={(key,value)=>{
+      for(const clip of clips)if(ids.includes(clip.id)&&clip.plan){
+        pinParam(clip.plan,key,value);
+        setAdvice(clip.plan);
+      }
+      setChanged(true);setConfirm(false);setParams(p=>({...p,[key]:value}));}}/>
     </div><RoughFooter dock={!!ready.length}>
     {!confirm&&<div className="batch-actions">{(["粗剪"] as const).map(action=>
       <button key={action} className="btn primary" disabled={running||busy}

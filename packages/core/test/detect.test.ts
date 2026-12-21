@@ -1,3 +1,6 @@
+import { analyzePcm } from "../src/analysis.js";
+import { speechFixture } from "../../../scripts/adaptive-fixture.mjs";
+import { recommendPauses } from "../src/adaptive.js";
 import { describe, expect, it } from "vitest";
 import { detectPauses } from "../src/detect.js";
 import type { AudioAnalysis } from "../src/types.js";
@@ -82,4 +85,75 @@ describe("detectPauses", () => {
     ]);
     expect(detectPauses(a, OPTS)).toHaveLength(1);
   });
+});
+
+
+it("reproduces fixed-threshold missed fan gaps and a quiet tail mistaken for silence",()=>{
+  const fixed=(db:number,surge=false)=>detectPauses(analyzePcm(speechFixture(db,surge),16000),
+    {thresholdDb:-38,minSilence:.45});
+  expect(fixed(-35)).toEqual([]);
+  expect(fixed(-65)[0].start).toBeLessThan(1.32);
+  expect(fixed(-65).some(p=>p.start<3.1&&p.end>2.96)).toBe(false);
+  expect(fixed(-65,true).some(p=>p.start<1.8&&p.end>2.2)).toBe(false);
+});
+
+
+it("separates stable noise from voice and vetoes local floor changes",()=>{
+  const noisy=(db:number)=>makeAnalysis([[1,-18],[1,db],[1,-18],[1,db],[1,-18]]);
+  const flags=Uint8Array.from(noisy(-35).rmsDb,level=>+(level===-18));
+  const thresholds=[-65,-35].map(db=>{
+    const a=noisy(db);
+    const advice=recommendPauses(a,flags);
+    if(advice.reason!=="ready")throw Error(advice.reason);
+    const p=advice.params;
+    expect(p.padAfter+p.padBefore).toBeLessThanOrEqual(p.targetGap);
+    expect(p.targetGap).toBeLessThanOrEqual(p.minSilence);
+    expect(advice.windows).toHaveLength(2);
+    a.rmsDb.fill(-24,135,150);
+    expect(recommendPauses(a,flags)).toMatchObject({uncertain:1,windows:[[300,400]]});
+    expect(recommendPauses(a,flags,[0,1])).toEqual({reason:"unclear"});
+    return p.thresholdDb;
+  });
+  expect(thresholds[1]).toBeGreaterThan(thresholds[0]);
+  expect(recommendPauses(noisy(-20),flags)).toEqual({reason:"unclear"});
+  expect(recommendPauses(noisy(-35),undefined)).toEqual({reason:"unavailable"});
+});
+
+it("tracks recording gain and responds to the cost of a candidate cut",()=>{
+  function recommend(gain:number,weak:number){
+    const audio=makeAnalysis([[1,-25],[1,-60],[.5,weak],[1,-60],[1,-25]]);
+    const flags=Uint8Array.from(audio.rmsDb,x=>+(x>-60));
+    for(let i=0;i<audio.rmsDb.length;i++)audio.rmsDb[i]+=gain;
+    const advice=recommendPauses(audio,flags);
+    if(advice.reason!=="ready")throw Error(advice.reason);
+    return advice.params.thresholdDb;
+  }
+  // With the same floor and loud syllables, a sustained mid-level word
+  // would exceed the energy budget if merged into the surrounding gap.
+  const baseline=recommend(0,-37);
+  expect(baseline).toBeLessThanOrEqual(-37);
+  expect(recommend(-9,-37)).toBe(baseline-9);
+  expect(recommend(5,-37)).toBe(baseline+5);
+  expect(recommend(0,-50)).toBeGreaterThan(baseline);
+});
+
+it("keeps a below-threshold voiced burst inside the detected pause",()=>{
+  const audio=makeAnalysis([[1,-24],[6,-62],[.35,-44],[7,-62],[1,-24]]);
+  const flags=Uint8Array.from(audio.rmsDb,x=>+(x>-62));
+  flags.fill(1,270,292);
+  const advice=recommendPauses(audio,flags);
+  if(advice.reason!=="ready")throw Error(advice.reason);
+  expect(advice.params.thresholdDb).toBeGreaterThan(-44);
+  expect(advice.windows).toEqual([[100,1435]]);
+  expect(advice.uncertain).toBe(0);
+});
+
+it("derives range-local settings and does not include neighbouring pauses",()=>{
+  const audio=makeAnalysis([[1,-18],[1,-50],[1,-18],[1,-74],[1,-40],[6,-74],[1,-40]]);
+  const flags=Uint8Array.from(audio.rmsDb,x=>+(x>=-40));
+  const advice=recommendPauses(audio,flags,[4,12]);
+  if(advice.reason!=="ready")throw Error(advice.reason);
+  expect(advice.floor).toBe(-74);
+  expect(advice.params.thresholdDb).toBeLessThan(-40);
+  expect(advice.windows).toEqual([[500,1100]]);
 });

@@ -1,4 +1,5 @@
-import {recordEdit} from "../timeline-history";
+import {adoptReviewed,analyzeBoth} from "../adopt-review";
+import {recordEdit,timelineHistory,restoreEdit} from "../timeline-history";
 import {t} from "../interface-language";
 import {checkedModel,modelHealth} from "../model-health";
 import {AiStatus,type Timing} from "./AiStatus";
@@ -59,22 +60,27 @@ export function ReviewPanel({jointReview}:{jointReview?:ReactNode}={}) {
     control.current.abort();control.current=null;
     useStore.setState({asrBusy:null,reviewProgress:undefined});
   }},[clipId]);
-  useEffect(()=>{setRunning(false);setChecking(false);setStopped(false);},[clipId]);
+  useEffect(()=>{setRunning(false);setChecking(false);setStopped(false);setAutoPhase(undefined);setReceipt(undefined);},[clipId]);
   const [stopped,setStopped]=useState(false);
   function cancel(){
     control.current?.abort();
     control.current=null;
-    setStopped(true);
+    setStopped(true);setAutoPhase(undefined);
     setRunning(false);
     setChecking(false);
     useStore.setState({asrBusy:null,reviewProgress:undefined});
   }
-  async function run(reanalyze=false){
-    if(running||asrBusy)return;
+  const [autoPhase,setAutoPhase]=useState<"combine"|"organize">();
+  const [receipt,setReceipt]=useState<Awaited<ReturnType<typeof adoptReviewed>>>();
+  const lastEdit=timelineHistory(h=>h.undo.at(-1));
+  const owner=project(s=>s.captionChanges);
+  const accepted=receipt&&receipt.plan===plan&&receipt.summary.owner===owner?receipt:undefined;
+  async function run(reanalyze=false,adopt=false){
+    if(running||asrBusy||shortcut.busy)return;
     const id=project.getState().selected;
     const controller=new AbortController();
     control.current=controller;
-    setStopped(false);
+    setStopped(false);setReceipt(undefined);
     const started=performance.now();
     const saved=id && asrError ? retries.get(id) : undefined;
     const prior=saved && saved.transcript===plan?.transcript ? saved.timing : undefined;
@@ -107,20 +113,37 @@ export function ReviewPanel({jointReview}:{jointReview?:ReactNode}={}) {
       }
       if(!state().plan?.transcript){setStage("transcript");await timed(t("转录"),()=>state().runTranscribe(controller.signal));}
       if(!current()||!state().plan?.transcript||state().asrError)return;
-      if(!model){complete();return;}
+      if(!model&&!adopt){complete();return;}
+      const tr=state().plan!.transcript!;
+      if(adopt&&model==="codex"&&!tr.proofread&&!tr.reviewedBy&&!tr.cueEdits&&!tr.boundaries?.length&&
+         !tr.segments.some(s=>s.captionParts||s.captionFixes?.length)){
+        setAutoPhase("combine");useStore.setState({asrBusy:"review"});
+        await timed(t("校对与审查"),()=>analyzeBoth(controller.signal));
+        if(!current())return;
+        useStore.setState({asrBusy:null});setAutoPhase(undefined);
+      }
       if(!state().plan?.transcript?.proofread){setStage("proof");await timed(t("校对"),()=>state().runProofread(controller.signal));}
       if(!current()||!state().plan?.transcript?.proofread||state().asrError)return;
       setStage("cuts");
       if(reanalyze||!state().plan?.transcript?.reviewedBy)await timed(t("审查"),()=>state().runReview(controller.signal));
-      if(!state().asrError && state().plan?.transcript?.reviewedBy)complete();
+      if(current()&&!state().asrError&&state().plan?.transcript?.reviewedBy){
+        if(adopt){
+          setAutoPhase("organize");useStore.setState({asrBusy:"review"});
+          await timed(t("字幕重组"),async()=>{
+            const result=await adoptReviewed(controller.signal);
+            if(current())setReceipt(result);
+          });
+        }
+        complete();
+      }
     }catch(error){
-      if(current())useStore.setState({asrError:"模型预检失败 · "+(error instanceof Error?error.message:String(error))});
+      if(current())useStore.setState({asrError:(adopt?"":"模型预检失败 · ")+(error instanceof Error?error.message:String(error))});
     }finally{if(id && current() && state().asrError)retries.set(id,{transcript:state().plan?.transcript,timing:elapsed()});
-      if(control.current===controller){control.current=null;setChecking(false);setRunning(false);}}
+      if(control.current===controller){control.current=null;setChecking(false);setRunning(false);setAutoPhase(undefined);useStore.setState({asrBusy:null});}}
   }
   const done=!!plan?.transcript&&(jointComplete||!model||!!plan.transcript.reviewedBy);
   const failedStep=asrError?.startsWith("模型预检失败")?t("预检"):stage==="cuts"?t("审查"):stage==="proof"?t("校对"):t("转录");
-  const phase=checking?"preflight":asrBusy??(asrError?"failure":done?"complete":"ready");
+  const phase=checking?"preflight":autoPhase??asrBusy??(asrError?"failure":done?"complete":"ready");
   const timing=timings.get(clipId??"")??(clipId&&(jointComplete||shortcut.scope===JSON.stringify([clipId]))&&shortcut.label.startsWith("已完成")?
     {total:Object.values(shortcut.times).reduce((a,b)=>a+b,0),stages:shortcut.times}:undefined);
   const transcript=plan?.transcript;
@@ -128,9 +151,17 @@ export function ReviewPanel({jointReview}:{jointReview?:ReactNode}={}) {
     <AiStatus phase={phase} count={1} error={asrError?.replace(/^模型预检失败 · |^Error: /,"")} failedStep={failedStep}
       retained={transcript?.proofread?t("转录与校对已保留"):transcript?t("转录已保留"):undefined}
       timing={timing} preflight={probe} example={asrBusy==="proofread"||asrBusy==="review"?transcript?.segments.find(s=>!s.dropped)?.text??undefined:undefined}
-      model={!!model} stopped={stopped} disabled={running||(!transcript&&whisperOk===false)} start={()=>void run()} cancel={cancel}/>
+      model={!!model} stopped={stopped} disabled={running||shortcut.busy||(!transcript&&whisperOk===false)} start={()=>void run()} cancel={cancel}/>
+    {!jointComplete&&!running&&!asrBusy&&!shortcut.busy&&(model||transcript?.reviewedBy)&&
+      <section className="accept-ai">
+        {accepted?<><strong>{t("校对")} {accepted.fixes} · {t("剪除")} {accepted.cuts}{accepted.skipped>0&&(" · "+t("已保留")+" "+accepted.skipped)}</strong>
+          <small>{t(accepted.summary.message)} · {accepted.summary.before} → {accepted.summary.after}{t(" 条字幕")}</small>
+          {accepted.edit&&lastEdit===accepted.edit&&<button className="btn small" onClick={()=>void restoreEdit(false)}>{t("撤销本次采纳")}</button>}
+        </>:<><button className="btn" disabled={!transcript&&whisperOk===false} onClick={()=>void run(false,true)}>{t("一键采纳并整理")}</button>
+          <small>{t("采纳校对和剪切，含待试听建议，可撤销")}</small></>}
+      </section>}
     {phase==="ready"&&whisperOk===false&&!transcript&&<small>{t("请在模型设置中选择本地 Whisper。")}</small>}
-    {phase==="complete"&&transcript&&<SegmentReview key={plan!.input.path} stage={stage} setStage={setStage} run={()=>void run(true)} locked={running} configured={!!model} jointReview={jointReview}/>}
+    {phase==="complete"&&transcript&&<SegmentReview key={plan!.input.path} stage={stage} setStage={setStage} run={()=>void run(true)} locked={running} autoAccepted={!!accepted} configured={!!model} jointReview={jointReview}/>}
   </div>;
 }
 
@@ -150,7 +181,7 @@ function CandidateImage({time}:{time:number}){
   return thumbnail?<canvas ref={canvas} aria-hidden="true"/>:<span>{t("试听")}</span>;
 }
 
-function SegmentReview({stage,setStage,run,locked,configured,jointReview}:{stage:Stage;setStage:(value:Stage)=>void;run:()=>void;locked:boolean;configured:boolean;jointReview?:ReactNode}) {
+function SegmentReview({stage,setStage,run,locked,configured,jointReview,autoAccepted}:{autoAccepted:boolean;stage:Stage;setStage:(value:Stage)=>void;run:()=>void;locked:boolean;configured:boolean;jointReview?:ReactNode}) {
   const plan = useStore((s) => s.plan);
   const asrBusy = useStore((s) => s.asrBusy);
   const asrError = useStore((s) => s.asrError);
@@ -247,7 +278,7 @@ function SegmentReview({stage,setStage,run,locked,configured,jointReview}:{stage
 
   return (
     <div className="review-panel">
-      {transcript.reviewedBy&&!locked&&!jointReview&&<section className="adopt-summary" aria-label={t("全部建议")}>
+      {transcript.reviewedBy&&!autoAccepted&&!locked&&!jointReview&&<section className="adopt-summary" aria-label={t("全部建议")}>
         {unresolved>0&&<small>{unresolved}{t(" 处归并待手动确认")}</small>}
         {undo?.after===plan&&undo?<><span>{t("已采纳 ")}{undo.count}{t(" 项")}</span><button className="btn small" onClick={()=>{useStore.setState({plan:undo.before});setUndo(null);}}>{t("撤销本次采纳")}</button></>:
           confirmation===plan&&plan?<><span>{t("修正 ")}{proofCount}{t(" 处字幕，剪除 ")}{cuts.length}{t(" 段，共缩短 ")}{Math.max(0,plan.stats.outputDuration-adopted().stats.outputDuration).toFixed(1)}{t(" 秒")}</span><button className="btn small" onClick={()=>setConfirmation(null)}>{t("取消")}</button><button className="btn small primary" onClick={()=>applyAll()}>{t("确认采纳")}</button></>:

@@ -47,3 +47,10 @@ export {presenterGraph} from "./presenter-graph.js";
 export {preparePresenterGraph} from "./presenter-export.js";
 
 export * from "./chapters.js";
+export * from "./adaptive.js";
+export * from "./caption-groups.js";
+export * from "./adopt-review.js";
+export * from "./project-captions.js";
+export * from "./caption-model.js";
+export {subtitleDocument} from "./caption-srt.js";
+export * from "./local-vad.js";

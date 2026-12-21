@@ -3,14 +3,14 @@ import {clipDuration,clipEnd} from "@roughcut/core/pure";
 import {rippleBackgroundVideo} from "./recording-links";
 import {originalParts} from "@roughcut/core/pure";
 import {clipEnvelopes,trackParts,envelopes} from "./seams";
-import {previewRough,roughDraft} from "./rough-draft";
+import {adviceFor,setAdvice,clearPins,pinParam,pinned,previewRough,roughDraft} from "./rough-draft";
 import { outputTime } from "./stage-time";
 import {project,selectedClip,updateClip} from "./project";
 import {captureCaptions} from "./components/caption-render";
 import { loadLayout } from "./presenter-storage";
 import { create } from "zustand";
 import {
-  uncutPlan,mapStageRanges, captionText,
+  adaptiveDraft,uncutPlan,mapStageRanges, captionText,
   DEFAULT_PARAMS, addManualCut, manualCuts, normalizePlan,
   recomputeInstance, stageAnalysis,
   withCutEnabled,
@@ -285,6 +285,28 @@ function analysisOf(session: SessionPayload): AudioAnalysis {
   };
 }
 
+// A late response cannot overwrite a slider edit, a different source, or a newer draft.
+export async function suggestRough(signal:AbortSignal,reset=false){
+  flushCutParams();
+  const {plan,session,params,installedClipId}=useStore.getState();
+  if(!plan||!session||plan.confirmedStage||plan.transcript)return "unavailable";
+  const previous=roughDraft(plan);
+  const advice=await window.roughcut.pauseAdvice(session.media.path,plan.sourceRange);
+  signal.throwIfAborted();
+  const current=useStore.getState();
+  if(current.session!==session||current.plan!==plan||current.params!==params||
+     current.installedClipId!==installedClipId||selectedClip()?.plan!==plan||
+     previous!==roughDraft(plan)||current.loading)throw Error("片段已变化，请重新分析");
+  setAdvice(plan,advice);
+  if(advice.reason!=="ready")return advice.reason;
+  if(reset)clearPins(plan);
+  const draft=adaptiveDraft(plan,analysisOf(session),advice,pinned(plan),previous??plan);
+  useStore.setState({params:{...advice.params,...pinned(plan)}});
+  if(!draft)return "conflict";
+  previewRough(plan,draft);
+  return advice.uncertain?"partial":"ready";
+}
+
 let recomputeTimer: ReturnType<typeof setTimeout> | null = null;
 
 export function flushCutParams() {
@@ -463,7 +485,7 @@ export const useStore = create<RoughcutState>((set, get) => ({
         session,
         presenterOpen: false, manualMode: false, selection: null,
         plan:restored??null,history,loading:null,error:null,
-        ...(restored?{params:restored.params}:{}),
+        ...(restored?{params:{...(roughDraft(restored)??restored).params,...pinned(restored)}}:{}),
         selectedSegmentId:null,
         asrBusy: null, asrError: null, asrProgress: 0,
         videoUrl:same?get().videoUrl:activation?.proxy??videoUrl,
@@ -491,8 +513,10 @@ export const useStore = create<RoughcutState>((set, get) => ({
   },
 
   setParam(key, value) {
+    const base=get().plan;
+    if(base)pinParam(base,key,value);
     set((s) => ({ params: { ...s.params, [key]: value } }));
-    if(!roughDraft(get().plan))return;
+    if(!roughDraft(base)&&adviceFor(base)?.reason!=="ready")return;
     if (recomputeTimer) clearTimeout(recomputeTimer);
     recomputeTimer = setTimeout(() => { recomputeTimer = null; get().recompute(); }, 250);
   },
@@ -502,6 +526,12 @@ export const useStore = create<RoughcutState>((set, get) => ({
     if (!session) return;
     // ASR rows keep their source times while waveform parameters change.
     const base=get().plan;
+    const advice=adviceFor(base);
+    if(base&&advice?.reason==="ready"){
+      const next=adaptiveDraft(base,analysisOf(session),advice,pinned(base),roughDraft(base)??base);
+      if(next)previewRough(base,next);
+      return;
+    }
     const plan = recomputeInstance(session.media, analysisOf(session), params, base);
     if(base){previewRough(base,plan);return;}
     const committed = normalizePlan({...plan, cuts: plan.cuts.filter(c => c.kind !== "pause")});
