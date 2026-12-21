@@ -12,6 +12,7 @@ export interface CaptionChanges {
   removed:{clip:string;id:number;start:number;end:number}[];
 }
 export interface EditorCue extends Subtitle {
+  clipId?:string;
   needsReview?:boolean;
   overBudget?:boolean;
   locked?:boolean;
@@ -78,8 +79,8 @@ function phrases(segment:SpeechSegment,cue:Subtitle,projectTime:(t:number)=>numb
 
 export function projectCues(clips:readonly Clip[],changes:CaptionChanges=emptyChanges){
   const rows=sourceCues(clips,changes,!!(changes.layout||changes.modelLayout));
-  if(changes.modelLayout)return applyModelLayout(rows,changes.modelLayout);
-  return changes.layout?applyLayout(rows,changes.layout):rows;
+  const grouped=changes.modelLayout?applyModelLayout(rows,changes.modelLayout):rows;
+  return changes.layout?applyLayout(grouped,changes.layout):grouped;
 }
 export function organizeCaptions(clips:readonly Clip[],changes:CaptionChanges=emptyChanges){
   return {...changes,modelLayout:undefined,layout:planLayout(sourceCues(clips,changes,true))};
@@ -121,7 +122,7 @@ export function sourceCues(clips:readonly Clip[],changes:CaptionChanges=emptyCha
       }
       const locked=clip.plan.transcript?.cueEdits?.[cue.key]!==undefined||
         clip.plan.transcript?.boundaries?.some(b=>b.accepted&&(b.previous===cue.id||b.next===cue.id));
-      const row={key:clip.id+":"+cue.key,text:cue.text,start,end};
+      const row={clipId:clip.id,key:clip.id+":"+cue.key,text:cue.text,start,end};
       const fragments=withWords&&!locked&&segment&&segment.start===cue.start&&segment.end===cue.end
         ?phrases(segment,row,t=>offset+toOutput(parts,t)):undefined;
       rows.push({...row,whisper:clip.plan.transcript?.timingSource==="whisper"&&segment?.start===cue.start&&segment.end===cue.end,needsReview:needsReview||cue.partial,locked,fragments,

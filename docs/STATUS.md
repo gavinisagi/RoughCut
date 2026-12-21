@@ -10,7 +10,7 @@
 
 - [x] D023 [减少重说和句内停顿的人工修剪](../openspec/changes/improve-spoken-semantic-editing/design.md)。已完成合成语音、真实模型及隐藏窗口验收，本轮验收完成。
 
-- [x] D024 [按成片时间自动合并碎字幕](../openspec/changes/intelligent-caption-merging/design.md)。模型默认合并完整句，只使用已验证的 Whisper 时间戳。支持手动覆盖、撤销、保存重开与分组复用，已验证模型调用和本地回退。
+- [x] D024 [按成片时间自动合并碎字幕](../openspec/changes/intelligent-caption-merging/design.md)。一键口播在章节分析前自动重组并补标点，显示前后条数，只使用已验证的 Whisper 时间戳。支持手动覆盖、撤销、保存重开与分组复用，已验证模型调用和本地回退。
 
 - 一键口播剪辑完成后，「AI 剪辑 → 查看详情 → 审查」显示本次剪辑记录和空结果提示。
 

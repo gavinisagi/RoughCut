@@ -10,21 +10,23 @@ export function equivalentLength(text:string){
   return n;
 }
 
-// Persist source references and relative boundary indices only. A block ends
+// Persist source references, relative boundaries and mark insertions. A block ends
 // where an output boundary coincides with an input boundary.
-type Block=CaptionDecision & {keys:string[]};
+type Block=CaptionDecision & {keys:string[];version?:2};
 export type ModelLayout={fingerprint:string;blocks:Block[]};
 export function validModelLayout(value:ModelLayout){
   const ids=(a:number[])=>Array.isArray(a)&&a.every((n,i)=>Number.isSafeInteger(n)&&n>(a[i-1]??0));
   return !!value&&typeof value.fingerprint==="string"&&Array.isArray(value.blocks)&&
     value.blocks.every(b=>b&&Array.isArray(b.keys)&&b.keys.length>0&&b.keys.every(k=>typeof k==="string")&&
-      ids(b.ends)&&b.ends.length>0&&ids(b.glue));
+      ids(b.ends)&&b.ends.length>0&&ids(b.glue)&&(b.version===undefined||b.version===2)&&
+      (b.marks===undefined||(Array.isArray(b.marks)&&b.marks.every(m=>m&&Number.isSafeInteger(m.id)&&
+        m.id>0&&m.id<=b.ends.at(-1)!&&Number.isSafeInteger(m.at)&&m.at>0&&
+        typeof m.mark==="string"&&/^[，。？！、；：]$/u.test(m.mark)))));
 }
 
-function fragments(row:EditorCue){
-  // Short Whisper segments are indivisible. Longer phrases can expose
-  // verified word timings, never a proportional estimate.
-  return row.fragments&&equivalentLength(row.text)>30?row.fragments:[row];
+function fragments(row:EditorCue,legacy=false){
+  // Replay projects saved before reliable phrase times were used for short rows.
+  return row.fragments&&(!legacy||equivalentLength(row.text)>30)?row.fragments:[row];
 }
 function eligible(row:EditorCue){
   return row.whisper&&row.source&&!row.locked&&!row.needsReview&&row.text.trim()&&row.end>row.start;
@@ -60,7 +62,8 @@ export function modelLayout(rows:EditorCue[],decision:CaptionDecision,fingerprin
     ends.push(id-start);
     if(owners[id-1]===owners[id])continue;
     const keys=rows.slice(owners[start],owners[id-1]+1).map(identity);
-    blocks.push({keys,ends,glue:decision.glue.filter(k=>k>start&&k<id).map(k=>k-start)});
+    const marks=decision.marks?.filter(m=>m.id>start&&m.id<=id).map(m=>({...m,id:m.id-start}));
+    blocks.push({keys,ends,version:2,marks,glue:decision.glue.filter(k=>k>start&&k<id).map(k=>k-start)});
     start=id;
     ends=[];
   }
@@ -69,8 +72,17 @@ export function modelLayout(rows:EditorCue[],decision:CaptionDecision,fingerprin
 }
 
 function projectBlock(rows:EditorCue[],block:Block):EditorCue[]|undefined{
-  const atoms=rows.flatMap((row,i)=>fragments(row).map(f=>({...f,i})));
+  const atoms=rows.flatMap((row,i)=>fragments(row,block.version!==2).map(f=>({...f,i})));
   if(block.ends.at(-1)!==atoms.length)return;
+  const clean=(text:string)=>text.replace(/\s/gu,"");
+  if(clean(atoms.map(a=>a.text).join(""))!==clean(rows.map(r=>r.text).join("")))return;
+  // The model supplies no replacement text. Check the original sequence before insertion.
+  const lengths=atoms.map(a=>a.text.length);
+  for(const {id,at,mark} of [...(block.marks??[])].sort((a,b)=>b.at-a.at)){
+    const atom=atoms[id-1];
+    if(!atom||at>lengths[id-1]||!Number.isSafeInteger(at)||at<1||!/^[，。？！、；：]$/u.test(mark))return;
+    atom.text=atom.text.slice(0,at)+mark+atom.text.slice(at);
+  }
   const sources=rows.map(r=>r.source!);
   let start=0;
   const result:EditorCue[]=[];
@@ -84,13 +96,13 @@ function projectBlock(rows:EditorCue[],block:Block):EditorCue[]|undefined{
     const a=atoms[start].start,b=atoms[end-1].end;
     const length=equivalentLength(text);
     const overBudget=length>45||length>(b-a)*10+1e-7;
-    if(rows.length===1&&block.ends.length===1)result.push({...rows[0],overBudget});
+    if(rows.length===1&&block.ends.length===1)result.push({...rows[0],text,overBudget});
     else result.push({key:rows[0].key+"@"+index,groupKey:rows[0].key,sources,
       start:a,end:b,text:text.trim(),overBudget});
     start=end;
   }
-  const content=(cues:EditorCue[])=>cues.map(c=>c.text).join("").replace(/\s/gu,"");
-  return content(rows)===content(result)?result:undefined;
+  const content=clean(result.map(r=>r.text).join(""));
+  return content===clean(atoms.map(a=>a.text).join(""))?result:undefined;
 }
 
 export function applyModelLayout(rows:EditorCue[],layout:ModelLayout){

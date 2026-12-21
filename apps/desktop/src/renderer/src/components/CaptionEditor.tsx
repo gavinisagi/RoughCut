@@ -2,9 +2,9 @@ import {clipDuration,speedParts,toOutput} from "@roughcut/core/pure";
 import {useEffect,useRef,useMemo,useState} from "react";
 import {t} from "../interface-language";
 import {project} from "../project";
-import {captionCandidates,modelLayout} from "../caption-model";
+import {organizeTimeline} from "../caption-organize";
 import {checkedModel} from "../model-health";
-import {sourceCues,organizeCaptions,editCaptions,emptyChanges,type CaptionChanges,projectCues,type EditorCue,type Subtitle} from "../project-captions";
+import {editCaptions,emptyChanges,type CaptionChanges,projectCues,type EditorCue,type Subtitle} from "../project-captions";
 import {perform} from "../project-actions";
 import {httpReviewConfig,llmConfigOf,useStore} from "../store";
 import {clipStart} from "../presenter-storage";
@@ -31,10 +31,10 @@ export function CaptionEditor(){
   const [status,setStatus]=useState<{message:string;owner?:CaptionChanges}>();
   const notice=status?.owner===captionChanges?status?.message:"";
   const setNotice=(message:string)=>setStatus({message,owner:project.getState().captionChanges});
-  const request=useRef<string|null>(null);
+  const request=useRef<AbortController|null>(null);
   const busy=useStore(s=>!!s.asrBusy)||running;
   function cancel(){
-    if(request.current)window.roughcut.cancelCaptionGroups(request.current);
+    request.current?.abort();
     request.current=null;
   }
   useEffect(()=>()=>cancel(),[]);
@@ -65,44 +65,23 @@ export function CaptionEditor(){
   const [organized,setOrganized]=useState<typeof lastEdit>();
   async function organize(){
     if(request.current)return;
-    const id=crypto.randomUUID();
-    request.current=id;setRunning(true);setError("");setNotice("");
-    const current=()=>request.current===id&&project.getState().clips===clips&&
+    const controller=new AbortController();
+    request.current=controller;setRunning(true);setError("");setNotice("");
+    const current=()=>request.current===controller&&project.getState().clips===clips&&
       project.getState().captionChanges===captionChanges;
     const base=captionChanges??emptyChanges;
     try{
-      const raw=sourceCues(clips,base,true);
-      const {input,owners}=captionCandidates(raw);
       const settings=useStore.getState().settings;
-      const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(
-        [input,owners.map(i=>raw[i].source),settings.reviewProvider,settings.llmModel])));
-      const fingerprint=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,"0")).join("");
+      await checkedModel(settings.reviewProvider==="http"&&settings.llmKey.trim()?httpReviewConfig(settings):"codex");
       if(!current())return;
-      if(base.modelLayout?.fingerprint===fingerprint){setNotice(t("已复用上次 AI 分组"));return;}
-      let after:CaptionChanges|undefined;
-      let message=t("模型不可用，已使用本地整理");
-      if(input.units.length>input.required.length){
-        await checkedModel(settings.reviewProvider==="http"&&settings.llmKey.trim()?httpReviewConfig(settings):"codex");
-        if(!current())return;
-        const config=llmConfigOf(settings);
-        if(config){
-          try{
-            const decision=await window.roughcut.captionGroups(id,input,config);
-            if(!current())return;
-            after={...base,layout:undefined,modelLayout:modelLayout(raw,decision,fingerprint)};
-            message=t("AI 已按原时间戳整理");
-          }catch{message=t("AI 分组失败，已使用本地整理");}
-        }
-      }else message=t("没有可供 AI 合并的时间段");
+      const {after,summary}=await organizeTimeline(clips,base,llmConfigOf(settings),controller.signal);
       if(!current())return;
-      if(!after&&base.modelLayout){setNotice(t("未取得新分组，保留上次结果"));return;}
-      after??=organizeCaptions(clips,base);
-      if(after.modelLayout||JSON.stringify(after.layout)!==JSON.stringify(base.layout??[])){
+      if(after!==base){
         commit(after);setOrganized(timelineHistory.getState().undo.at(-1));
       }
-      setNotice(message);
+      setNotice(t(summary.message)+" · "+summary.before+" → "+summary.after+t(" 条字幕"));
     }catch{if(current())setError(t("整理失败，未修改字幕"));}
-    finally{if(request.current===id){request.current=null;setRunning(false);}}
+    finally{if(request.current===controller){request.current=null;setRunning(false);}}
   }
   function commit(after:CaptionChanges,replace=false){
     const before=project.getState().captionChanges;

@@ -28,6 +28,8 @@ export const english: Readonly<Record<string, string>> = {
   "与保留词重叠":"Overlaps protected words",
   "间隔中可能有人声":"Possible speech inside gap",
   "章节": "Chapters",
+  "字幕重组": "Regroup captions",
+  "粗剪 → 转录校对 → 语义剪辑 → 字幕重组 → 章节分析": "Rough cut → Transcribe and proofread → Edit speech → Regroup captions → Chapters",
   "章节分析": "Chapter analysis",
   "正在分析章节…": "Analyzing chapters\u2026",
   "暂无可用字幕": "No usable subtitles",

@@ -10,7 +10,7 @@ if(process.platform==="darwin")app.setActivationPolicy("prohibited");
 const file=path.join(dir,"sample.mov"),saved=path.join(dir,"saved.json");
 dialog.showSaveDialog=async()=>({canceled:false,filePath:saved});
 const handle=ipcMain.handle.bind(ipcMain);
-let rounds=0,played=0;
+let rounds=0,played=0,grouped=0;
 const segments=[
   {id:1,start:.5,end:2.8,text:"我先打开，我先打开这个页面",dropped:false,
     words:["我先","打开，","我先","打开","这个页面"].map((text,i)=>({text,start:.5+i*.5,end:.8+i*.5}))},
@@ -23,6 +23,12 @@ ipcMain.handle=(channel,callback)=>handle(channel,async(event,...args)=>{
   if(channel==="asr:test-llm")return {ok:true};
   if(channel==="asr:transcribe")return {engine:"fixture",segments};
   if(channel==="asr:proofread")return {boundaries:[],fixes:{}};
+  if(channel==="captions:group"){
+    const {units,required}=args[1];
+    if(rounds===3)assert.ok(!units.some(([text])=>text.includes("我先打开")));
+    grouped++;
+    return {ends:required,glue:[],marks:[{id:units.length,at:units.at(-1)[0].length,mark:"。"}]};
+  }
   if(channel==="chapters:analyze")return [];
   if(channel==="speech:anchors"){
     rounds++;
@@ -123,6 +129,7 @@ async function run(win){
     if(!redo)await shot("undo");
   }
   assert.equal(rounds,3);
+  assert.equal(grouped,2);
   assert.ok(!win.isVisible());
   console.log("PASS failure checkpoint, empty, cut, kept, audition audio, undo and redo");
 }
